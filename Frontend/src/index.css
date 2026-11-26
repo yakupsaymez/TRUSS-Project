@@ -308,11 +308,43 @@ table,
 .animate-slide-up { animation: slideUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-scale-in { animation: scaleIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+@keyframes truss-progress-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes truss-dash-flow {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes truss-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.25); }
+}
+
+.animate-truss-progress {
+  transform-origin: left center;
+  animation: truss-progress-fill 4.5s linear infinite;
+}
+
+.animate-truss-dash {
+  stroke-dasharray: 4 4;
+  animation: truss-dash-flow 1.4s linear infinite;
+}
+
+.animate-truss-pulse {
+  animation: truss-pulse-dot 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-enter,
   .animate-fade-in,
   .animate-slide-up,
-  .animate-scale-in {
+  .animate-scale-in,
+  .animate-truss-progress,
+  .animate-truss-dash,
+  .animate-truss-pulse {
     animation: none !important;
   }
 }

@@ -8,6 +8,7 @@ import { canAccessChannel, resolveRole, ROLES } from '@/components/v2/channelAcc
 import { evrakRiskliMi, hesaplaBakimDurumu } from '@/utils/aracDurum';
 import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
 import { navConfig } from '@/components/v2/navConfig';
+import { useOpenSupportCount } from './useOpenSupportCount';
 import {
   ALL_VEHICLES_VALUE,
   REFRESH_THROTTLE_MS,
@@ -80,10 +81,11 @@ export function useAppShellState() {
   const canManage = [ROLES.SYSTEM_ADMIN, ROLES.FLEET_MANAGER].includes(role);
   const canAddFuel = canManage || user?.yetkiler?.yakit === true;
   const canAddMaintenance = canManage || user?.yetkiler?.bakim === true;
+  const acikTalepSayisi = useOpenSupportCount(role);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [vehicleSheetOpen, setVehicleSheetOpen] = useState(false);
-  const [supportSheetOpen, setSupportSheetOpen] = useState(false);
+  const [supportChatOpen, setSupportChatOpen] = useState(false);
   const [movementSheetState, setMovementSheetState] = useState({
     open: false,
     initialTip: 'YAKIT',
@@ -225,8 +227,9 @@ export function useAppShellState() {
     setPaletteOpen,
     vehicleSheetOpen,
     setVehicleSheetOpen,
-    supportSheetOpen,
-    setSupportSheetOpen,
+    supportChatOpen,
+    setSupportChatOpen,
+    acikTalepSayisi,
     movementSheetState,
     setMovementSheetState,
     componentSheetState,

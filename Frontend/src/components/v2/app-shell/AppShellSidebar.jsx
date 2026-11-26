@@ -53,6 +53,7 @@ export default function AppShellSidebar({
   userEmail,
   userInitials,
   role,
+  acikTalepSayisi = 0,
   theme,
   setTheme,
   onNavigate,
@@ -104,9 +105,16 @@ export default function AppShellSidebar({
                       tooltip={item.label}
                       className="data-active:bg-card data-active:text-foreground data-active:shadow-xs"
                     >
-                      <Link to={item.path}>
-                        <Icon className="size-4" />
-                        <span>{item.label}</span>
+                      <Link to={item.path} className="flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon className="size-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.path === '/app/talepler' && acikTalepSayisi > 0 && (
+                          <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-mono text-[10px] font-semibold text-primary-foreground tabular-nums group-data-[collapsible=icon]:hidden">
+                            {acikTalepSayisi > 99 ? '99+' : acikTalepSayisi}
+                          </span>
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -167,11 +175,11 @@ export default function AppShellSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               type="button"
-              tooltip="Destek & Geri Bildirim"
+              tooltip="Destek & Talepler"
               onClick={onOpenSupport}
             >
               <LifeBuoy className="size-4" />
-              <span>Destek & Geri Bildirim</span>
+              <span>Destek &amp; Talepler</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

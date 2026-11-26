@@ -12,7 +12,7 @@ const CommandPalette = lazy(() => import('@/components/v2/CommandPalette'));
 const MovementSheet = lazy(() => import('@/components/v2/MovementSheet'));
 const ComponentSheet = lazy(() => import('@/components/v2/ComponentSheet'));
 const VehicleSheet = lazy(() => import('@/components/v2/VehicleSheet'));
-const SupportFeedbackSheet = lazy(() => import('@/components/v2/SupportFeedbackSheet'));
+const SupportChatPopover = lazy(() => import('@/components/v2/SupportChatPopover'));
 
 export default function AppShell() {
   const {
@@ -34,8 +34,9 @@ export default function AppShell() {
     setPaletteOpen,
     vehicleSheetOpen,
     setVehicleSheetOpen,
-    supportSheetOpen,
-    setSupportSheetOpen,
+    supportChatOpen,
+    setSupportChatOpen,
+    acikTalepSayisi,
     movementSheetState,
     setMovementSheetState,
     componentSheetState,
@@ -69,10 +70,11 @@ export default function AppShell() {
             userEmail={userEmail}
             userInitials={userInitials}
             role={role}
+            acikTalepSayisi={acikTalepSayisi}
             theme={theme}
             setTheme={setTheme}
             onNavigate={navigate}
-            onOpenSupport={() => setSupportSheetOpen(true)}
+            onOpenSupport={() => setSupportChatOpen((prev) => !prev)}
             onLogout={handleLogout}
           />
 
@@ -164,13 +166,7 @@ export default function AppShell() {
             onSuccess={() => notifyDataChanged(DATA_SCOPES.COMPONENT)}
           />
         )}
-        {supportSheetOpen && (
-          <SupportFeedbackSheet
-            open={supportSheetOpen}
-            onOpenChange={setSupportSheetOpen}
-            role={role}
-          />
-        )}
+        <SupportChatPopover mode="app" pathname={normalizedPath} open={supportChatOpen} onOpenChange={setSupportChatOpen} role={role} />
       </Suspense>
     </TooltipProvider>
   );

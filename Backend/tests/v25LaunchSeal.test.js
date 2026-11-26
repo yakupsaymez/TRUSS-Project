@@ -130,7 +130,7 @@ describe('FORGE-E4 V2.5 Launch-Fortress Seal Tests', () => {
     }
   });
 
-  it('3) auditProdReadiness pozitif matris: gecerli prod env + temiz build + canli PG 16 (20 tablo, 000..011, aktif SYSTEM_ADMIN)', async () => {
+  it('3) auditProdReadiness pozitif matris: gecerli prod env + temiz build + canli PG 16 (20 tablo, 000..012, aktif SYSTEM_ADMIN)', async () => {
     const res = await preflight.auditProdReadiness({
       env: VALID_PROD_ENV,
       buildDir: tmpBuildDir,

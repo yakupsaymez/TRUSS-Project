@@ -559,13 +559,17 @@ CREATE TABLE IF NOT EXISTS geri_bildirimler (
     org_id INT REFERENCES organizations(org_id) ON DELETE SET NULL,
     user_id INT REFERENCES users(user_id) ON DELETE SET NULL,
     rol VARCHAR(32) NOT NULL,
-    kategori VARCHAR(24) NOT NULL CHECK (kategori IN ('HATA', 'ONERI', 'DESTEK')),
+    kategori VARCHAR(24) NOT NULL CONSTRAINT chk_geri_bildirimler_kategori CHECK (kategori IN ('HATA', 'ONERI', 'DESTEK', 'DEMO', 'ILETISIM')),
     baslik VARCHAR(140) NOT NULL,
     mesaj TEXT NOT NULL CHECK (char_length(mesaj) BETWEEN 10 AND 2000),
     sayfa_yolu VARCHAR(160),
     son_istek_id VARCHAR(64),
     durum VARCHAR(24) NOT NULL DEFAULT 'ACIK' CHECK (durum IN ('ACIK', 'INCELENIYOR', 'COZULDU')),
     yonetici_notu VARCHAR(500),
+    ziyaretci_ad VARCHAR(100),
+    ziyaretci_firma VARCHAR(120),
+    ziyaretci_iletisim VARCHAR(140),
+    mesajlar JSONB NOT NULL DEFAULT '[]'::jsonb,
     olusturulma_tarihi TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     guncellenme_tarihi TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -575,5 +579,8 @@ CREATE INDEX IF NOT EXISTS idx_geri_bildirimler_org_tarih
 
 CREATE INDEX IF NOT EXISTS idx_geri_bildirimler_durum_tarih
     ON geri_bildirimler (durum, olusturulma_tarihi DESC);
+
+CREATE INDEX IF NOT EXISTS idx_geri_bildirimler_durum_org
+    ON geri_bildirimler (durum, org_id);
 
 

@@ -23,6 +23,11 @@ const CHANNELS = [
     label: 'Ekip Komutası',
     isAllowed: (role) => MANAGEMENT_ROLES.includes(role),
   },
+  {
+    key: 'talepler',
+    label: 'Talepler',
+    isAllowed: (role) => MANAGEMENT_ROLES.includes(role),
+  },
 ];
 
 export const DEFAULT_CHANNEL = 'ledger';

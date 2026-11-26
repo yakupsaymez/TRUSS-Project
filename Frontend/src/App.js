@@ -18,6 +18,7 @@ const Parcalar = lazy(() => import('@/pages/v2/Parcalar'));
 const IsEmirleri = lazy(() => import('@/pages/v2/IsEmirleri'));
 const Takvim = lazy(() => import('@/pages/v2/Takvim'));
 const Ekip = lazy(() => import('@/pages/v2/Ekip'));
+const TaleplerV2 = lazy(() => import('@/pages/v2/TaleplerV2'));
 const Ayarlar = lazy(() => import('@/pages/v2/Ayarlar'));
 const LoginV2 = lazy(() => import('@/pages/v2/LoginV2'));
 const RegisterV2 = lazy(() => import('@/pages/v2/RegisterV2'));
@@ -156,6 +157,7 @@ function App() {
                   </ChannelGuard>
                 }
               />
+              <Route path="talepler" element={<ChannelGuard channel="talepler"><TaleplerV2 /></ChannelGuard>} />
               <Route path="ayarlar" element={<Ayarlar />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Route>

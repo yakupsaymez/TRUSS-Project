@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useTheme } from '@/components/theme-provider';
 import useAuthStore from '@/store/useAuthStore';
 import LandingNavbar from '@/components/v2/landing/LandingNavbar';
 import LandingHero from '@/components/v2/landing/LandingHero';
-import LandingCapabilities from '@/components/v2/landing/LandingCapabilities';
+import LandingBentoGrid from '@/components/v2/landing/LandingBentoGrid';
 import LandingFooterContact from '@/components/v2/landing/LandingFooterContact';
+
+const SupportChatPopover = lazy(() => import('@/components/v2/SupportChatPopover'));
 
 export default function LandingV2() {
   const { theme, setTheme } = useTheme();
+  const [chatOpen, setChatOpen] = useState(false);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const token = useAuthStore((s) => s.token);
   const hasSession =
@@ -31,9 +34,17 @@ export default function LandingV2() {
       />
       <main>
         <LandingHero hasSession={hasSession} />
-        <LandingCapabilities />
+        <LandingBentoGrid />
       </main>
       <LandingFooterContact hasSession={hasSession} />
+      <Suspense fallback={null}>
+        <SupportChatPopover
+          mode="visitor"
+          pathname="/"
+          open={chatOpen}
+          onOpenChange={setChatOpen}
+        />
+      </Suspense>
     </div>
   );
 }

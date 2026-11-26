@@ -1,9 +1,28 @@
 const pool = require('../db');
 const {
+  createVisitorLead,
   createFeedback,
+  appendFeedbackMessage,
   listFeedbacks,
   updateFeedbackStatus,
 } = require('../services/geriBildirimService');
+
+const createVisitor = async (req, res, next) => {
+  try {
+    const kayit = await createVisitorLead(pool, {
+      kategori: req.body?.kategori,
+      ziyaretci_ad: req.body?.ziyaretci_ad,
+      ziyaretci_firma: req.body?.ziyaretci_firma,
+      ziyaretci_iletisim: req.body?.ziyaretci_iletisim,
+      mesaj: req.body?.mesaj,
+      website: req.body?.website,
+      elapsed_ms: req.body?.elapsed_ms,
+    });
+    return res.status(201).json({ message: 'Talebiniz alındı.', talep: kayit });
+  } catch (err) {
+    return next(err);
+  }
+};
 
 const create = async (req, res, next) => {
   try {
@@ -14,10 +33,18 @@ const create = async (req, res, next) => {
       sayfa_yolu: req.body?.sayfa_yolu,
       son_istek_id: req.body?.son_istek_id || req.requestId || null,
     });
-    return res.status(201).json({
-      message: 'Geri bildiriminiz alındı.',
-      geri_bildirim: kayit,
+    return res.status(201).json({ message: 'Geri bildiriminiz alındı.', geri_bildirim: kayit });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const addMessage = async (req, res, next) => {
+  try {
+    const kayit = await appendFeedbackMessage(pool, req.user, req.params?.id, {
+      metin: req.body?.metin ?? req.body?.mesaj,
     });
+    return res.status(201).json({ message: 'Mesajınız eklendi.', geri_bildirim: kayit });
   } catch (err) {
     return next(err);
   }
@@ -25,10 +52,11 @@ const create = async (req, res, next) => {
 
 const list = async (req, res, next) => {
   try {
-    const kayitlar = await listFeedbacks(pool, req.user, req.query);
+    const { geri_bildirimler, acik_sayisi } = await listFeedbacks(pool, req.user, req.query);
     return res.status(200).json({
       message: 'Geri bildirimler listelendi.',
-      geri_bildirimler: kayitlar,
+      geri_bildirimler,
+      acik_sayisi,
     });
   } catch (err) {
     return next(err);
@@ -41,13 +69,10 @@ const updateStatus = async (req, res, next) => {
       durum: req.body?.durum,
       yonetici_notu: req.body?.yonetici_notu,
     });
-    return res.status(200).json({
-      message: 'Geri bildirim durumu güncellendi.',
-      geri_bildirim: kayit,
-    });
+    return res.status(200).json({ message: 'Geri bildirim durumu güncellendi.', geri_bildirim: kayit });
   } catch (err) {
     return next(err);
   }
 };
 
-module.exports = { create, list, updateStatus };
+module.exports = { createVisitor, create, addMessage, list, updateStatus };

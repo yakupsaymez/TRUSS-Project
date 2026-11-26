@@ -1,4 +1,4 @@
-import { LayoutDashboard, Truck, MapPin, Receipt, Cog, ClipboardList, CalendarDays, Users } from 'lucide-react';
+import { LayoutDashboard, Truck, MapPin, Receipt, Cog, ClipboardList, CalendarDays, Users, Inbox } from 'lucide-react';
 
 export const navConfig = [
   {
@@ -48,6 +48,12 @@ export const navConfig = [
     path: '/app/ekip',
     icon: Users,
     channel: 'crew',
+  },
+  {
+    label: 'Talepler',
+    path: '/app/talepler',
+    icon: Inbox,
+    channel: 'talepler',
   },
 ];
 

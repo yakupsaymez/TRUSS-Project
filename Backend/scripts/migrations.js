@@ -1,6 +1,7 @@
 const { BASE_SCHEMA_SQL } = require('./baseSchemaSql');
 const { HANDOVER_SCHEMA_SQL } = require('./handoverSchemaSql');
 const { V25_FORTRESS_SCHEMA_SQL } = require('./v25FortressSchemaSql');
+const { V251_SUPPORT_CHAT_SCHEMA_SQL } = require('./v251SupportChatSchemaSql');
 
 const MIGRATIONS = [
   {
@@ -261,6 +262,10 @@ const MIGRATIONS = [
   {
     version: '011_v25_support_and_account_fortress',
     sql: V25_FORTRESS_SCHEMA_SQL,
+  },
+  {
+    version: '012_v251_support_chat_and_leads',
+    sql: V251_SUPPORT_CHAT_SCHEMA_SQL,
   },
 ];
 

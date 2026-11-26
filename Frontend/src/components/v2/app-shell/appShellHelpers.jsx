@@ -15,6 +15,7 @@ export const ROUTE_LABELS = {
   '/app/is-emirleri': 'İş Emirleri',
   '/app/takvim': 'Takvim',
   '/app/ekip': 'Ekip',
+  '/app/talepler': 'Talepler',
   '/app/ayarlar': 'Ayarlar',
 };
 
