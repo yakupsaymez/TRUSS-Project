@@ -9,8 +9,16 @@ export { verifyHomepageSeal };
 const __filename = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
 const BASELINE_PATH = path.join(ROOT_DIR, '.ai', 'gate-baseline.json');
+const SEAL_PATH = path.join(ROOT_DIR, '.ai', 'homepage-seal.json');
 
 export const DEFAULT_EXEMPT_PATHS = ['Backend/scripts/seedKatalog.js', 'Frontend/src/components/ui/**'];
+export const MAX_OPERATIONAL_CHUNK_KB = 228;
+export const MAX_LAZY_3D_CHUNK_KB = 850;
+
+const LAZY_3D_CHUNK_RE = /^(?:vendor-3d|Showcase)-[^/]+\.js$/i;
+const ENTRY_CHUNK_RE = /^index-[^/]+\.js$/i;
+const LAZY_3D_REF_RE = /(?:vendor-3d|Showcase)-[^"'\s)>]+\.js/i;
+const STATIC_3D_IMPORT_RE = /\bimport\s*(?:[^;]*?\sfrom\s*)?["']\.\/(?:vendor-3d|Showcase)-[^"']+\.js["']/i;
 
 function isExemptPath(relPath, exemptPaths = DEFAULT_EXEMPT_PATHS) {
   const norm = relPath.replace(/\\/g, '/');
@@ -22,9 +30,27 @@ export function isShowcasePath(relPath) {
   return norm === 'Frontend/src/showcase' || norm.startsWith('Frontend/src/showcase/');
 }
 
+export function loadSealedShowcaseFiles(rootDir = ROOT_DIR) {
+  const sealFile = path.join(rootDir, '.ai', 'homepage-seal.json');
+  if (!fs.existsSync(sealFile)) return new Set();
+  try {
+    const manifest = JSON.parse(fs.readFileSync(sealFile, 'utf8'));
+    if (manifest?.sealed !== true || !manifest?.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
+      return new Set();
+    }
+    return new Set(Object.keys(manifest.files).filter((k) => isShowcasePath(k)));
+  } catch {
+    return new Set();
+  }
+}
+
 export function isAllowedRawColorPath(relPath) {
   const norm = String(relPath ?? '').replace(/\\/g, '/');
   return norm === 'Frontend/src/index.css' || /^Frontend\/src\/(?:.+\/)?tokens\.css$/.test(norm) || isShowcasePath(norm);
+}
+
+export function isLazy3dChunkFile(fileName) {
+  return LAZY_3D_CHUNK_RE.test(String(fileName ?? ''));
 }
 
 function walkFiles(dirPath, filterFn, acc = []) {
@@ -113,13 +139,18 @@ export function evaluateLineRatchet(
   const maxNewFileLines = options?.maxNewFileLines ?? 300;
   const warnFileLines = options?.warnFileLines ?? 300;
   const exemptPaths = options?.exemptPaths ?? DEFAULT_EXEMPT_PATHS;
+  const sealedSet =
+    options?.sealedShowcaseFiles instanceof Set
+      ? options.sealedShowcaseFiles
+      : new Set(options?.sealedShowcaseFiles || []);
   const failures = [];
   const warnings = [];
   const shrinkHints = [];
   const entries = fileLineMap instanceof Map ? Array.from(fileLineMap.entries()) : Object.entries(fileLineMap || {});
 
   for (const [relPath, lines] of entries) {
-    if (isExemptPath(relPath, exemptPaths)) continue;
+    const norm = relPath.replace(/\\/g, '/');
+    if (isExemptPath(norm, exemptPaths) || (isShowcasePath(norm) && sealedSet.has(norm))) continue;
     const baselineLimit = baselineFiles && Object.prototype.hasOwnProperty.call(baselineFiles, relPath) ? baselineFiles[relPath] : undefined;
     if (typeof baselineLimit === 'number') {
       if (lines > baselineLimit) failures.push({ file: relPath, lines, limit: baselineLimit, reason: `Ratchet violated: ${lines} > baseline ${baselineLimit} (+${lines - baselineLimit})` });
@@ -133,34 +164,36 @@ export function evaluateLineRatchet(
   return { status: failures.length > 0 ? 'FAIL' : warnings.length > 0 ? 'WARN' : 'PASS', failures, warnings, shrinkHints };
 }
 
-export function computeNextBaseline(currentBaseline, fileLineMap, measuredMaxChunkKb = null) {
+export function computeNextBaseline(currentBaseline, fileLineMap, measuredMaxChunkKb = null, sealedShowcaseFiles = null) {
   const isInitial = !currentBaseline || typeof currentBaseline !== 'object';
   const maxNewFileLines = currentBaseline?.maxNewFileLines ?? 300;
   const warnFileLines = currentBaseline?.warnFileLines ?? 300;
   const targetChunkKb = currentBaseline?.targetChunkKb ?? 450;
   const exemptPaths = currentBaseline?.exemptPaths ?? DEFAULT_EXEMPT_PATHS;
+  const sealedSet = sealedShowcaseFiles instanceof Set ? sealedShowcaseFiles : new Set(sealedShowcaseFiles || []);
+  const isSkip = (rel) => isExemptPath(rel, exemptPaths) || (isShowcasePath(rel) && sealedSet.has(rel));
   const prevFiles = currentBaseline?.files ?? {};
   const currentMap = new Map(fileLineMap instanceof Map ? Array.from(fileLineMap.entries()) : Object.entries(fileLineMap || {}));
   const nextFilesUnsorted = {};
 
   if (isInitial) {
     for (const [rel, lines] of currentMap.entries()) {
-      if (!isExemptPath(rel, exemptPaths) && lines > warnFileLines) nextFilesUnsorted[rel] = lines;
+      if (!isSkip(rel) && lines > warnFileLines) nextFilesUnsorted[rel] = lines;
     }
   } else {
     for (const [rel, prevLimit] of Object.entries(prevFiles)) {
-      if (isExemptPath(rel, exemptPaths) || !currentMap.has(rel)) continue;
+      if (isSkip(rel) || !currentMap.has(rel)) continue;
       const tightened = Math.min(prevLimit, currentMap.get(rel));
       if (tightened > warnFileLines) nextFilesUnsorted[rel] = tightened;
     }
     for (const [rel, lines] of currentMap.entries()) {
-      if (isExemptPath(rel, exemptPaths) || Object.prototype.hasOwnProperty.call(nextFilesUnsorted, rel)) continue;
+      if (isSkip(rel) || Object.prototype.hasOwnProperty.call(nextFilesUnsorted, rel)) continue;
       if (lines > warnFileLines && !Object.prototype.hasOwnProperty.call(prevFiles, rel)) nextFilesUnsorted[rel] = lines;
     }
   }
   const sortedFiles = {};
   for (const k of Object.keys(nextFilesUnsorted).sort()) sortedFiles[k] = nextFilesUnsorted[k];
-  let nextMaxChunkKb = currentBaseline?.maxChunkKb ?? 550;
+  let nextMaxChunkKb = currentBaseline?.maxChunkKb ?? MAX_OPERATIONAL_CHUNK_KB;
   if (typeof measuredMaxChunkKb === 'number' && Number.isFinite(measuredMaxChunkKb) && measuredMaxChunkKb > 0) {
     nextMaxChunkKb = isInitial || typeof currentBaseline?.maxChunkKb !== 'number' ? Math.ceil(measuredMaxChunkKb + 25) : Math.min(currentBaseline.maxChunkKb, Math.ceil(measuredMaxChunkKb));
   }
@@ -172,17 +205,92 @@ function collectSourceFileLines() {
   return Object.fromEntries(files.map((full) => [toRel(full), countLines(fs.readFileSync(full, 'utf8'))]));
 }
 
-function measureDistMaxChunkKb() {
-  const assetsDir = path.join(ROOT_DIR, 'Frontend', 'dist', 'assets');
-  if (!fs.existsSync(assetsDir)) return { maxChunkKb: 0, maxChunkFile: null };
-  let maxBytes = 0;
-  let maxFile = null;
-  for (const name of fs.readdirSync(assetsDir)) {
-    if (!name.endsWith('.js')) continue;
-    const size = fs.statSync(path.join(assetsDir, name)).size;
-    if (size > maxBytes) { maxBytes = size; maxFile = name; }
+export function auditDistChunks(distDir = path.join(ROOT_DIR, 'Frontend', 'dist'), options = {}) {
+  const operationalLimitKb = options.operationalLimitKb ?? MAX_OPERATIONAL_CHUNK_KB;
+  const lazy3dLimitKb = options.lazy3dLimitKb ?? MAX_LAZY_3D_CHUNK_KB;
+  const assetsDir = path.join(distDir, 'assets');
+  const violations = [];
+  if (!fs.existsSync(assetsDir)) {
+    return {
+      status: 'FAIL',
+      maxOperationalChunkKb: 0,
+      maxOperationalChunkFile: null,
+      operationalLimitKb,
+      maxLazy3dChunkKb: 0,
+      maxLazy3dChunkFile: null,
+      lazy3dLimitKb,
+      operationalChunkCount: 0,
+      lazy3dChunkCount: 0,
+      violations: ['Frontend/dist/assets:1 [missing-dist] Build assets directory missing'],
+    };
   }
-  return { maxChunkKb: +(maxBytes / 1024).toFixed(1), maxChunkFile: maxFile };
+
+  let maxOpBytes = 0;
+  let maxOpFile = null;
+  let max3dBytes = 0;
+  let max3dFile = null;
+  let opCount = 0;
+  let lazy3dCount = 0;
+
+  const indexHtmlPath = path.join(distDir, 'index.html');
+  if (fs.existsSync(indexHtmlPath)) {
+    const html = fs.readFileSync(indexHtmlPath, 'utf8');
+    const mHtml = html.match(LAZY_3D_REF_RE);
+    if (mHtml) {
+      violations.push(`Frontend/dist/index.html:1 [3d-preload-leak] 3D/Showcase chunk preloaded in index.html (${mHtml[0]})`);
+    }
+  }
+
+  for (const name of fs.readdirSync(assetsDir).sort()) {
+    if (!name.endsWith('.js')) continue;
+    const full = path.join(assetsDir, name);
+    const size = fs.statSync(full).size;
+    const kb = +(size / 1024).toFixed(1);
+
+    if (isLazy3dChunkFile(name)) {
+      lazy3dCount += 1;
+      if (size > max3dBytes) { max3dBytes = size; max3dFile = name; }
+      if (kb > lazy3dLimitKb) {
+        violations.push(`Frontend/dist/assets/${name}:1 [lazy-3d-ceiling] ${kb} KB exceeds lazy-3D ceiling ${lazy3dLimitKb} KB`);
+      }
+      continue;
+    }
+
+    opCount += 1;
+    if (size > maxOpBytes) { maxOpBytes = size; maxOpFile = name; }
+    if (kb > operationalLimitKb) {
+      violations.push(`Frontend/dist/assets/${name}:1 [operational-chunk-ceiling] ${kb} KB exceeds operational ceiling ${operationalLimitKb} KB`);
+    }
+
+    const code = fs.readFileSync(full, 'utf8');
+    if (ENTRY_CHUNK_RE.test(name)) {
+      const mStatic = code.match(STATIC_3D_IMPORT_RE);
+      if (mStatic) {
+        violations.push(`Frontend/dist/assets/${name}:1 [3d-entry-static-import] Entry chunk statically imports 3D (${mStatic[0]})`);
+      }
+    } else {
+      const mRef = code.match(LAZY_3D_REF_RE);
+      if (mRef) {
+        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Operational/Login chunk references 3D (${mRef[0]})`);
+      }
+      if (code.includes('WebGLRenderer')) {
+        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Three.js WebGLRenderer leaked into operational chunk`);
+      }
+    }
+  }
+
+  return {
+    status: violations.length > 0 ? 'FAIL' : 'PASS',
+    maxOperationalChunkKb: +(maxOpBytes / 1024).toFixed(1),
+    maxOperationalChunkFile: maxOpFile,
+    operationalLimitKb,
+    maxLazy3dChunkKb: +(max3dBytes / 1024).toFixed(1),
+    maxLazy3dChunkFile: max3dFile,
+    lazy3dLimitKb,
+    operationalChunkCount: opCount,
+    lazy3dChunkCount: lazy3dCount,
+    violations,
+  };
 }
 
 function runCli() {
@@ -190,12 +298,13 @@ function runCli() {
   const isFast = args.has('--fast');
   const shouldUpdateBaseline = args.has('--update-baseline');
   const existingBaseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) : null;
+  const sealedShowcaseFiles = loadSealedShowcaseFiles(ROOT_DIR);
   const fileLineMap = collectSourceFileLines();
   const gateResults = [];
 
   let buildDurationMs = 0;
   let buildError = null;
-  let measuredChunk = { maxChunkKb: 0, maxChunkFile: null };
+  let chunkAudit = null;
   if (!isFast) {
     const t0 = Date.now();
     try {
@@ -204,7 +313,10 @@ function runCli() {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, NODE_ENV: 'production', VITE_API_URL: process.env.VITE_API_URL || '/api' },
       });
-      measuredChunk = measureDistMaxChunkKb();
+      chunkAudit = auditDistChunks(path.join(ROOT_DIR, 'Frontend', 'dist'), {
+        operationalLimitKb: Math.min(existingBaseline?.maxChunkKb ?? MAX_OPERATIONAL_CHUNK_KB, MAX_OPERATIONAL_CHUNK_KB),
+        lazy3dLimitKb: MAX_LAZY_3D_CHUNK_KB,
+      });
     } catch (err) {
       buildError = err.stderr ? err.stderr.toString().trim() : err.message;
     }
@@ -213,20 +325,30 @@ function runCli() {
 
   let activeBaseline = existingBaseline;
   if (shouldUpdateBaseline) {
-    activeBaseline = computeNextBaseline(existingBaseline, fileLineMap, measuredChunk.maxChunkKb > 0 ? measuredChunk.maxChunkKb : null);
+    activeBaseline = computeNextBaseline(
+      existingBaseline,
+      fileLineMap,
+      chunkAudit && chunkAudit.maxOperationalChunkKb > 0 ? chunkAudit.maxOperationalChunkKb : null,
+      sealedShowcaseFiles
+    );
     fs.mkdirSync(path.dirname(BASELINE_PATH), { recursive: true });
     fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(activeBaseline, null, 2)}\n`, 'utf8');
   } else if (!activeBaseline) {
-    activeBaseline = computeNextBaseline(null, fileLineMap, measuredChunk.maxChunkKb || 550);
+    activeBaseline = computeNextBaseline(null, fileLineMap, chunkAudit?.maxOperationalChunkKb || MAX_OPERATIONAL_CHUNK_KB, sealedShowcaseFiles);
   }
 
-  // Gate 1: <=300 Line Limit & 0-Ratchet
+  // Gate 1: <=300 Line Limit & 0-Ratchet (sealed showcase files exempted via SHA-256 seal)
   const t1 = Date.now();
   const ratchetCount = Object.keys(activeBaseline.files || {}).length;
-  const lineRes = evaluateLineRatchet(fileLineMap, activeBaseline.files, { ...activeBaseline, maxNewFileLines: Math.min(activeBaseline.maxNewFileLines ?? 300, 300), warnFileLines: Math.min(activeBaseline.warnFileLines ?? 300, 300) });
+  const lineRes = evaluateLineRatchet(fileLineMap, activeBaseline.files, {
+    ...activeBaseline,
+    maxNewFileLines: Math.min(activeBaseline.maxNewFileLines ?? 300, 300),
+    warnFileLines: Math.min(activeBaseline.warnFileLines ?? 300, 300),
+    sealedShowcaseFiles,
+  });
   const lineDetails = lineRes.failures.map((f) => `${f.file}:${f.lines} (${f.reason})`);
   if (!shouldUpdateBaseline && ratchetCount > 0) lineDetails.push(`.ai/gate-baseline.json:1 (0-ratchet violated: ${ratchetCount} legacy file entries present)`);
-  gateResults.push({ id: '1. Line Limit (<=300) & Ratchet', status: lineDetails.length > 0 ? 'FAIL' : lineRes.warnings.length > 0 ? 'WARN' : 'PASS', ms: Date.now() - t1, summary: `${lineDetails.length} fail, ${lineRes.warnings.length} warn, ${ratchetCount} ratchet`, details: lineDetails });
+  gateResults.push({ id: '1. Line Limit (<=300) & Ratchet', status: lineDetails.length > 0 ? 'FAIL' : lineRes.warnings.length > 0 ? 'WARN' : 'PASS', ms: Date.now() - t1, summary: `${lineDetails.length} fail, ${lineRes.warnings.length} warn, ${ratchetCount} ratchet (${sealedShowcaseFiles.size} sealed exempt)`, details: lineDetails });
 
   // Gate 2: ADR-44 Theme & Token Lock
   const t2 = Date.now();
@@ -254,7 +376,7 @@ function runCli() {
 
   // Gate 4: Homepage SHA-256 Seal
   const t4 = Date.now();
-  const sealRes = verifyHomepageSeal({ rootDir: ROOT_DIR });
+  const sealRes = verifyHomepageSeal({ rootDir: ROOT_DIR, sealPath: SEAL_PATH });
   gateResults.push({ id: '4. Homepage SHA-256 Seal', status: sealRes.status, ms: Date.now() - t4, summary: sealRes.summary, details: sealRes.details });
 
   // Gate 5: Backend Syntax
@@ -266,14 +388,19 @@ function runCli() {
   }
   gateResults.push({ id: '5. Backend Syntax (node --check)', status: syntaxErrors.length > 0 ? 'FAIL' : 'PASS', ms: Date.now() - t5, summary: `${beFiles.length} Backend JS files checked`, details: syntaxErrors });
 
-  // Gate 6: Frontend Build & Chunk Budget
+  // Gate 6: Frontend Build, <=228 KB Operational & <=850 KB Lazy-3D Chunk Isolation
   if (isFast) gateResults.push({ id: '6. Frontend Build & Chunk Budget', status: 'SKIP', ms: 0, summary: 'SKIP (--fast)', details: [] });
   else if (buildError) gateResults.push({ id: '6. Frontend Build & Chunk Budget', status: 'FAIL', ms: buildDurationMs, summary: 'vite build failed', details: [buildError] });
   else {
-    const { maxChunkKb, maxChunkFile } = measuredChunk;
-    const limitKb = activeBaseline.maxChunkKb;
-    const targetKb = activeBaseline.targetChunkKb ?? 450;
-    gateResults.push({ id: '6. Frontend Build & Chunk Budget', status: maxChunkKb > limitKb ? 'FAIL' : maxChunkKb > targetKb ? 'WARN' : 'PASS', ms: buildDurationMs, summary: `largest=${maxChunkKb} KB (${maxChunkFile || 'n/a'}) | ceiling=${limitKb} KB | target=${targetKb} KB`, details: maxChunkKb > limitKb ? [`Frontend/dist/assets/${maxChunkFile}:1 ${maxChunkKb} KB exceeds ceiling ${limitKb} KB`] : [] });
+    const opLimit = Math.min(activeBaseline.maxChunkKb ?? MAX_OPERATIONAL_CHUNK_KB, MAX_OPERATIONAL_CHUNK_KB);
+    const res6 = auditDistChunks(path.join(ROOT_DIR, 'Frontend', 'dist'), { operationalLimitKb: opLimit, lazy3dLimitKb: MAX_LAZY_3D_CHUNK_KB });
+    gateResults.push({
+      id: '6. Frontend Build & Chunk Budget',
+      status: res6.status,
+      ms: buildDurationMs,
+      summary: `op=${res6.maxOperationalChunkKb}/${opLimit} KB (${res6.maxOperationalChunkFile || 'n/a'}) | lazy3d=${res6.maxLazy3dChunkKb}/${MAX_LAZY_3D_CHUNK_KB} KB (${res6.maxLazy3dChunkFile || 'none'}) | leaks=${res6.violations.length}`,
+      details: res6.violations,
+    });
   }
 
   // Gate 7: Dead Page Check

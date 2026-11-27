@@ -7,7 +7,8 @@ import useAuthStore from '@/store/useAuthStore';
 import ChannelGuard from '@/components/v2/ChannelGuard';
 import ErrorBoundary from '@/components/v2/ErrorBoundary';
 
-const LandingV2 = lazy(() => import('@/pages/v2/LandingV2'));
+const Showcase = lazy(() => import('./showcase/Showcase'));
+const Login = lazy(() => import('./showcase/Login'));
 const NotFoundV2 = lazy(() => import('@/pages/v2/NotFoundV2'));
 const AppShell = lazy(() => import('@/components/v2/AppShell'));
 const GenelBakis = lazy(() => import('@/pages/v2/GenelBakis'));
@@ -20,7 +21,6 @@ const Takvim = lazy(() => import('@/pages/v2/Takvim'));
 const Ekip = lazy(() => import('@/pages/v2/Ekip'));
 const TaleplerV2 = lazy(() => import('@/pages/v2/TaleplerV2'));
 const Ayarlar = lazy(() => import('@/pages/v2/Ayarlar'));
-const LoginV2 = lazy(() => import('@/pages/v2/LoginV2'));
 const RegisterV2 = lazy(() => import('@/pages/v2/RegisterV2'));
 const ForgotPasswordV2 = lazy(() => import('@/pages/v2/ForgotPasswordV2'));
 
@@ -47,11 +47,12 @@ function RouteFallback() {
 }
 
 function ProtectedRoute({ children }) {
+  const location = useLocation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const token = useAuthStore((s) => s.token) || localStorage.getItem('token');
 
   if (!isAuthenticated && !token) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   return children;
@@ -84,8 +85,8 @@ function App() {
         />
         <Suspense fallback={<RouteFallback />}>
           <Routes>
-            <Route path="/" element={<LandingV2 />} />
-            <Route path="/login" element={<LoginV2 />} />
+            <Route path="/" element={<Showcase />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/register" element={<RegisterV2 />} />
             <Route path="/forgot-password" element={<ForgotPasswordV2 />} />
             <Route path="/v2/login" element={<Navigate to="/login" replace />} />

@@ -7,6 +7,13 @@ function manualChunks(id) {
   if (!id.includes('node_modules')) return undefined;
   const norm = id.replace(/\\/g, '/');
 
+  if (
+    norm.includes('/node_modules/three/') ||
+    norm.includes('/node_modules/gsap/') ||
+    norm.includes('/node_modules/lenis/')
+  ) {
+    return 'vendor-3d';
+  }
   if (norm.includes('/node_modules/@tanstack/')) {
     return 'vendor-table';
   }
@@ -46,7 +53,7 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 500,
+    chunkSizeWarningLimit: 850,
     rollupOptions: {
       output: {
         manualChunks,

@@ -16,15 +16,11 @@ const listenTempApp = async (customApp) => {
   const server = http.createServer(customApp);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    close: () => new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve()))),
-  };
+  return { baseUrl: `http://127.0.0.1:${port}`, close: () => new Promise((res, rej) => server.close((e) => (e ? rej(e) : res()))) };
 };
 
 describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
-  let srv;
-  let beforeSnap;
+  let srv, beforeSnap;
 
   before(async () => {
     await cleanupTestSuite();
@@ -32,9 +28,7 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
     srv = await startTestServer();
   });
 
-  beforeEach(() => {
-    resetAllRateLimiters();
-  });
+  beforeEach(() => resetAllRateLimiters());
 
   after(async () => {
     await cleanupTestSuite();
@@ -61,11 +55,8 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
     );
 
     const okUrl = validateEnv({
-      NODE_ENV: 'production',
-      DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss',
-      JWT_SECRET: 'a'.repeat(32),
-      CORS_ORIGIN: 'https://app.truss.io,https://admin.truss.io',
-      TRUST_PROXY: '1',
+      NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss',
+      JWT_SECRET: 'a'.repeat(32), CORS_ORIGIN: 'https://app.truss.io,https://admin.truss.io', TRUST_PROXY: '1',
     });
     assert.equal(okUrl.hasDatabaseUrl, true);
     assert.equal(okUrl.trustProxy, 1);
@@ -239,15 +230,11 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
       setShuttingDown: (v) => events.push(`down:${v}`),
       stopScheduler: () => events.push('sched'),
       stopRateLimiters: () => events.push('rl'),
-      httpServer: {
-        close: (cb) => { events.push('http:close'); cb(); },
-        closeIdleConnections: () => events.push('http:idle'),
-      },
+      httpServer: { close: (cb) => { events.push('http:close'); cb(); }, closeIdleConnections: () => events.push('http:idle') },
       pool: { end: async () => events.push('pool:end') },
       exitFn: (code) => events.push(`exit:${code}`),
       logger: { log: () => {}, error: () => {} },
     });
-
     await Promise.all([shutdown('SIGTERM'), shutdown('SIGINT')]);
     assert.deepEqual(events, ['down:true', 'sched', 'rl', 'http:close', 'http:idle', 'pool:end', 'exit:0']);
   });
@@ -259,37 +246,51 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
       const r1 = await runMigrations(pool, { schema: tmpSchema });
       assert.equal(r1.applied.length, MIGRATIONS.length);
       assert.equal(r1.applied[0], '000_base_schema');
-
       const r2 = await runMigrations(pool, { schema: tmpSchema });
       assert.equal(r2.applied.length, 0);
       assert.equal(r2.skipped.length, MIGRATIONS.length);
-
-      const tblRes = await pool.query(
-        `SELECT COUNT(*)::int AS c FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`,
-        [tmpSchema]
-      );
+      const tblRes = await pool.query(`SELECT COUNT(*)::int AS c FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, [tmpSchema]);
       assert.equal(tblRes.rows[0].c, 20);
-
-      const fkRes = await pool.query(
-        `SELECT c.conname, c.confdeltype::text AS dt
-         FROM pg_constraint c
-         JOIN pg_namespace n ON n.oid = c.connamespace
-         WHERE n.nspname = $1 AND c.conname IN ('fk_araclar_kullanici', 'fk_denetim_kayitlari_org')
-         ORDER BY c.conname`,
-        [tmpSchema]
-      );
-      assert.deepEqual(fkRes.rows, [
-        { conname: 'fk_araclar_kullanici', dt: 'n' },
-        { conname: 'fk_denetim_kayitlari_org', dt: 'n' },
-      ]);
-
-      const idxRes = await pool.query(
-        `SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname IN ('uq_is_emirleri_bakim', 'idx_belge_kasasi_org_durum', 'idx_belge_kasasi_varlik', 'idx_belge_kasasi_arac')`,
-        [tmpSchema]
-      );
+      const fkRes = await pool.query(`SELECT c.conname, c.confdeltype::text AS dt FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = $1 AND c.conname IN ('fk_araclar_kullanici', 'fk_denetim_kayitlari_org') ORDER BY c.conname`, [tmpSchema]);
+      assert.deepEqual(fkRes.rows, [{ conname: 'fk_araclar_kullanici', dt: 'n' }, { conname: 'fk_denetim_kayitlari_org', dt: 'n' }]);
+      const idxRes = await pool.query(`SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname IN ('uq_is_emirleri_bakim', 'idx_belge_kasasi_org_durum', 'idx_belge_kasasi_varlik', 'idx_belge_kasasi_arac')`, [tmpSchema]);
       assert.equal(idxRes.rowCount, 4);
     } finally {
       await pool.query(`DROP SCHEMA IF EXISTS "${tmpSchema}" CASCADE`);
+    }
+  });
+
+  it('7) Chunk butcesi & 3D izolasyonu: operasyon <=228 KB, lazy-3D <=850 KB ve /login+/app 0 sizinti', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const { pathToFileURL } = require('node:url');
+    const gate = await import(pathToFileURL(path.resolve(__dirname, '../../scripts/ai-gate.mjs')).href);
+    assert.equal(gate.MAX_OPERATIONAL_CHUNK_KB, 228);
+    assert.equal(gate.MAX_LAZY_3D_CHUNK_KB, 850);
+
+    const distDir = path.resolve(__dirname, '../../Frontend/dist');
+    if (fs.existsSync(path.join(distDir, 'assets'))) {
+      const live = gate.auditDistChunks(distDir);
+      assert.equal(live.status, 'PASS', live.violations.join('; '));
+      assert.ok(live.maxOperationalChunkKb > 0 && live.maxOperationalChunkKb <= 228);
+      assert.ok(live.maxLazy3dChunkKb > 0 && live.maxLazy3dChunkKb <= 850);
+    }
+
+    const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-chunk-shield-'));
+    try {
+      fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDist, 'index.html'), '<link rel="modulepreload" href="/assets/vendor-3d-abc.js">');
+      fs.writeFileSync(path.join(tmpDist, 'assets', 'Login-xyz.js'), 'import "./vendor-3d-abc.js";');
+      fs.writeFileSync(path.join(tmpDist, 'assets', 'Filo-big.js'), 'x'.repeat(230 * 1024));
+      fs.writeFileSync(path.join(tmpDist, 'assets', 'vendor-3d-abc.js'), 'y'.repeat(10 * 1024));
+      const dirty = gate.auditDistChunks(tmpDist);
+      assert.equal(dirty.status, 'FAIL');
+      assert.ok(dirty.violations.some((v) => v.includes('[3d-preload-leak]')));
+      assert.ok(dirty.violations.some((v) => v.includes('[3d-operational-chunk-leak]')));
+      assert.ok(dirty.violations.some((v) => v.includes('[operational-chunk-ceiling]')));
+    } finally {
+      fs.rmSync(tmpDist, { recursive: true, force: true });
     }
   });
 });

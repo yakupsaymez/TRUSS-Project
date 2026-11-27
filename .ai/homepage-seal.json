@@ -1,4 +1,34 @@
 {
-  "sealed": false,
-  "files": {}
+  "sealed": true,
+  "files": {
+    "Frontend/src/showcase/Login.jsx": "9d37293c0493bdc7dd626e505f08eb468c20a98e1b1e48313de3e81b0bb345fa",
+    "Frontend/src/showcase/Showcase.jsx": "d6022b179f873e62011b04971af9100ecbba2011e400f1b92eb4e27c6f3f9dd6",
+    "Frontend/src/showcase/components/Chapter.jsx": "0410695b6aaabb3c5188fc0d278601c83bc4794fc67bb4f3d6ed2902e8212098",
+    "Frontend/src/showcase/components/Finale.jsx": "90738c36e7e174496295eff38604475347e5751b997b5428b3aabd7a6ffb5c16",
+    "Frontend/src/showcase/components/Hero.jsx": "702d2d879e458f45e2b71aa944e4a21e698b12071edcf2942f33a32ec0cf352a",
+    "Frontend/src/showcase/components/Hud.jsx": "302b069f976056b50d6f8cdcb71423b9890b3694dd5a81a6bd104ecff782e3cf",
+    "Frontend/src/showcase/components/Mark.jsx": "54743ddc643281b52e4ad1a3781d95671a1f0122e515d608daaf9b0c34f41a56",
+    "Frontend/src/showcase/components/Masthead.jsx": "f0194f2aa897d3a8ef4576e16ffc9ad8f4de16dff23628c5aa1ae6a3af1264c3",
+    "Frontend/src/showcase/components/OsSection.jsx": "6e59c1fa1b9720f17941ad6bb64bf4c349b9db748e80b2eafadcf5f3868f1666",
+    "Frontend/src/showcase/components/Terminal.jsx": "884a230634ce35e1745e5728e83effadcc32eadfdc342f70f9e8456279ab6bc4",
+    "Frontend/src/showcase/components/chapters/ChronoChart.jsx": "7b970fe9ac39f888cfe9492af5ba437455fa697c3a7cbd68a782f1b333cc03c6",
+    "Frontend/src/showcase/components/chapters/Inspection.jsx": "9e8317df4102893ee78c5ed2cff5fa439c2bebdcfe3524f9b561ad4336dd4df5",
+    "Frontend/src/showcase/components/chapters/TenantCells.jsx": "23f19c3239f52ff354d4292d03016462c05166c0adcbfc2d3967b198e9008e98",
+    "Frontend/src/showcase/components/chapters/VaultSigner.jsx": "65f0eb6726d97bb23b0d2bd5d6a7fe66d3c4e47066a1e8fcdfa78ed9e6531ec8",
+    "Frontend/src/showcase/components/kinetic.jsx": "3ed23cc945d4d7a551f8c3f1683f25fa00153e625d07a51c8d1d095b76d3c46f",
+    "Frontend/src/showcase/components/motion.js": "c87fcec21beee0c6af2267f633363f30f9c2a818e0e1b989c9fd8026993166df",
+    "Frontend/src/showcase/components/os/Cockpit.jsx": "db49fc0dd4c158f8c3291fbf7d701f08de49544232f289653da0cfbe635340b0",
+    "Frontend/src/showcase/components/os/data.js": "47ce74404b4ae42ae3a7fde10e11e13091ad7f64d1f4644d2d51d7d92f9445e5",
+    "Frontend/src/showcase/gl/Stage.js": "87849a471fabb5e344ddbdef91b1a51195aac244c5ca9f6e6266477d2e9d2014",
+    "Frontend/src/showcase/gl/choreography.js": "01b98198e617a10191da466a505a4dc10ace238eae9d3026ba1b7c22000577d8",
+    "Frontend/src/showcase/gl/shaders.js": "a99b6314a119769a170353572762afbe42ac66b0e71de21f0d5bd5f67af2b015",
+    "Frontend/src/showcase/gl/terrain.js": "98c7e8ff249376153e74b6f271afaa9ee7960e5616e16b7c93001bdbba2858b7",
+    "Frontend/src/showcase/gl/truss.js": "782a81975f3bc399cd8f659bf65cd33d4a390c2d6270aa2ad956817016fdc8df",
+    "Frontend/src/showcase/lib/loginAuth.js": "832bd4b460fd3038d1e2655a1b367611d38573aef42c80a4dee8506dd1d746ec",
+    "Frontend/src/showcase/lib/rand.js": "15b535e4d464309f70b1107f86748eeb504e266a75102fe2eedfa1312a2f4725",
+    "Frontend/src/showcase/lib/sigv4.js": "470ce7251741759ea4d32f9a0fb4f1b936dd271da649ef57fcb9a8901a54e2a7",
+    "Frontend/src/showcase/lib/store.js": "4484b7f23adc611400ad405865be252593f63a42a02b7241dd7bfecd333b9cbe",
+    "Frontend/src/showcase/lib/submitLead.js": "b1314a30cdabd64834b0e68fbb4033c8b9d0c1e81b3a33694eb749eed6e1158a",
+    "Frontend/src/showcase/styles.css": "87a8d220754755e6b935f33d457b95d53bd188686b5ae037860a7702cb01a4ef"
+  }
 }

@@ -1,8 +1,10 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
 
-const rawBase = (import.meta.env.VITE_API_URL || '').trim();
-const API_BASE_URL = rawBase ? rawBase.replace(/\/+$/, '') : (import.meta.env.DEV ? 'http://localhost:5001/api' : '/api');
+const rawBase = ((typeof import.meta.env !== 'undefined' && import.meta.env.VITE_API_URL) || '').trim();
+const API_BASE_URL = rawBase
+    ? rawBase.replace(/\/+$/, '')
+    : (typeof import.meta.env !== 'undefined' && import.meta.env.DEV ? 'http://localhost:5001/api' : '/api');
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -23,7 +25,7 @@ function captureRequestId(headers, data) {
 
 // 1. İSTEK (REQUEST) MÜFETTİŞİ: Giden her isteğe Bearer token ekler.
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token');
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
     }
