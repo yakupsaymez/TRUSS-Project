@@ -55,12 +55,15 @@ describe('FORGE-V3-M2: Showcase & Login Live API, 3D Isolation & SHA-256 Seal Te
     assert.match(html, /JetBrains\+Mono/);
 
     const appJs = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/src/App.js'), 'utf8');
+    const dashCtx = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/src/dashboard/shell/context.js'), 'utf8');
     assert.match(appJs, /lazy\(\(\)\s*=>\s*import\(['"]\.\/showcase\/Showcase['"]\)\)/);
     assert.match(appJs, /lazy\(\(\)\s*=>\s*import\(['"]\.\/showcase\/Login['"]\)\)/);
+    assert.match(appJs, /lazy\(\(\)\s*=>\s*import\(['"]\.\/dashboard\/Dashboard['"]\)\)/);
+    assert.ok(appJs.includes('path="/app/*"'), 'Missing /app/* Dashboard route');
     for (const seg of ['filo', 'harita', 'hareketler', 'parcalar', 'is-emirleri', 'takvim', 'ekip', 'talepler', 'ayarlar']) {
-      assert.ok(appJs.includes(`path="${seg}"`), `Missing /app/${seg} route`);
+      assert.ok(dashCtx.includes(`'${seg}'`), `Missing /app/${seg} view in dashboard context`);
     }
-    assert.ok(appJs.includes('GenelBakis') && appJs.includes('ErrorBoundary') && appJs.includes('NotFoundV2'));
+    assert.ok(appJs.includes('ProtectedRoute') && appJs.includes('ErrorBoundary') && appJs.includes('NotFoundV2'));
   });
 
   it('2) Kablo 1 (submitLead.js -> POST /api/geri-bildirim/vitrin): honeypot, elapsed_ms>=2500, 10..2000 mesaj & canli PG TRS-xxxxx', async () => {

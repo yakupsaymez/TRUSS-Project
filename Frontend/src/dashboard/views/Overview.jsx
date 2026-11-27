@@ -1,0 +1,102 @@
+import { useMemo } from 'react';
+import { useDash } from '../shell/context.js';
+import { Panel, ViewHead, Money, Delta, Locked } from '../shell/ui.jsx';
+import { useStore } from '../data/store.js';
+import { scopeAssets } from '../data/rbac.js';
+import { aggregateMonthly, complianceDocs, partsFlat, fillsFlat, WO_LIVE } from '../data/derive.js';
+import { fmtDate, nf, pctDelta, monthLong } from '../data/format.js';
+import TcoSpectrum from '../charts/TcoSpectrum.jsx';
+import FuelCorridor from '../charts/FuelCorridor.jsx';
+import ComplianceHorizon from '../charts/ComplianceHorizon.jsx';
+import WearMicrometer from '../charts/WearMicrometer.jsx';
+import Spark from '../charts/Spark.jsx';
+import ReadinessPulse from '../charts/ReadinessPulse.jsx';
+
+/** /app — Genel Bakış & Analitik: KPI cetveli + 3 istatistik enstrümanı. */
+export default function Overview() {
+  const { role, finance, openTickets } = useDash();
+  const S = useStore((s) => s);
+  const assets = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
+  const live = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
+  const docs = useMemo(() => complianceDocs(S.belgeler, live, S.drivers, S.today), [S.belgeler, live, S.drivers, S.today]);
+  const parts = useMemo(() => partsFlat(live), [live]);
+  const fills = useMemo(() => fillsFlat(live), [live]);
+  const kmPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'KM'), [assets]);
+  const all = useMemo(() => aggregateMonthly(assets, S.months), [assets, S.months]);
+  const km = useMemo(() => aggregateMonthly(kmPool, S.months), [kmPool, S.months]);
+  const ids = useMemo(() => new Set(assets.map((a) => a.id)), [assets]);
+  const wos = S.is_emirleri.filter((w) => !w.arac_id || ids.has(w.arac_id));
+
+  const last = all[all.length - 1];
+  const prev = all[all.length - 2];
+  const tco12 = all.reduce((s, m) => s + m.toplam, 0);
+  const susp = fills.filter((f) => f.z > 2).length;
+  const overdue = docs.filter((d) => d.bucket === 'GECIKMIS').length;
+  const crit = docs.filter((d) => d.bucket === 'KRITIK').length;
+  const openWo = wos.filter(WO_LIVE);
+  const kmLast = km[km.length - 1];
+  const kmPrev = km[km.length - 2];
+
+  const kpis = [
+    { k: 'AKTİF VARLIK', v: <>{live.length}<small>/{assets.length}</small></>, sub: `KM ${live.filter((a) => a.sayac_turu === 'KM').length} · SMH ${live.filter((a) => a.sayac_turu === 'SMH').length} · arşiv ${assets.length - live.length}`, spark: all.map((m) => m.n) },
+    { k: 'TCO · 12 AY', v: <Money v={tco12} compact />, sub: <>son ay {finance ? <Delta v={pctDelta(last.toplam, prev.toplam)} warnAt={12} /> : <Locked />}</>, spark: all.map((m) => m.toplam), money: true },
+    { k: '₺/KM · ARAÇ', v: finance ? nf(kmLast.birim, 2) : <span className="dx-money is-lock">•••</span>, sub: <>{monthLong(kmLast.ym)} {finance ? <Delta v={pctDelta(kmLast.birim, kmPrev.birim)} /> : <Locked />}</>, spark: km.map((m) => m.birim), money: true },
+    { k: 'ŞÜPHELİ DOLUM', v: String(susp).padStart(2, '0'), sub: '+2σ üstü · son 90 g', tone: susp ? 'sig' : '' },
+    { k: 'GECİKMİŞ BELGE', v: String(overdue).padStart(2, '0'), sub: `kritik ${crit} · yaklaşan ${docs.filter((d) => d.bucket === 'YAKLASAN').length}`, tone: overdue ? 'sig' : crit ? 'amb' : '' },
+    { k: 'AÇIK İŞ EMRİ', v: String(openWo.length).padStart(2, '0'), sub: `devam ${openWo.filter((w) => w.durum === 'DEVAM_EDIYOR').length} · yüksek ${openWo.filter((w) => w.oncelik === 'YUKSEK').length}` },
+  ];
+
+  return (
+    <div className="dx-view">
+      <ViewHead
+        idx="00"
+        kicker="KOMUTA · ANALİTİK"
+        title="Genel Bakış"
+        serif="Maliyet, tüketim ve uyumluluk — tek enstrüman masasında."
+        meta={
+          <>
+            <span>
+              KAPSAM <b>{role.rol === 'DRIVER' ? 'ZİMMETLİ VARLIKLAR' : 'ORG-A · TÜM FİLO'}</b>
+            </span>
+            <span>
+              VERİ <b>ÖNİZLEME · DETERMİNİSTİK</b>
+            </span>
+            <span>
+              DÖNEM <b>{monthLong(S.months[0])} → {monthLong(S.months[11])}</b>
+            </span>
+            <span>
+              BUGÜN <b>{fmtDate(S.today)} · UTC+3</b>
+            </span>
+          </>
+        }
+      />
+      <div className="dx-kpis">
+        {kpis.map((c) => (
+          <div key={c.k} className={`dx-kpi ${c.tone ? `is-${c.tone}` : ''}`}>
+            <span className="dx-kpi__k">{c.k}</span>
+            <b className="dx-kpi__v">{c.v}</b>
+            <span className="dx-kpi__s">{c.sub}</span>
+            {c.spark && <Spark values={c.spark} locked={c.money && !finance} />}
+          </div>
+        ))}
+      </div>
+      <Panel code="INS.00" title="Filo Hazırlık & Aktiflik Nabzı" sub="AKTİF · BOŞTA · BAKIMDA · ARŞİV — saha kırılımı · kritik parça & açık talep sinyali">
+        <ReadinessPulse assets={assets} parts={parts} openTickets={openTickets} />
+      </Panel>
+      <Panel code="INS.01" title="TCO & Birim Maliyet Spektrumu" sub="Yakıt + Bakım/Onarım · ₺/KM & ₺/SMH · 12 ay">
+        <TcoSpectrum assets={assets} months={S.months} />
+      </Panel>
+      <Panel code="INS.02" title="Yakıt Anomali & Sapma Koridoru" sub="L/100km · L/SMH → σ · sınıf normuna göre">
+        <FuelCorridor assets={live} today={S.today} />
+      </Panel>
+      <div className="dx-grid2">
+        <Panel code="INS.03A" title="Yasal Uyumluluk Ufku" sub="Muayene · Trafik Sigortası · Kasko · Sürücü Belgeleri · UTC+3">
+          <ComplianceHorizon docs={docs} workOrders={S.is_emirleri} today={S.today} />
+        </Panel>
+        <Panel code="INS.03B" title="Parça Aşınma Mikrometresi" sub="parca_takip · araç üzerindeki ömür · kalan_km / kalan_smh">
+          <WearMicrometer parts={parts} limit={10} />
+        </Panel>
+      </div>
+    </div>
+  );
+}

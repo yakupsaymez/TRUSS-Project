@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { useDash } from '../../shell/context.js';
+import { Panel, Tag, Money, Field } from '../../shell/ui.jsx';
+import { transitionWorkOrder, addCostItem } from '../../data/api.js';
+import { WO_LABEL, WO_FLOW, WO_LIVE, WO_TONE, PRIO_LABEL, CAT_LABEL, COST_LABEL, woTotal, assetLabel } from '../../data/derive.js';
+import { dayDiff, fmtDate, fmtStamp, nf, todayISO } from '../../data/format.js';
+
+const NEXT = { ACIK: ['DEVAM_EDIYOR', 'BAŞLAT → DEVAM'], DEVAM_EDIYOR: ['TAMAMLANDI', 'TAMAMLA ✓'] };
+
+/** Emir detayı: durum makinesi + maliyet kalemleri (finans maskeli) + UTC+3 geçmiş. */
+export default function WoDetail({ wo, asset }) {
+  const { role, toast, finance, openVehicle } = useDash();
+  const [k, setK] = useState({ ad: '', tur: 'PARCA', miktar: '1', birim_fiyat: '' });
+  const arch = asset?.durum === 'ARSIV';
+  const live = WO_LIVE(wo);
+  const left = dayDiff(todayISO(), wo.termin);
+  const step = wo.durum === 'IPTAL' ? -1 : WO_FLOW.indexOf(wo.durum);
+  const move = (to) => toast(transitionWorkOrder(role, wo.id, to));
+  const addItem = (e) => {
+    e.preventDefault();
+    const r = addCostItem(role, wo.id, k);
+    toast(r);
+    if (r.ok) setK({ ad: '', tur: k.tur, miktar: '1', birim_fiyat: '' });
+  };
+
+  return (
+    <Panel code={wo.id} title={wo.baslik} sub={`${CAT_LABEL[wo.kategori]} · kaynak: ${wo.kaynak}`}>
+      {arch && (
+        <p className="dx-verdict is-err">
+          <b>409 VEHICLE_ARCHIVED</b> {asset.kod} arşivde · bu emir salt-okunur; durum ve kalem mutasyonları reddedilir
+        </p>
+      )}
+      <ol className={`dx-flow ${wo.durum === 'IPTAL' ? 'is-cancel' : ''}`} aria-label="Durum akışı">
+        {WO_FLOW.map((s, i) => (
+          <li key={s} className={i < step ? 'is-done' : i === step ? 'is-on' : ''}>
+            <i>{String(i + 1).padStart(2, '0')}</i>
+            {WO_LABEL[s]}
+          </li>
+        ))}
+        <li className={wo.durum === 'IPTAL' ? 'is-on is-x' : 'is-x'}>
+          <i>×</i>
+          {WO_LABEL.IPTAL}
+        </li>
+      </ol>
+      <div className="dx-flow__a">
+        {NEXT[wo.durum] && (
+          <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => move(NEXT[wo.durum][0])}>
+            {NEXT[wo.durum][1]}
+          </button>
+        )}
+        {live && (
+          <button type="button" className="dx-btn dx-btn--ghost dx-btn--xs" onClick={() => move('IPTAL')}>
+            İPTAL ET
+          </button>
+        )}
+        {!live && <span className="dx-dim">Kapalı emir · PATCH → 409 IS_EMRI_KAPALI</span>}
+      </div>
+      <dl className="dx-facts dx-facts--3">
+        <div>
+          <dt>Varlık</dt>
+          <dd>
+            {asset ? (
+              <button type="button" className="dx-linkbtn" onClick={() => openVehicle(asset.id)}>
+                {asset.kod} · {assetLabel(asset)}
+              </button>
+            ) : (
+              'Sürücü belgesi'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Durum</dt>
+          <dd>
+            <Tag tone={WO_TONE[wo.durum]}>{WO_LABEL[wo.durum]}</Tag>
+          </dd>
+        </div>
+        <div>
+          <dt>Öncelik</dt>
+          <dd className={wo.oncelik === 'YUKSEK' ? 'is-sig' : ''}>{PRIO_LABEL[wo.oncelik]}</dd>
+        </div>
+        <div>
+          <dt>Termin · UTC+3</dt>
+          <dd className={left < 0 && live ? 'is-sig' : ''}>
+            {fmtDate(wo.termin)} · {left < 0 ? `${-left} g gecikti` : `${left} g`}
+          </dd>
+        </div>
+        <div>
+          <dt>Atanan</dt>
+          <dd>{wo.atanan}</dd>
+        </div>
+        <div>
+          <dt>Oluşturma</dt>
+          <dd>{fmtDate(wo.olusturma)}</dd>
+        </div>
+      </dl>
+      {wo.aciklama && <p className="dx-note">{wo.aciklama}</p>}
+      <section className="dx-sub">
+        <h3 className="dx-h3">
+          <span>MALİYET</span> is_emri_kalemleri · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}
+        </h3>
+        <table className="dx-mini">
+          <thead>
+            <tr>
+              <th>Kalem</th>
+              <th>Tür</th>
+              <th className="c-num">Miktar</th>
+              <th className="c-num">Birim</th>
+              <th className="c-num">Tutar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {wo.kalemler.map((x) => (
+              <tr key={x.id}>
+                <td>{x.ad}</td>
+                <td>{COST_LABEL[x.tur]}</td>
+                <td className="c-num">{nf(x.miktar)}</td>
+                <td className="c-num">
+                  <Money v={x.birim_fiyat} compact />
+                </td>
+                <td className="c-num">
+                  <Money v={x.miktar * x.birim_fiyat} compact />
+                </td>
+              </tr>
+            ))}
+            {!wo.kalemler.length && (
+              <tr>
+                <td colSpan={5} className="dx-empty">
+                  Henüz maliyet kalemi yok.
+                </td>
+              </tr>
+            )}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={4}>TOPLAM</td>
+              <td className="c-num">
+                <Money v={woTotal(wo)} />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+        <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate>
+          <Field label="kalem">
+            <input value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Hidrolik hortum" />
+          </Field>
+          <Field label="tur">
+            <select value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
+              {Object.entries(COST_LABEL).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="miktar">
+            <input inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} />
+          </Field>
+          <Field label={finance ? 'birim_fiyat ₺' : 'birim_fiyat · KİLİTLİ'}>
+            <input inputMode="decimal" value={k.birim_fiyat} disabled={!finance} placeholder={finance ? '0' : '₺ ••••·••'} onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} />
+          </Field>
+          <button type="submit" className="dx-btn dx-btn--line">
+            KALEM EKLE +
+          </button>
+        </form>
+      </section>
+      <section className="dx-sub">
+        <h3 className="dx-h3">
+          <span>GEÇMİŞ</span> durum zinciri · Europe/Istanbul
+        </h3>
+        <ol className="dx-trail">
+          {wo.gecmis.map((g, i) => (
+            <li key={i} className={g.durum === 'IPTAL' ? 'is-x' : ''}>
+              <b>{WO_LABEL[g.durum]}</b>
+              <span>{fmtStamp(g.zaman)}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </Panel>
+  );
+}

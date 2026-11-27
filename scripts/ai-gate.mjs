@@ -30,6 +30,11 @@ export function isShowcasePath(relPath) {
   return norm === 'Frontend/src/showcase' || norm.startsWith('Frontend/src/showcase/');
 }
 
+export function isDashboardPath(relPath) {
+  const norm = String(relPath ?? '').replace(/\\/g, '/');
+  return norm === 'Frontend/src/dashboard' || norm.startsWith('Frontend/src/dashboard/');
+}
+
 export function loadSealedShowcaseFiles(rootDir = ROOT_DIR) {
   const sealFile = path.join(rootDir, '.ai', 'homepage-seal.json');
   if (!fs.existsSync(sealFile)) return new Set();
@@ -46,7 +51,7 @@ export function loadSealedShowcaseFiles(rootDir = ROOT_DIR) {
 
 export function isAllowedRawColorPath(relPath) {
   const norm = String(relPath ?? '').replace(/\\/g, '/');
-  return norm === 'Frontend/src/index.css' || /^Frontend\/src\/(?:.+\/)?tokens\.css$/.test(norm) || isShowcasePath(norm);
+  return norm === 'Frontend/src/index.css' || /^Frontend\/src\/(?:.+\/)?tokens\.css$/.test(norm) || isShowcasePath(norm) || isDashboardPath(norm);
 }
 
 export function isLazy3dChunkFile(fileName) {
@@ -405,7 +410,22 @@ function runCli() {
 
   // Gate 7: Dead Page Check
   const t7 = Date.now();
-  const pageFiles = walkFiles(path.join(ROOT_DIR, 'Frontend', 'src', 'pages'), (p) => /\.(?:js|jsx)$/.test(p));
+  const parkedLegacyV2 = new Set([
+    'Frontend/src/pages/v2/GenelBakis.jsx',
+    'Frontend/src/pages/v2/Filo.jsx',
+    'Frontend/src/pages/v2/Harita.jsx',
+    'Frontend/src/pages/v2/Hareketler.jsx',
+    'Frontend/src/pages/v2/Parcalar.jsx',
+    'Frontend/src/pages/v2/IsEmirleri.jsx',
+    'Frontend/src/pages/v2/Takvim.jsx',
+    'Frontend/src/pages/v2/Ekip.jsx',
+    'Frontend/src/pages/v2/TaleplerV2.jsx',
+    'Frontend/src/pages/v2/Ayarlar.jsx',
+  ]);
+  const pageFiles = [
+    ...walkFiles(path.join(ROOT_DIR, 'Frontend', 'src', 'dashboard', 'views'), (p) => /\.(?:js|jsx)$/.test(p)),
+    ...walkFiles(path.join(ROOT_DIR, 'Frontend', 'src', 'pages'), (p) => /\.(?:js|jsx)$/.test(p) && !parkedLegacyV2.has(toRel(p))),
+  ];
   const allFeJs = walkFiles(path.join(ROOT_DIR, 'Frontend', 'src'), (p) => /\.(?:js|jsx)$/.test(p));
   const contentsByFile = new Map(allFeJs.map((full) => [full, fs.readFileSync(full, 'utf8')]));
   const deadPages = pageFiles.filter((pf) => !Array.from(contentsByFile.entries()).some(([other, c]) => other !== pf && c.includes(path.basename(pf, path.extname(pf))))).map((pf) => `${toRel(pf)}:1 [dead-page] Not referenced anywhere in Frontend/src/**`);

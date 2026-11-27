@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { useDash } from '../../shell/context.js';
+import { Panel, Seg, Field } from '../../shell/ui.jsx';
+import { createWorkOrder, defaultTermin } from '../../data/api.js';
+import { assetLabel, CAT_LABEL } from '../../data/derive.js';
+import { todayISO } from '../../data/format.js';
+
+const ATANAN = ['Atölye · Ekip A', 'Atölye · Ekip B', 'Yetkili servis', 'Saha mekanikeri'];
+const PREFILLED = ['arac_id', 'baslik', 'kategori', 'oncelik', 'termin', 'aciklama'];
+
+/** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; ön-dolgulu alanlar işaretlenir. */
+export default function WoComposer({ prefill, assets, onDone }) {
+  const { role, toast } = useDash();
+  const [f, setF] = useState(() => ({
+    arac_id: prefill?.arac_id || '',
+    surucu_id: prefill?.surucu_id || null,
+    belge_id: prefill?.belge_id || null,
+    parca_id: prefill?.parca_id || null,
+    baslik: prefill?.baslik || '',
+    kategori: prefill?.kategori || 'ARIZA',
+    oncelik: prefill?.oncelik || 'NORMAL',
+    termin: prefill?.termin || defaultTermin(7),
+    atanan: prefill?.atanan || ATANAN[0],
+    aciklama: prefill?.aciklama || '',
+    kaynak: prefill?.kaynak || '',
+  }));
+  const [errs, setErrs] = useState({});
+  const [out, setOut] = useState(null);
+  const a = assets.find((x) => x.id === f.arac_id);
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
+  const pre = (k) => (prefill && prefill[k] != null && prefill[k] !== '' ? 'is-pre' : '');
+
+  const submit = (e) => {
+    e.preventDefault();
+    const r = createWorkOrder(role, f);
+    setOut(r);
+    toast(r);
+    if (r.ok) onDone(r.data);
+    else setErrs(r.data?.errs || {});
+  };
+
+  return (
+    <Panel
+      code={prefill ? 'WO.PREFILL' : 'WO.NEW'}
+      title={prefill ? 'Ön-dolgulu iş emri' : 'Yeni iş emri'}
+      sub={f.kaynak ? `kaynak: ${f.kaynak}` : 'POST /api/is-emirleri'}
+      actions={
+        <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => onDone(null)}>
+          VAZGEÇ ×
+        </button>
+      }
+    >
+      {prefill && (
+        <p className="dx-prefill">
+          <b>PREFILL</b> {PREFILLED.filter((k) => prefill[k]).length} alan otomatik dolduruldu · kontrol edip onaylayın
+        </p>
+      )}
+      {a?.durum === 'ARSIV' && (
+        <p className="dx-verdict is-err">
+          <b>409 VEHICLE_ARCHIVED</b> {a.kod} arşivde · bu varlığa iş emri açılamaz (salt-okunur mühür)
+        </p>
+      )}
+      <form className="dx-woform" onSubmit={submit} noValidate>
+        <Field label="arac_id · varlık" error={errs.arac_id} className={pre('arac_id')}>
+          <select value={f.arac_id} onChange={set('arac_id')}>
+            <option value="">{f.surucu_id ? 'Sürücü belgesi (varlıksız)' : 'Varlık seçin…'}</option>
+            {assets.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.durum === 'ARSIV' ? '⊘ ' : ''}
+                {x.kod} · {assetLabel(x)} · {x.sayac_turu}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="baslik" error={errs.baslik} className={`is-span ${pre('baslik')}`}>
+          <input value={f.baslik} onChange={set('baslik')} placeholder="ör. Hidrolik hortum sızıntısı" />
+        </Field>
+        <div className={`dx-field ${pre('kategori')}`}>
+          <span className="dx-field__l">kategori</span>
+          <Seg label="Kategori" value={f.kategori} onChange={set('kategori')} options={Object.entries(CAT_LABEL)} />
+        </div>
+        <div className={`dx-field ${pre('oncelik')}`}>
+          <span className="dx-field__l">oncelik</span>
+          <Seg
+            label="Öncelik"
+            value={f.oncelik}
+            onChange={set('oncelik')}
+            options={[
+              ['YUKSEK', 'YÜKSEK'],
+              ['NORMAL', 'NORMAL'],
+              ['DUSUK', 'DÜŞÜK'],
+            ]}
+          />
+        </div>
+        <Field label="termin (UTC+3)" error={errs.termin} className={pre('termin')}>
+          <input type="date" value={f.termin} min={todayISO()} onChange={set('termin')} />
+        </Field>
+        <Field label="atanan">
+          <select value={f.atanan} onChange={set('atanan')}>
+            {ATANAN.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="aciklama" className={`is-span ${pre('aciklama')}`}>
+          <textarea rows={4} value={f.aciklama} onChange={set('aciklama')} placeholder="Bulgu, ölçüm, yapılacak iş…" />
+        </Field>
+        <div className="dx-woform__a is-span">
+          {out && !out.ok && (
+            <p className="dx-verdict is-err">
+              <b>
+                {out.status} {out.code}
+              </b>{' '}
+              {out.message}
+            </p>
+          )}
+          <button type="submit" className="dx-btn dx-btn--solid">
+            İŞ EMRİNİ AÇ ↵
+          </button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

@@ -1,0 +1,85 @@
+/* ---------------- Talepler konsolu (ADR-43) ---------------- */
+.dx-2col--req { grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.2fr); }
+.dx-reqtabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--rule); }
+.dx-reqtabs button { display: inline-flex; gap: 6px; align-items: center; padding: 10px 12px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--ink-3); border-bottom: 2px solid transparent; white-space: nowrap; }
+.dx-reqtabs button em { font-style: normal; min-width: 18px; padding: 0 5px; text-align: center; background: var(--sig); color: var(--sig-ink); font-size: 9.5px; font-weight: 700; }
+.dx-reqtabs button.is-on { color: var(--ink); border-bottom-color: var(--sig); }
+.dx-reqlist { display: grid; max-height: min(66vh, 780px); overflow-y: auto; }
+.dx-req { display: grid; gap: 4px; width: 100%; padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--rule); border-left: 2px solid transparent; }
+.dx-req:hover { background: var(--plate-2); }
+.dx-req.is-on { background: var(--plate-2); border-left-color: var(--sig); }
+.dx-req.is-open .dx-req__h b::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; background: var(--sig); vertical-align: 2px; }
+.dx-req__h { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dx-req__h b { font-family: var(--f-mono); font-size: 11.5px; letter-spacing: 0.04em; margin-right: auto; font-variant-numeric: tabular-nums; }
+.dx-req__t { font-size: 12.5px; }
+.dx-req__t i { font-style: normal; color: var(--ink-4); }
+.dx-req__m { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dx-req__f { display: flex; justify-content: space-between; align-items: center; font-family: var(--f-mono); font-size: 9.5px; color: var(--ink-4); }
+.dx-src { font-style: normal; font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.12em; padding: 1px 5px; border: 1px solid var(--rule-2); color: var(--ink-2); }
+.dx-src.is-vitrin { border-color: var(--sig-2); color: var(--sig); }
+.dx-kunye { display: grid; border: 1px solid var(--well-border); background: var(--well); margin-bottom: 14px; }
+.dx-kunye > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 10px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--rule); }
+.dx-kunye > div:last-child { border-bottom: 0; }
+.dx-kunye dt { font-family: var(--f-mono); font-size: 9.5px; letter-spacing: 0.08em; color: var(--ink-3); }
+.dx-kunye dd { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12.5px; overflow-wrap: anywhere; }
+.dx-kunye dd > span { min-width: 0; }
+.dx-thread { display: grid; gap: 8px; max-height: 340px; overflow-y: auto; }
+.dx-thread li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--well-border); background: var(--well); max-width: 92%; }
+.dx-thread li.is-destek { justify-self: end; border-color: var(--rule-2); background: var(--glass-surface); }
+.dx-thread li.is-ziyaretci { border-left: 2px solid var(--sig); }
+.dx-thread header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dx-thread header b { font-size: 12px; }
+.dx-thread header small { margin-left: auto; font-family: var(--f-mono); font-size: 9.5px; color: var(--ink-3); }
+.dx-thread p { font-size: 13px; color: var(--ink-2); white-space: pre-wrap; }
+.dx-reply { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.dx-reply textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--well-border); background: var(--well); outline: none; resize: vertical; font-size: 13px; }
+.dx-reply textarea:focus { border-color: var(--sig); }
+
+/* ---------------- Defter içe aktarım ---------------- */
+.dx-imp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.dx-imp__in { display: grid; gap: 8px; align-content: start; }
+.dx-imp__in textarea { width: 100%; padding: 10px; border: 1px solid var(--well-border); background: var(--well); outline: none; resize: vertical; font-family: var(--f-mono); font-size: 11px; line-height: 1.6; white-space: pre; }
+.dx-imp__in textarea:focus { border-color: var(--sig); }
+.dx-imp__a { display: flex; flex-wrap: wrap; gap: 6px; }
+.dx-file { position: relative; overflow: hidden; cursor: pointer; }
+.dx-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.dx-imp__out { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.dx-imp__sum { display: flex; gap: 18px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--ink-3); }
+.dx-imp__sum b { font-size: 18px; color: var(--ink); margin-left: 4px; }
+.dx-imp__rep { display: grid; max-height: 260px; overflow-y: auto; border-top: 1px solid var(--rule); }
+.dx-imp__rep li { display: grid; grid-template-columns: 34px auto minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--ink-2); }
+.dx-imp__rep li i { font-style: normal; font-family: var(--f-mono); font-size: 10px; color: var(--ink-4); }
+.dx-imp__rep li span { overflow-wrap: anywhere; }
+
+/* ---------------- Ekip & yetki ---------------- */
+.dx-matrix td.c-ctr { width: 140px; }
+.dx-perm { font-style: normal; font-family: var(--f-mono); font-size: 12px; color: var(--ink-4); }
+.dx-perm.is-yes { color: var(--ink); }
+.dx-perm.is-flag { font-size: 9px; letter-spacing: 0.12em; padding: 1px 5px; border: 1px dashed var(--sig-2); color: var(--sig); }
+
+/* ---------------- Ayarlar & denetçi ---------------- */
+.dx-swatches { display: grid; gap: 6px; margin-top: 14px; }
+.dx-swatches li { display: grid; grid-template-columns: 26px 96px 76px 1fr; gap: 10px; align-items: center; font-family: var(--f-mono); font-size: 10.5px; }
+.dx-swatches i { width: 26px; height: 18px; border: 1px solid var(--rule-2); }
+.dx-swatches small { color: var(--ink-3); }
+.dx-routes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; font-size: 12px; }
+.dx-routes b { font-family: var(--f-mono); color: var(--sig); font-weight: 500; }
+.dx-audit { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.dx-audit li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 44px; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); font-size: 12px; }
+.dx-audit li i { font-style: normal; font-family: var(--f-mono); }
+.dx-audit li code { background: none; color: var(--ink-3); padding: 0; font-size: 10px; }
+.dx-audit li span { font-family: var(--f-mono); font-size: 10px; text-align: right; }
+.dx-audit li.is-no { color: var(--ink-3); }
+.dx-audit li.is-no span { color: var(--sig); }
+.dx-audit li.is-yes i { color: var(--ink); }
+
+@media (max-width: 1200px) {
+  .dx-2col--req { grid-template-columns: minmax(0, 1fr); }
+  .dx-imp { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .dx-kunye > div { grid-template-columns: 1fr; gap: 2px; }
+  .dx-routes { grid-template-columns: 1fr; }
+  .dx-swatches li { grid-template-columns: 26px 1fr 70px; }
+  .dx-swatches small { display: none; }
+}
