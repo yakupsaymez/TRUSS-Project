@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import Mark from '../../components/Mark.jsx';
 import { useDash } from './context.js';
-import { ThemeIcon } from './Shell.jsx';
 import { ROLES } from '../data/rbac.js';
 import { useStore } from '../data/store.js';
 import { clockTR, fmtDate } from '../data/format.js';
@@ -51,11 +50,11 @@ export function RoleSim({ wide = false }) {
 
 /** Üst enstrüman çubuğu: konum, canlı rol/finans simülatörü, finans kilidi, token_version, UTC+3 saat. */
 export default function TopBar() {
-  const { view, finance, openPalette, toggleTheme, theme, user } = useDash();
+  const { view, finance, openPalette, user } = useDash();
   const tokenVersion = useStore((s) => s.tokenVersion);
   const org = useStore((s) => s.org);
   return (
-    <header className="dx-top">
+    <header className="dx-top db-topbar">
       <div className="dx-top__crumb">
         <span className="dx-top__mark" aria-hidden="true">
           <Mark size={12} />
@@ -86,9 +85,6 @@ export default function TopBar() {
         <button type="button" className="dx-kbtn" onClick={openPalette} aria-label="Komut paletini aç">
           <span>KOMUT</span>
           <kbd>⌘K</kbd>
-        </button>
-        <button type="button" className="dx-iconbtn" onClick={toggleTheme} aria-label={theme === 'night' ? 'Teknik ozalit gündüz moduna geç' : 'Gece şantiyesi moduna geç'} title={theme === 'night' ? 'Ozalit (gündüz)' : 'Gece şantiyesi'}>
-          <ThemeIcon theme={theme} />
         </button>
       </div>
     </header>

@@ -6,20 +6,11 @@ import { useStore } from '../data/store.js';
 import { assetLabel } from '../data/derive.js';
 import { fold } from '../../lib/rand.js';
 
-export function ThemeIcon({ theme }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="dx-ico">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      <path d={theme === 'night' ? 'M7 1.5 A5.5 5.5 0 0 0 7 12.5 Z' : 'M7 1.5 A5.5 5.5 0 0 1 7 12.5 Z'} fill="currentColor" />
-    </svg>
-  );
-}
-
 /** Sol mekanik ray (mobilde alt sekme şeridi). */
 export function Rail({ openTickets }) {
-  const { view, go, theme, toggleTheme, navigate } = useDash();
+  const { view, go, navigate } = useDash();
   return (
-    <nav className="dx-rail" aria-label="Komuta görünümleri">
+    <nav className="dx-rail db-rail" aria-label="Komuta görünümleri">
       <a
         href="/app"
         className="dx-rail__brand"
@@ -53,10 +44,6 @@ export function Rail({ openTickets }) {
         ))}
       </ul>
       <div className="dx-rail__foot">
-        <button type="button" className="dx-rail__x" onClick={toggleTheme} aria-label="Atmosfer modunu değiştir">
-          <ThemeIcon theme={theme} />
-          <span>{theme === 'night' ? 'GECE' : 'OZALİT'}</span>
-        </button>
         <a
           href="/"
           className="dx-rail__x"
@@ -79,7 +66,7 @@ export function CommandPalette({ open, onClose }) {
 }
 
 function PaletteBox({ onClose }) {
-  const { go, setRoleId, toggleTheme, openVehicle, compose, navigate, role, finance, setFinance } = useDash();
+  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance } = useDash();
   const assets = useStore((s) => s.assets);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
@@ -95,7 +82,6 @@ function PaletteBox({ onClose }) {
     const base = [
       ...VIEWS.map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
-      { grp: 'EYLEM', id: 'a-theme', t: 'Atmosfer değiştir · Gece ↔ Ozalit', hint: 'TEMA', run: toggleTheme },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
       ...ROLES.map((r) => ({ grp: 'ROL', id: `r-${r.rol}`, t: `${r.etiket} · ${r.alt}`, hint: 'token_version++', run: () => setRoleId(r.rol) })),
       { grp: 'ROL', id: 'r-fin', t: `hasFinanceAccess → ${!finance}`, hint: finance ? 'FİNANS KİLİTLE' : 'FİNANS AÇ', run: () => setFinance(!finance) },
@@ -104,7 +90,7 @@ function PaletteBox({ onClose }) {
     const f = fold(q.trim());
     if (!f) return [...base, ...veh.slice(0, 5)];
     return [...base, ...veh].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 16);
-  }, [q, assets, role, go, compose, toggleTheme, navigate, setRoleId, openVehicle, finance, setFinance]);
+  }, [q, assets, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });

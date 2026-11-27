@@ -1,14 +1,14 @@
 # TRUSS — Mühendislik Korkulukları (`ENGINEERING_GUARDRAILS.md`)
 
-## 1. V3 Sodyum-Çelik Tek Tema Anayasası (`ADR-44` — Açık/Ozalit Mod YOKTUR)
-- **Kanonik Tek Tema (`/` vitrin, `/login`, `/app/*` komuta):**
-  - Zemin: `#0b0b0a` (gece şantiyesi grafit); Düz Blok Yüzeyi: `#111110` (`0px` keskin köşe, gölgesiz, `1px` `rgba(233,228,216,0.12)` hairline kenarlık, iç içe kutu yasağı); Ana Metin: `#e9e4d8` (kemik); Vurgu Sinyali: `#ff5b14` (sodyum buharı, yalnız birincil aksiyon/aktif odak/kritik anomalide `<= %10-15`).
-  - **Palet & Token Kilidi:** Mor/indigo/camgöbeği (`purple`, `violet`, `fuchsia`, `indigo`, `cyan`, `teal`, `sky`) AI klişesi paletler ve `zinc/slate/emerald/amber/rose/truss-*`/`blur-3xl` yasaktır. Ham `#hex`/`rgb()`/`hsl()` YALNIZ kanonik token dosyalarında (`Frontend/src/**/tokens.css`, kök `Frontend/src/index.css`) ve mühürlü vitrin diliminde (`Frontend/src/showcase/**`) izinlidir; komuta bileşenlerinde (`Frontend/src/command/**` vb.) `var(--...)` zorunludur.
-- **Font Hiyerarşisi & Logo:** `Big Shoulders Display` (yalnız sayfa başlığı ve ana KPI değeri), `Instrument Sans` (menü, tablo metni, form ve gövde), `JetBrains Mono` (`tabular-nums`: yalnız plaka, `KM/SMH` sayaç, tutar, tarih ve `TRS-00001` kodları), `Instrument Serif` (vitrin italik vurgusu). İkonsuz tipografik `TRU` + `SS` logo.
+## 1. V3 Sodyum-Çelik Tek Tema & Birleşik WebGL Sahne (`ADR-44` / `ADR-45` — Açık/Ozalit Mod YOKTUR)
+- **Kanonik Tek Sistem (`/` vitrin, `/login`, `/app/*` komuta):**
+  - Zemin: `#0b0b0a` + canlı WebGL `Stage` (`/` ve `/app/*` ortak; `.db-shell`/`.db-main`/`.db-view` `transparent`); Blok Yüzeyleri: Homepage `.fig` (`rgba(12,12,11,0.8)`, `blur(14px) saturate(0.8)`, `1px rgba(233,228,216,0.13)`, `#ff5b14` köşe L-kancaları) ve `.ck` (`rgba(10,10,9,0.88)`, `blur(18px)`, `1px rgba(233,228,216,0.24)`); Ana Metin / Aktif Sekme: `#e9e4d8` kemik; Birincil Aksiyon / Sinyal: `#ff5b14` sodyum (`<= %15`).
+  - **Palet & Token Kilidi:** Mor/indigo/camgöbeği (`purple`, `violet`, `fuchsia`, `indigo`, `cyan`, `teal`, `sky`) AI klişesi paletler ve `zinc/slate/emerald/amber/rose/truss-*`/`blur-3xl` yasaktır. Ham `#hex`/`rgb()`/`hsl()` YALNIZ kanonik token/stil dosyalarında (`Frontend/src/**/tokens.css`, `Frontend/src/index.css`, `Frontend/src/dashboard/**`) ve mühürlü vitrin diliminde (`Frontend/src/showcase/**`) izinlidir.
+- **Font Hiyerarşisi & Logo:** `Big Shoulders Display` (sayfa başlığı ve ana KPI), `Instrument Serif` (italik alt başlık), `Instrument Sans` (menü, tablo metni, form ve gövde), `JetBrains Mono` (`tabular-nums`: plaka, `KM/SMH` sayaç, tutar, tarih ve `TRS-00001` kodları).
 
 ## 2. Paket İzolasyonu, `SHA-256` Vitrin Mührü & Tarih Standardı
 - **Yasaklar:** `recharts` (`Frontend/package.json` ve `Frontend/src/**` genelinde kesin yasak; grafiklerde saf yerel SVG kullanılır), `"use client"`, `next/*`, `sonner` (`react-hot-toast` kullan), `components/ui/calendar` (`<TrussDatePicker />`), `window.confirm/alert/prompt` (`<ConfirmDialog />`/`<AppSheet />`).
-- **3D & Vitrin Mührü:** `three`, `gsap` ve `lenis` yalnız `Frontend/src/showcase/**` içinde import edilebilir. `Frontend/src/showcase` mevcutsa `.ai/homepage-seal.json` (`node scripts/seal-homepage.mjs`) içinde `"sealed": true` ve her dosyanın canlı `SHA-256` özeti birebir eşleşmek zorundadır (`HOMEPAGE_SEAL_BROKEN`).
+- **Ortak WebGL & Vitrin Mührü (`ADR-45`):** `three`, `gsap` ve `showcase/gl/**` yalnız `Frontend/src/showcase/**` (`Login.jsx` hariç) ve `Frontend/src/dashboard/**` içinde import edilebilir; `lenis` YALNIZ `Frontend/src/showcase/**` içinde kalır (`/app/*` yerel 120fps kaydırma kullanır, `/login` 3D-sizdir). `.ai/homepage-seal.json` (`29/29` `SHA-256`, `"sealed": true`) %100 dokunulmazdır (`HOMEPAGE_SEAL_BROKEN`).
 - **Tarih (`ADR-01/02`):** `pg` `DATE` (`OID 1082`) saf `YYYY-MM-DD`; gelecek tarih kontrolü `Backend/utils/dateUtils.js` (`tarihStr` + `ileriTarihMi`) ile yapılır.
 
 ## 3. RBAC, `a.org_id` İzolasyonu & Hata Kodları

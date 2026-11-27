@@ -1,29 +1,19 @@
 import { useState } from 'react';
 import { useDash, VIEWS } from '../shell/context.js';
-import { Panel, ViewHead, Seg, Copy, Field } from '../shell/ui.jsx';
+import { Panel, ViewHead, Copy, Field } from '../shell/ui.jsx';
 import { RoleSim } from '../shell/TopBar.jsx';
 import { useStore } from '../data/store.js';
 import { can, PERM_CATALOG } from '../data/rbac.js';
 import { updateOrg } from '../data/api.js';
 
-const THEMES = {
-  night: [
-    ['--bg', '#0b0b0a', 'şasi zemini'],
-    ['--plate', '#111110', 'çelik plaka'],
-    ['--plate-2', '#161614', 'frezelenmiş yüzey'],
-    ['--rule', '#262522', '1px cetvel'],
-    ['--ink', '#e9e4d8', 'kemik tipografi'],
-    ['--sig', '#ff5b14', 'sodyum sinyal · %15'],
-  ],
-  day: [
-    ['--bg', '#f2efe8', 'ozalit kâğıt'],
-    ['--plate', '#e8e4da', 'ozalit plaka'],
-    ['--plate-2', '#f7f5ef', 'kâğıt yüzey'],
-    ['--rule', '#c9c3b5', '1px cetvel'],
-    ['--ink', '#111110', 'karbon mürekkep'],
-    ['--sig', '#d94608', 'yanık sodyum · %15'],
-  ],
-};
+const TOKENS = [
+  ['--bg', '#0b0b0a', 'WebGL şasi zemini'],
+  ['--fig-bg', 'rgba(12, 12, 11, 0.8)', 'FIG.02 panel malzemesi'],
+  ['--ck-bg', 'rgba(10, 10, 9, 0.88)', 'Cockpit üst/ray yüzeyi'],
+  ['--line', 'rgba(233, 228, 216, 0.13)', '1px kemik hairline'],
+  ['--ink', '#e9e4d8', 'kemik tipografi'],
+  ['--sig', '#ff5b14', 'sodyum sinyal · %15'],
+];
 const SCOPE = {
   SYSTEM_ADMIN: 'Tüm ekranlar · yazma + ekip/org yönetimi',
   FLEET_MANAGER: 'Tüm filo · ekip salt-okunur · org kilitli',
@@ -41,7 +31,7 @@ const ORG_FIELDS = [
 
 /** /app/ayarlar — Atmosfer, organizasyon profili, KVKK 6698 & iletişim kartı, canlı Rol + hasFinanceAccess denetçisi. */
 export default function Settings() {
-  const { theme, setTheme, role, finance, toast, go } = useDash();
+  const { role, finance, toast, go } = useDash();
   const org = useStore((s) => s.org);
   const [f, setF] = useState(() => Object.fromEntries(ORG_FIELDS.map(([k]) => [k, org[k] || ''])));
   const canOrg = can(role, 'org.yonet');
@@ -51,21 +41,12 @@ export default function Settings() {
   };
 
   return (
-    <div className="dx-view">
+    <div className="dx-view db-view">
       <ViewHead idx="09" kicker="AYARLAR · DENETÇİ" title="Ayarlar & Yetki Denetçisi" serif="Atmosfer, kimlik ve yetki — hepsi tek bir kaynak tablodan." meta={<span>ORG <b>{org.kod}</b></span>} />
       <div className="dx-grid2">
-        <Panel code="SET.01" title="Atmosfer" sub="Merkezi CSS token'ları · %85 nötr / %15 sodyum">
-          <Seg
-            label="Tema"
-            value={theme}
-            onChange={setTheme}
-            options={[
-              ['night', 'GECE ŞANTİYESİ'],
-              ['day', 'TEKNİK OZALİT'],
-            ]}
-          />
+        <Panel code="SET.01" title="Atmosfer & WebGL Sahne" sub="ADR-45 birleşik WebGL Stage · kilitli sodyum-çelik tek tema">
           <ul className="dx-swatches">
-            {THEMES[theme].map(([k, hex, l]) => (
+            {TOKENS.map(([k, hex, l]) => (
               <li key={k}>
                 <i style={{ background: `var(${k})` }} />
                 <code>{k}</code>

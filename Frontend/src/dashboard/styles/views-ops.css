@@ -1,9 +1,9 @@
 /* ---------------- Talepler konsolu (ADR-43) ---------------- */
 .dx-2col--req { grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.2fr); }
 .dx-reqtabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--rule); }
-.dx-reqtabs button { display: inline-flex; gap: 6px; align-items: center; padding: 10px 12px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--ink-3); border-bottom: 2px solid transparent; white-space: nowrap; }
+.dx-reqtabs button { display: inline-flex; gap: 6px; align-items: center; padding: 10px 12px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; }
 .dx-reqtabs button em { font-style: normal; min-width: 18px; padding: 0 5px; text-align: center; background: var(--sig); color: var(--sig-ink); font-size: 9.5px; font-weight: 700; }
-.dx-reqtabs button.is-on { color: var(--ink); border-bottom-color: var(--sig); }
+.dx-reqtabs button.is-on { background: var(--ink); color: var(--bg); font-weight: 700; border-bottom-color: var(--sig); }
 .dx-reqlist { display: grid; max-height: min(66vh, 780px); overflow-y: auto; }
 .dx-req { display: grid; gap: 4px; width: 100%; padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--rule); border-left: 2px solid transparent; }
 .dx-req:hover { background: var(--plate-2); }
@@ -25,7 +25,7 @@
 .dx-kunye dd > span { min-width: 0; }
 .dx-thread { display: grid; gap: 8px; max-height: 340px; overflow-y: auto; }
 .dx-thread li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--well-border); background: var(--well); max-width: 92%; }
-.dx-thread li.is-destek { justify-self: end; border-color: var(--rule-2); background: var(--glass-surface); }
+.dx-thread li.is-destek { justify-self: end; border-color: var(--line-2); background: var(--fig-bg); }
 .dx-thread li.is-ziyaretci { border-left: 2px solid var(--sig); }
 .dx-thread header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .dx-thread header b { font-size: 12px; }

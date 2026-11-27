@@ -2,7 +2,7 @@
 .dx-tablewrap { overflow: auto; max-height: min(68vh, 760px); }
 .dx-tablewrap--tall { max-height: min(74vh, 900px); }
 .dx-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.dx-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: rgba(16, 16, 15, 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); text-align: left; font-family: var(--f-mono); font-size: 9.5px; font-weight: 400; letter-spacing: 0.12em; color: var(--ink-3); text-transform: uppercase; white-space: nowrap; }
+.dx-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: rgba(10, 10, 9, 0.96); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line-2); text-align: left; font-family: var(--f-mono); font-size: 9.5px; font-weight: 400; letter-spacing: 0.12em; color: var(--ink-3); text-transform: uppercase; white-space: nowrap; }
 .dx-table th > button, .dx-table th > span:not(.dx-sr) { display: inline-flex; gap: 6px; padding: 9px 12px; color: inherit; letter-spacing: inherit; text-transform: inherit; }
 .dx-table th:not(:has(button)) { padding: 9px 12px; }
 .dx-table th button i { font-style: normal; color: var(--ink-4); }
@@ -43,7 +43,7 @@
 /* ---------------- Sağdan açılan çekmece ---------------- */
 .dx-drawer { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
 .dx-drawer__scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity 0.3s var(--ease); }
-.dx-drawer__panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); display: flex; flex-direction: column; background: var(--glass-elevated); -webkit-backdrop-filter: blur(18px) saturate(118%); backdrop-filter: blur(18px) saturate(118%); border-left: 1px solid var(--rule-2); box-shadow: var(--shadow); transform: translateX(104%); transition: transform 0.42s cubic-bezier(0.7, 0, 0.2, 1); outline: none; }
+.dx-drawer__panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); display: flex; flex-direction: column; background: var(--ck-bg); -webkit-backdrop-filter: var(--ck-blur); backdrop-filter: var(--ck-blur); border: 0 solid var(--line-2); border-left-width: 1px; box-shadow: var(--ck-shadow); transform: translateX(104%); transition: transform 0.42s cubic-bezier(0.7, 0, 0.2, 1); outline: none; }
 .dx-drawer.is-open { pointer-events: auto; }
 .dx-drawer.is-open .dx-drawer__scrim { opacity: 1; }
 .dx-drawer.is-open .dx-drawer__panel { transform: none; }
@@ -62,9 +62,9 @@
 .dx-facts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dx-facts--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 14px 0; }
 .dx-tabs { display: flex; overflow-x: auto; margin: 4px -18px 0; padding: 0 18px; }
-.dx-tabs button { padding: 10px 12px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--ink-3); white-space: nowrap; border-bottom: 2px solid transparent; }
-.dx-tabs button i { font-style: normal; color: var(--ink-4); }
-.dx-tabs button.is-on { color: var(--ink); border-bottom-color: var(--sig); }
+.dx-tabs button { padding: 10px 12px; font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.08em; color: var(--ink-2); white-space: nowrap; border-bottom: 2px solid transparent; }
+.dx-tabs button i { font-style: normal; color: var(--ink-3); }
+.dx-tabs button.is-on { background: var(--ink); color: var(--bg); font-weight: 700; border-bottom-color: var(--sig); }
 .dx-tabs button.is-on i { color: var(--sig); }
 .dx-assign { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px dashed var(--rule-2); }
 .dx-assign .dx-code { flex: 1 1 100%; }

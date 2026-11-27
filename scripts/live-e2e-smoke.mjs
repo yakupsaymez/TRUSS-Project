@@ -8,33 +8,48 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyHomepageSeal } from './seal-homepage.mjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
-const LAZY_3D_RE = /(?:vendor-3d|Showcase)-[^/?#]+\.js/i;
+const LAZY_3D_RE = /(?:vendor-3d|Showcase|Stage)-[^/?#]+\.js/i;
+const SHOWCASE_CHUNK_RE = /Showcase-[^/?#]+\.js/i;
 const LEGACY_V2_RE = /(?:GenelBakis|AppShell|TaleplerV2)-[^/?#]+\.js/i;
 const EXPECTED_TABS = [
-  ['00', 'GENEL', '/app'],
-  ['01', 'FİLO', '/app/filo'],
-  ['02', 'HARİTA', '/app/harita'],
-  ['03', 'HAREKET', '/app/hareketler'],
-  ['04', 'PARÇA', '/app/parcalar'],
-  ['05', 'İŞ EMRİ', '/app/is-emirleri'],
-  ['06', 'TAKVİM', '/app/takvim'],
-  ['07', 'EKİP', '/app/ekip'],
-  ['08', 'TALEP', '/app/talepler'],
-  ['09', 'AYAR', '/app/ayarlar'],
+  ['00', 'GENEL', '/app'], ['01', 'FİLO', '/app/filo'], ['02', 'HARİTA', '/app/harita'],
+  ['03', 'HAREKET', '/app/hareketler'], ['04', 'PARÇA', '/app/parcalar'], ['05', 'İŞ EMRİ', '/app/is-emirleri'],
+  ['06', 'TAKVİM', '/app/takvim'], ['07', 'EKİP', '/app/ekip'], ['08', 'TALEP', '/app/talepler'], ['09', 'AYAR', '/app/ayarlar'],
 ];
+
+const SAMPLE_WEBGL_EXPR = `new Promise((resolve) => {
+  const step = (tries) => requestAnimationFrame(() => {
+    const c = document.querySelector('canvas.gl');
+    const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+    if (!gl) return resolve({ ok: false, reason: 'no-gl-context' });
+    const version = String(gl.getParameter(gl.VERSION) || '');
+    const lost = gl.isContextLost() || (window.__webglLost || 0) > 0;
+    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+    const sw = Math.min(96, bw), sh = Math.min(48, bh);
+    const buf = new Uint8Array(sw * sh * 4);
+    gl.readPixels(Math.max(0, (bw - sw) >> 1), Math.max(0, (bh - sh) >> 1), sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let maxCh = 0, minCh = 255, nonZero = 0;
+    for (let i = 0; i < buf.length; i += 4) {
+      const m = Math.max(buf[i], buf[i + 1], buf[i + 2]);
+      if (m > 0) nonZero += 1;
+      if (m > maxCh) maxCh = m;
+      if (m < minCh) minCh = m;
+    }
+    if ((maxCh <= 12 || maxCh === minCh) && tries < 45) return step(tries + 1);
+    resolve({ ok: Boolean(version) && !lost && nonZero > 0 && maxCh > 12, version, lostCount: window.__webglLost || 0, bw, bh, maxCh, minCh, nonZero });
+  });
+  step(0);
+})`;
 
 function findChromeBinary() {
   const candidates = [
     process.env.CHROME_BIN,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium-browser',
-    '/usr/bin/chromium',
+    '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
   ].filter(Boolean);
   for (const root of [path.join(os.homedir(), 'Library/Caches/ms-playwright'), path.join(os.homedir(), '.cache/ms-playwright')]) {
     if (!fs.existsSync(root)) continue;
@@ -64,30 +79,22 @@ const getFreePort = async () => {
 
 async function connectWs(wsUrl) {
   const ws = new WebSocket(wsUrl);
-  await new Promise((res, rej) => {
-    ws.addEventListener('open', res, { once: true });
-    ws.addEventListener('error', rej, { once: true });
-  });
+  await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
   let seq = 0;
-  const pending = new Map();
-  const listeners = [];
+  const pending = new Map(), listeners = [];
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(String(ev.data));
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id);
       pending.delete(msg.id);
-      if (msg.error) reject(new Error(`${msg.error.message}`));
-      else resolve(msg.result);
-    } else if (msg.method) {
-      for (const fn of listeners) fn(msg);
-    }
+      if (msg.error) reject(new Error(`${msg.error.message}`)); else resolve(msg.result);
+    } else if (msg.method) for (const fn of listeners) fn(msg);
   });
-  const send = (method, params = {}, sessionId = undefined) =>
-    new Promise((resolve, reject) => {
-      const id = ++seq;
-      pending.set(id, { resolve, reject });
-      ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
-    });
+  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
+  });
   return { ws, send, onEvent: (fn) => listeners.push(fn) };
 }
 
@@ -108,7 +115,6 @@ async function launchBrowser(chromeBin, userDataDir) {
     proc.once('exit', (code) => { clearTimeout(timer); reject(new Error(`Chrome kapandi (${code})`)); });
   });
   const cdp = await connectWs(wsUrl);
-
   const openIsolatedPage = async () => {
     const { browserContextId } = await cdp.send('Target.createBrowserContext');
     const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -122,6 +128,7 @@ async function launchBrowser(chromeBin, userDataDir) {
     });
     const send = (m, p = {}) => cdp.send(m, p, sessionId);
     await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Network.enable')]);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__webglLost = 0; window.addEventListener('webglcontextlost', () => { window.__webglLost += 1; }, true);` });
     const evalJs = async (expression) => {
       const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (r.exceptionDetails) throw new Error(`Eval: ${r.exceptionDetails.text}`);
@@ -129,17 +136,23 @@ async function launchBrowser(chromeBin, userDataDir) {
     };
     const waitFor = async (expr, timeoutMs = 12000) => {
       const end = Date.now() + timeoutMs;
-      while (Date.now() < end) {
-        const v = await evalJs(expr);
-        if (v) return v;
-        await sleep(110);
-      }
+      while (Date.now() < end) { const v = await evalJs(expr); if (v) return v; await sleep(100); }
       throw new Error(`Timeout: ${expr.slice(0, 120)}`);
     };
     return { send, evalJs, waitFor, pageErrors, consoleErrors, requests };
   };
   return { proc, cdp, openIsolatedPage };
 }
+
+const submitLogin = (tab, user) => tab.evalJs(`(() => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const em = document.querySelector('form.login__form input[type="email"]');
+  const pw = document.querySelector('form.login__form input[type="password"]');
+  set.call(em, ${JSON.stringify(user.email)}); em.dispatchEvent(new Event('input', { bubbles: true }));
+  set.call(pw, ${JSON.stringify(user.rawPassword)}); pw.dispatchEvent(new Event('input', { bubbles: true }));
+  document.querySelector('form.login__form button[type="submit"]').click();
+  return true;
+})()`);
 
 async function main() {
   const seal = verifyHomepageSeal({ rootDir: ROOT_DIR });
@@ -153,7 +166,6 @@ async function main() {
 
   await runMigrations(pool);
   await cleanupTestSuite();
-
   const fePort = await getFreePort();
   const feOrigin = `http://127.0.0.1:${fePort}`;
   const beServer = http.createServer(createApp({ corsOriginRaw: feOrigin }));
@@ -164,124 +176,105 @@ async function main() {
   const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-live-cdp-'));
 
   try {
-    const org = await createTestOrg('live_r1');
-    const user = await createTestUser({ orgId: org.org_id, role: 'FLEET_MANAGER', tag: 'liveR1' });
+    const org = await createTestOrg('live_r1_gl');
+    const user = await createTestUser({ orgId: org.org_id, role: 'FLEET_MANAGER', tag: 'liveR1Gl' });
     viteProc = spawn(path.join(ROOT_DIR, 'Frontend/node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', String(fePort), '--strictPort'], {
       cwd: path.join(ROOT_DIR, 'Frontend'),
       env: { ...process.env, VITE_PROXY_TARGET: `http://127.0.0.1:${bePort}` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    for (let i = 0; i < 60; i += 1) {
-      if (await fetch(feOrigin).then((r) => r.ok).catch(() => false)) break;
-      await sleep(150);
-    }
+    for (let i = 0; i < 60; i += 1) { if (await fetch(feOrigin).then((r) => r.ok).catch(() => false)) break; await sleep(150); }
 
     browser = await launchBrowser(findChromeBinary(), tmpProfile);
 
-    // 1) Soğuk /login + /app/* 3D chunk sızıntısı = 0 kontrolü (izole oturum)
+    // 1) Soğuk /login: 0 hata & 0 3D isteği -> giriş sonrası /app WebGL aktif & 0 Showcase/Lenis sızıntısı
     const coldTab = await browser.openIsolatedPage();
     await coldTab.send('Page.navigate', { url: `${feOrigin}/login` });
     await coldTab.waitFor(`Boolean(document.querySelector('form.login__form input[type="email"]'))`);
-    await coldTab.evalJs(`(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      const em = document.querySelector('form.login__form input[type="email"]');
-      const pw = document.querySelector('form.login__form input[type="password"]');
-      set.call(em, ${JSON.stringify(user.email)}); em.dispatchEvent(new Event('input', { bubbles: true }));
-      set.call(pw, ${JSON.stringify(user.rawPassword)}); pw.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('form.login__form button[type="submit"]').click();
-      return true;
-    })()`);
-    await coldTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.dx-panel'))`);
-    assert.equal(coldTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0, 'Soğuk /login + /app rotalarında 3D/Showcase sızıntısı');
-    assert.equal(coldTab.requests.filter((u) => LEGACY_V2_RE.test(u)).length, 0, 'Eski pages/v2 chunk sızıntısı');
-    assert.equal(coldTab.pageErrors.length, 0);
-    assert.equal(coldTab.consoleErrors.length, 0);
+    assert.equal(coldTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0, 'Soğuk /login 3D sızıntısı');
+    assert.equal(coldTab.pageErrors.length + coldTab.consoleErrors.length, 0);
+    await submitLogin(coldTab, user);
+    await coldTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
+    assert.equal(coldTab.requests.filter((u) => SHOWCASE_CHUNK_RE.test(u) || LEGACY_V2_RE.test(u)).length, 0, '/app Showcase/legacy chunk sızıntısı');
+    assert.equal((await coldTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
+    assert.equal(coldTab.pageErrors.length + coldTab.consoleErrors.length, 0);
 
-    // 2) Tam akış: / -> /login (gerçek giriş) -> /app -> 10/10 sekme -> ← VİTRİN (/)
+    // 2) / (WebGL + referans stiller) -> /login -> /app (WebGL + 1:1 stil eşitliği + 10 sekme) -> / -> /app
     const flowTab = await browser.openIsolatedPage();
     await flowTab.send('Page.navigate', { url: `${feOrigin}/` });
-    await flowTab.waitFor(`Boolean(document.querySelector('.mast a[href="/login"]'))`);
+    await flowTab.waitFor(`Boolean(document.querySelector('canvas.gl')) && Boolean(document.querySelector('.fig')) && Boolean(document.querySelector('.ck'))`);
+    await sleep(300);
+    const homeGl = await flowTab.evalJs(SAMPLE_WEBGL_EXPR);
+    assert.equal(homeGl.ok, true, `/ Homepage WebGL hatası: ${JSON.stringify(homeGl)}`);
+
+    const homeStyles = await flowTab.evalJs(`(() => {
+      const pick = (el) => { const s = getComputedStyle(el); return { backgroundColor: s.backgroundColor, backdropFilter: s.backdropFilter || s.webkitBackdropFilter, borderColor: s.borderColor, borderRadius: s.borderRadius, fontFamily: s.fontFamily }; };
+      const segOn = getComputedStyle(document.querySelector('.seg button.is-on'));
+      return { mast: pick(document.querySelector('.mast')), fig: pick(document.querySelector('.fig')), ck: pick(document.querySelector('.ck')), hookColor: getComputedStyle(document.querySelector('.fig'), '::before').borderTopColor, segBg: segOn.backgroundColor, segColor: segOn.color };
+    })()`);
+
     await flowTab.evalJs(`(() => { window.__trussSpa = 1; document.querySelector('.mast a[href="/login"]').click(); return true; })()`);
     await flowTab.waitFor(`window.location.pathname === '/login' && Boolean(document.querySelector('form.login__form input[type="email"]'))`);
-    await flowTab.evalJs(`(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      const em = document.querySelector('form.login__form input[type="email"]');
-      const pw = document.querySelector('form.login__form input[type="password"]');
-      set.call(em, ${JSON.stringify(user.email)}); em.dispatchEvent(new Event('input', { bubbles: true }));
-      set.call(pw, ${JSON.stringify(user.rawPassword)}); pw.dispatchEvent(new Event('input', { bubbles: true }));
-      document.querySelector('form.login__form button[type="submit"]').click();
-      return true;
-    })()`);
-    await flowTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.dx-panel'))`);
+    await submitLogin(flowTab, user);
+    await flowTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
+    await sleep(300);
+    const appGl = await flowTab.evalJs(SAMPLE_WEBGL_EXPR);
+    assert.equal(appGl.ok, true, `/app WebGL hatası: ${JSON.stringify(appGl)}`);
 
-    const proof = await flowTab.evalJs(`(() => {
-      const txt = document.body.innerText.toLocaleUpperCase('tr-TR');
-      const pcs = getComputedStyle(document.querySelector('.dx-panel'));
-      const kcs = getComputedStyle(document.querySelector('.dx-kpis'));
-      const dcs = getComputedStyle(document.querySelector('.dx'));
-      document.querySelector('[aria-label="Atmosfer modunu değiştir"]')?.click();
+    const appStyles = await flowTab.evalJs(`(() => {
+      const pick = (el) => { const s = getComputedStyle(el); return { backgroundColor: s.backgroundColor, backdropFilter: s.backdropFilter || s.webkitBackdropFilter, borderColor: s.borderColor, borderRadius: s.borderRadius, fontFamily: s.fontFamily }; };
+      const segOn = getComputedStyle(document.querySelector('.dx-seg button.is-on'));
       return {
-        spa: window.__trussSpa === 1,
-        genel: txt.includes('GENEL BAKIŞ'),
-        hazirlik: txt.includes('FİLO HAZIRLIK'),
-        tco: txt.includes('TCO & BİRİM MALİYET SPEKTRUMU'),
-        blur: pcs.backdropFilter || pcs.webkitBackdropFilter || '',
-        kpiBlur: kcs.backdropFilter || kcs.webkitBackdropFilter || '',
-        grad: pcs.backgroundImage || '',
-        atmo: dcs.backgroundImage || '',
-        theme: document.querySelector('.dx').getAttribute('data-theme'),
+        topbar: pick(document.querySelector('.db-topbar')), panel: pick(document.querySelector('.panel')),
+        mainBg: getComputedStyle(document.querySelector('.db-main')).backgroundColor, shellBg: getComputedStyle(document.querySelector('.db-shell')).backgroundColor,
+        hookColor: getComputedStyle(document.querySelector('.panel'), '::before').borderTopColor, segBg: segOn.backgroundColor, segColor: segOn.color,
+        stageOk: Boolean(document.querySelector('.command-stage .grain') && document.querySelector('.command-stage .vignette')) && !document.documentElement.classList.contains('lenis') && document.querySelectorAll('[aria-label*="Atmosfer"], .dx-iconbtn').length === 0,
       };
     })()`);
 
-    assert.equal(proof.spa, true, 'SPA yenilemesi bozuldu');
-    assert.ok(proof.genel && proof.hazirlik && proof.tco, `Opus 5.5 basliklari eksik: ${JSON.stringify(proof)}`);
-    assert.match(proof.blur, /blur\(/, 'Panel backdropFilter aktif degil');
-    assert.match(proof.kpiBlur, /blur\(/, 'KPI backdropFilter aktif degil');
-    assert.match(proof.grad, /linear-gradient/, 'Panel gradyan yuzey aktif degil');
-    assert.match(proof.atmo, /radial-gradient/, 'Komuta dumanli arka plan aktif degil');
-    assert.equal(proof.theme, 'night', 'Tema gece modunda kilitli degil');
+    assert.deepEqual(appStyles.panel, homeStyles.fig, `.panel !== .fig: ${JSON.stringify({ app: appStyles.panel, home: homeStyles.fig })}`);
+    assert.deepEqual(appStyles.topbar, homeStyles.ck, `.db-topbar !== .ck: ${JSON.stringify({ app: appStyles.topbar, home: homeStyles.ck })}`);
+    assert.equal(appStyles.topbar.fontFamily, homeStyles.mast.fontFamily);
+    assert.equal(appStyles.mainBg, 'rgba(0, 0, 0, 0)');
+    assert.equal(appStyles.shellBg, 'rgba(0, 0, 0, 0)');
+    assert.equal(appStyles.hookColor, homeStyles.hookColor);
+    assert.equal(appStyles.segBg, homeStyles.segBg);
+    assert.equal(appStyles.segColor, homeStyles.segColor);
+    assert.equal(appStyles.stageOk, true);
 
     for (const [idx, kisa, expectedPath] of EXPECTED_TABS) {
-      await flowTab.evalJs(`(() => {
-        const el = [...document.querySelectorAll('.dx-rail__list a.dx-rail__i')].find((a) => a.textContent.includes(${JSON.stringify(idx)}));
-        el.click();
-        return true;
-      })()`);
+      await flowTab.evalJs(`(() => { [...document.querySelectorAll('.dx-rail__list a.dx-rail__i')].find((a) => a.textContent.includes(${JSON.stringify(idx)})).click(); return true; })()`);
       await flowTab.waitFor(`window.location.pathname === ${JSON.stringify(expectedPath)} && Boolean(document.querySelector('.dx-vh__t'))`);
-      await sleep(50);
-      assert.equal(flowTab.pageErrors.length, 0, `${idx} ${kisa} pageerror: ${flowTab.pageErrors.join(' | ')}`);
-      assert.equal(flowTab.consoleErrors.length, 0, `${idx} ${kisa} console.error: ${flowTab.consoleErrors.join(' | ')}`);
+      await sleep(40);
+      assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0, `${idx} ${kisa}: ${[...flowTab.pageErrors, ...flowTab.consoleErrors].join(' | ')}`);
     }
 
     await flowTab.evalJs(`(() => { document.querySelector('.dx-rail__foot a[href="/"]').click(); return true; })()`);
-    await flowTab.waitFor(`window.location.pathname === '/' && Boolean(document.querySelector('.mast'))`);
-    assert.equal(await flowTab.evalJs(`window.__trussSpa === 1`), true, '← VİTRİN tam sayfa yenilemesi yapti');
-    assert.equal(flowTab.pageErrors.length, 0);
-    assert.equal(flowTab.consoleErrors.length, 0);
+    await flowTab.waitFor(`window.location.pathname === '/' && Boolean(document.querySelector('.mast')) && Boolean(document.querySelector('canvas.gl'))`);
+    await sleep(260);
+    assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
+    await flowTab.evalJs(`(() => { document.querySelector('.mast a[href="/app"]').click(); return true; })()`);
+    await flowTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
+    await sleep(260);
+    assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
+    assert.equal(await flowTab.evalJs(`window.__trussSpa === 1`), true);
+    assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0);
 
-    console.log('\n=== TRUSS LIVE E2E SMOKE (V3-R1) ===');
-    console.log('[PASS] 1. / -> /login (PostgreSQL JWT) -> /app & 10/10 sekme (00..09) -> /: 0 pageerror, 0 console.error');
-    console.log('[PASS] 2. Opus 5.5 DOM basliklari aktif (GENEL BAKIŞ, FİLO HAZIRLIK, TCO & BİRİM MALİYET SPEKTRUMU; 0 eski v2)');
-    console.log(`[PASS] 3. Camsi-gradyan malzeme aktif (backdropFilter="${proof.blur}", theme="${proof.theme}")`);
-    console.log('[PASS] 4. /login + /app/* 3D/Showcase chunk istegi: 0');
-    console.log(`[PASS] 5. ${seal.summary}\n`);
+    console.log('\n=== TRUSS LIVE WEBGL + 1:1 STYLE PARITY E2E (ADR-45) ===');
+    console.log(`[PASS] 1. Aktif WebGL Stage (/ & /app): "${appGl.version}", contextLost=0, maxPx=${appGl.maxCh} (>12 siyah degil)`);
+    console.log(`[PASS] 2. 1:1 Stil Esitligi: .panel === .fig (${appStyles.panel.backgroundColor}, ${appStyles.panel.backdropFilter}), .db-topbar === .ck, .db-main=${appStyles.mainBg}`);
+    console.log('[PASS] 3. /login (0 3D) -> /app 10/10 sekme (00..09) -> / -> /app dongusu: pageerror=0, console.error=0');
+    console.log(`[PASS] 4. ${seal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();
     if (browser?.proc) browser.proc.kill('SIGKILL');
     if (viteProc) viteProc.kill('SIGTERM');
     await new Promise((r) => beServer.close(r)).catch(() => null);
     await cleanupTestSuite().catch(() => null);
-    resetAllRateLimiterCleanupsSafe(resetAllRateLimiters, stopAllRateLimiterCleanups);
+    try { resetAllRateLimiters(); stopAllRateLimiterCleanups(); } catch { /* noop */ }
     await pool.end().catch(() => null);
     fs.rmSync(tmpProfile, { recursive: true, force: true });
   }
 }
 
-function resetAllRateLimiterCleanupsSafe(resetFn, stopFn) {
-  try { resetFn(); stopFn(); } catch { /* noop */ }
-}
-
-main().catch((err) => {
-  console.error(`\n[FAIL] live-e2e-smoke: ${err.stack || err.message}`);
-  process.exit(1);
-});
+main().catch((err) => { console.error(`\n[FAIL] live-e2e-smoke: ${err.stack || err.message}`); process.exit(1); });

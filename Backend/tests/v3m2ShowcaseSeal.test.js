@@ -148,15 +148,30 @@ describe('FORGE-V3-M2: Showcase & Login Live API, 3D Isolation & SHA-256 Seal Te
     assert.match(formatLoginError({ response: { status: 429, headers: { 'retry-after': '60' }, data: { code: 'RATE_LIMITED' } } }), /429 HIZ SINIRI.*60 saniye/);
   });
 
-  it('4) SHA-256 Homepage Muhru (sealed=true) & ai-gate muhurlu vitrin 300L muafiyeti', () => {
+  it('4) SHA-256 Homepage Muhru (29/29 sealed=true), ADR-45 CommandStage WebGL ortakligi & Lenis/Login izolasyonu', () => {
     const sealRes = sealMod.verifyHomepageSeal({ rootDir: ROOT_DIR });
     assert.equal(sealRes.status, 'PASS', sealRes.details.join('; '));
     assert.equal(sealRes.code, 'SEALED_OK');
 
     const sealedSet = gateMod.loadSealedShowcaseFiles(ROOT_DIR);
+    assert.equal(sealedSet.size, 29, 'HOMEPAGE_SEAL must protect all 29 showcase files');
     assert.ok(sealedSet.has('Frontend/src/showcase/Showcase.jsx'));
     assert.ok(sealedSet.has('Frontend/src/showcase/Login.jsx'));
     assert.ok(sealedSet.has('Frontend/src/showcase/gl/Stage.js'));
+
+    // ADR-45: dashboard CommandStage salt-okunur showcase/gl/Stage import edebilir, ancak Lenis import edemez
+    const cmdStageSrc = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/src/dashboard/CommandStage.jsx'), 'utf8');
+    assert.match(cmdStageSrc, /from\s+['"]\.\.\/showcase\/gl\/Stage\.js['"]/);
+    assert.equal(/(?:from|import)\s*\(?['"]lenis/i.test(cmdStageSrc), false, 'CommandStage must not import Lenis');
+    assert.equal(gateMod.scanForbiddenImports(cmdStageSrc, 'Frontend/src/dashboard/CommandStage.jsx').length, 0);
+    assert.equal(
+      gateMod.scanForbiddenImports("import Lenis from 'lenis';", 'Frontend/src/dashboard/CommandStage.jsx')[0].rule,
+      'showcase-3d-isolation'
+    );
+    assert.equal(
+      gateMod.scanForbiddenImports("import * as THREE from 'three';", 'Frontend/src/showcase/Login.jsx')[0].rule,
+      'showcase-3d-isolation'
+    );
 
     // Muhurlu showcase dosyasi >300 satirda PASS, muhursuz dosya >300 satirda FAIL
     const passSealed = gateMod.evaluateLineRatchet(

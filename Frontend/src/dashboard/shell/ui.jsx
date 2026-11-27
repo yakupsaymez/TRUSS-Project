@@ -5,10 +5,10 @@ import { money, FIN_MASK, FIN_LOCK } from '../data/format.js';
 const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const GLYPHS = '0123456789ABCDEF#%&@$/';
 
-/** Panel: frezelenmiş çelik yüzey + köşe kumpas işaretleri + mekanik cetvel şeridi. */
+/** Panel: Homepage .fig (FIG.02) malzemesi + sodyum köşe L-kancaları + mekanik cetvel şeridi. */
 export function Panel({ code, title, sub, actions, children, className = '', bodyClass = '', id }) {
   return (
-    <section className={`dx-panel ${className}`} id={id}>
+    <section className={`dx-panel panel ${className}`.trim()} id={id}>
       <header className="dx-ph">
         <div className="dx-ph__t">
           <span className="dx-code">{code}</span>

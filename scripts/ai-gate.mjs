@@ -16,9 +16,11 @@ export const MAX_OPERATIONAL_CHUNK_KB = 228;
 export const MAX_LAZY_3D_CHUNK_KB = 850;
 
 const LAZY_3D_CHUNK_RE = /^(?:vendor-3d|Showcase)-[^/]+\.js$/i;
+const STAGE_CONSUMER_CHUNK_RE = /^(?:Dashboard|CommandStage|Stage)-[^/]+\.js$/i;
 const ENTRY_CHUNK_RE = /^index-[^/]+\.js$/i;
-const LAZY_3D_REF_RE = /(?:vendor-3d|Showcase)-[^"'\s)>]+\.js/i;
-const STATIC_3D_IMPORT_RE = /\bimport\s*(?:[^;]*?\sfrom\s*)?["']\.\/(?:vendor-3d|Showcase)-[^"']+\.js["']/i;
+const LAZY_3D_REF_RE = /(?:vendor-3d|Showcase|Stage)-[^"'\s)>]+\.js/i;
+const SHOWCASE_ONLY_REF_RE = /Showcase-[^"'\s)>]+\.js/i;
+const STATIC_3D_IMPORT_RE = /\bimport\s*(?:[^;]*?\sfrom\s*)?["']\.\/(?:vendor-3d|Showcase|Stage)-[^"']+\.js["']/i;
 
 function isExemptPath(relPath, exemptPaths = DEFAULT_EXEMPT_PATHS) {
   const norm = relPath.replace(/\\/g, '/');
@@ -105,13 +107,20 @@ export function scanThemeHygiene(content, options = {}) {
   return violations;
 }
 
-const SHOWCASE_3D_IMPORT_RE =
-  /(?:from\s+['"]|import\s*\(\s*['"]|^\s*import\s+['"]|require\s*\(\s*['"])(?:three|gsap|lenis)(?:\/[^'"]*)?['"]/;
+const SHARED_3D_IMPORT_RE =
+  /(?:from\s+['"]|import\s*\(\s*['"]|^\s*import\s+['"]|require\s*\(\s*['"])(?:three|gsap|(?:\.\.?\/|@\/)?(?:src\/)?showcase\/gl)(?:\/[^'"]*)?['"]/;
+const LENIS_IMPORT_RE =
+  /(?:from\s+['"]|import\s*\(\s*['"]|^\s*import\s+['"]|require\s*\(\s*['"])lenis(?:\/[^'"]*)?['"]/;
 
 export function scanForbiddenImports(content, relPath = '') {
   const violations = [];
   const lines = String(content ?? '').split('\n');
-  const inShowcase = isShowcasePath(relPath);
+  const norm = String(relPath ?? '').replace(/\\/g, '/');
+  const inShowcase = isShowcasePath(norm);
+  const inDashboard = isDashboardPath(norm);
+  const isLoginSlice = norm === 'Frontend/src/showcase/Login.jsx';
+  const allowShared3d = (inShowcase && !isLoginSlice) || inDashboard;
+  const allowLenis = inShowcase && !isLoginSlice;
   const rules = [
     { name: 'recharts-tombstone', re: /\brecharts\b/i },
     { name: 'use-client-directive', re: /^\s*['"]use client['"]\s*;?/ },
@@ -128,8 +137,11 @@ export function scanForbiddenImports(content, relPath = '') {
       const m = line.match(rule.re);
       if (m) violations.push({ line: lineNo, rule: rule.name, match: m[0].trim() });
     }
-    if (!inShowcase) {
-      const m3d = line.match(SHOWCASE_3D_IMPORT_RE);
+    const mLenis = !allowLenis ? line.match(LENIS_IMPORT_RE) : null;
+    if (mLenis) {
+      violations.push({ line: lineNo, rule: 'showcase-3d-isolation', match: mLenis[0].trim() });
+    } else if (!allowShared3d) {
+      const m3d = line.match(SHARED_3D_IMPORT_RE);
       if (m3d) violations.push({ line: lineNo, rule: 'showcase-3d-isolation', match: m3d[0].trim() });
     }
   }
@@ -273,13 +285,18 @@ export function auditDistChunks(distDir = path.join(ROOT_DIR, 'Frontend', 'dist'
       if (mStatic) {
         violations.push(`Frontend/dist/assets/${name}:1 [3d-entry-static-import] Entry chunk statically imports 3D (${mStatic[0]})`);
       }
+    } else if (STAGE_CONSUMER_CHUNK_RE.test(name)) {
+      const mShowcase = code.match(SHOWCASE_ONLY_REF_RE);
+      if (mShowcase) {
+        violations.push(`Frontend/dist/assets/${name}:1 [showcase-chunk-leak] Command/Stage chunk references Showcase/Lenis (${mShowcase[0]})`);
+      }
     } else {
       const mRef = code.match(LAZY_3D_REF_RE);
       if (mRef) {
-        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Operational/Login chunk references 3D (${mRef[0]})`);
+        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Auth/non-3D chunk references 3D (${mRef[0]})`);
       }
       if (code.includes('WebGLRenderer')) {
-        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Three.js WebGLRenderer leaked into operational chunk`);
+        violations.push(`Frontend/dist/assets/${name}:1 [3d-operational-chunk-leak] Three.js WebGLRenderer leaked into non-3D chunk`);
       }
     }
   }
@@ -439,7 +456,7 @@ function runCli() {
   const needWarn = statusLines.some((l) => /\b(?:Frontend|Backend)\//.test(l)) && !statusLines.some((l) => l.includes('.ai/PROGRESS.md'));
   gateResults.push({ id: '8. PROGRESS.md Freshness', status: needWarn ? 'WARN' : 'PASS', ms: Date.now() - t8, summary: needWarn ? 'Frontend/Backend modified without .ai/PROGRESS.md update' : 'Clean or .ai/PROGRESS.md updated', details: needWarn ? ['.ai/PROGRESS.md:1 Remember to record sprint delta before final commit'] : [] });
 
-  console.log('\n=== TRUSS AI QUALITY GATE (ADR-44) ===');
+  console.log('\n=== TRUSS AI QUALITY GATE (ADR-44 / ADR-45) ===');
   console.log(`${'GATE'.padEnd(34)} | ${'STATUS'.padEnd(6)} | ${'TIME'.padStart(7)} | SUMMARY\n${'-'.repeat(100)}`);
   for (const g of gateResults) {
     console.log(`${g.id.padEnd(34)} | ${g.status.padEnd(6)} | ${`${g.ms}ms`.padStart(7)} | ${g.summary}`);

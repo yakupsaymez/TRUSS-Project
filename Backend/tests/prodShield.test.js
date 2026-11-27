@@ -40,29 +40,17 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
   });
 
   it('1) validateEnv & parseTrustProxy: tum gecersiz anahtarlari tek seferde raporlar', () => {
-    assert.deepEqual(parseTrustProxy(undefined), { ok: true, value: false });
-    assert.deepEqual(parseTrustProxy('0'), { ok: true, value: false });
-    assert.deepEqual(parseTrustProxy('true'), { ok: true, value: true });
-    assert.deepEqual(parseTrustProxy('2'), { ok: true, value: 2 });
-    assert.deepEqual(parseTrustProxy('loopback'), { ok: true, value: 'loopback' });
+    for (const [inp, exp] of [[undefined, false], ['0', false], ['true', true], ['2', 2], ['loopback', 'loopback']]) {
+      assert.deepEqual(parseTrustProxy(inp), { ok: true, value: exp });
+    }
     assert.equal(parseTrustProxy('11').ok, false);
     assert.equal(parseTrustProxy('evil').ok, false);
-
     assert.throws(
       () => validateEnv({ NODE_ENV: 'production', JWT_SECRET: 'short', PORT: '99999', TRUST_PROXY: 'bad', CORS_ORIGIN: '*' }),
-      (err) => err.code === 'ENV_VALIDATION_FAILED'
-        && ['DB_HOST', 'DB_USER', 'DB_NAME', 'DB_PORT', 'JWT_SECRET', 'PORT', 'TRUST_PROXY', 'CORS_ORIGIN'].every((k) => err.invalidKeys.includes(k))
+      (err) => err.code === 'ENV_VALIDATION_FAILED' && ['DB_HOST', 'DB_USER', 'DB_NAME', 'DB_PORT', 'JWT_SECRET', 'PORT', 'TRUST_PROXY', 'CORS_ORIGIN'].every((k) => err.invalidKeys.includes(k))
     );
-
-    const okUrl = validateEnv({
-      NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss',
-      JWT_SECRET: 'a'.repeat(32), CORS_ORIGIN: 'https://app.truss.io,https://admin.truss.io', TRUST_PROXY: '1',
-    });
-    assert.equal(okUrl.hasDatabaseUrl, true);
-    assert.equal(okUrl.trustProxy, 1);
-    assert.equal(okUrl.corsOrigins.length, 2);
-    assert.equal(okUrl.docVaultDriver, 'disabled');
-
+    const okUrl = validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss', JWT_SECRET: 'a'.repeat(32), CORS_ORIGIN: 'https://app.truss.io,https://admin.truss.io', TRUST_PROXY: '1' });
+    assert.deepEqual([okUrl.hasDatabaseUrl, okUrl.trustProxy, okUrl.corsOrigins.length, okUrl.docVaultDriver], [true, 1, 2, 'disabled']);
     assert.throws(
       () => validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss', JWT_SECRET: 'a'.repeat(32), CORS_ORIGIN: 'https://app.truss.io', DOC_VAULT_DRIVER: 'local' }),
       (err) => err.code === 'ENV_VALIDATION_FAILED' && err.invalidKeys.includes('DOC_VAULT_DRIVER')
@@ -71,14 +59,9 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
       () => validateEnv({ NODE_ENV: 'development', DB_HOST: 'localhost', DB_USER: 'u', DB_NAME: 'd', DB_PORT: '5432', JWT_SECRET: 'devsecret', S3_ENDPOINT: 'not-a-url', S3_BUCKET: 'b' }),
       (err) => err.code === 'ENV_VALIDATION_FAILED' && ['S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].every((k) => err.invalidKeys.includes(k))
     );
-    const s3Cfg = validateEnv({
-      NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss', JWT_SECRET: 'a'.repeat(32),
-      CORS_ORIGIN: 'https://app.truss.io', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com',
-      S3_BUCKET: 'truss-docs', S3_ACCESS_KEY_ID: 'key123', S3_SECRET_ACCESS_KEY: 'sec123',
-    });
+    const s3Cfg = validateEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db.internal:5432/truss', JWT_SECRET: 'a'.repeat(32), CORS_ORIGIN: 'https://app.truss.io', S3_ENDPOINT: 'https://acc.r2.cloudflarestorage.com', S3_BUCKET: 'truss-docs', S3_ACCESS_KEY_ID: 'key123', S3_SECRET_ACCESS_KEY: 'sec123' });
     assert.equal(s3Cfg.docVaultDriver, 's3');
-    const devLocal = validateEnv({ NODE_ENV: 'development', DB_HOST: 'localhost', DB_USER: 'u', DB_NAME: 'd', DB_PORT: '5432', JWT_SECRET: 'devsecret' });
-    assert.equal(devLocal.docVaultDriver, 'local');
+    assert.equal(validateEnv({ NODE_ENV: 'development', DB_HOST: 'localhost', DB_USER: 'u', DB_NAME: 'd', DB_PORT: '5432', JWT_SECRET: 'devsecret' }).docVaultDriver, 'local');
   });
 
   it('2) securityHeaders: x-powered-by yok, CSP, no-store ve dev vs prod/secure HSTS', async () => {
@@ -260,7 +243,7 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
     }
   });
 
-  it('7) Chunk butcesi & 3D izolasyonu: operasyon <=228 KB, lazy-3D <=850 KB ve /login+/app 0 sizinti', async () => {
+  it('7) ADR-45 Chunk butcesi & WebGL izolasyonu: komuta <=228 KB, vendor-3d <=850 KB, Dashboard Stage izinli, /login 0 3D sizinti', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
     const path = require('node:path');
@@ -268,28 +251,42 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
     const gate = await import(pathToFileURL(path.resolve(__dirname, '../../scripts/ai-gate.mjs')).href);
     assert.equal(gate.MAX_OPERATIONAL_CHUNK_KB, 228);
     assert.equal(gate.MAX_LAZY_3D_CHUNK_KB, 850);
-
     const distDir = path.resolve(__dirname, '../../Frontend/dist');
     if (fs.existsSync(path.join(distDir, 'assets'))) {
       const live = gate.auditDistChunks(distDir);
       assert.equal(live.status, 'PASS', live.violations.join('; '));
-      assert.ok(live.maxOperationalChunkKb > 0 && live.maxOperationalChunkKb <= 228);
-      assert.ok(live.maxLazy3dChunkKb > 0 && live.maxLazy3dChunkKb <= 850);
+      assert.ok(live.maxOperationalChunkKb > 0 && live.maxOperationalChunkKb <= 228 && live.maxLazy3dChunkKb > 0 && live.maxLazy3dChunkKb <= 850);
     }
-
+    const writeDist = (dir, files) => {
+      fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+      for (const [rel, body] of Object.entries(files)) fs.writeFileSync(path.join(dir, rel), body);
+    };
+    const cleanShared = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-chunk-adr45-ok-'));
     const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-chunk-shield-'));
     try {
-      fs.mkdirSync(path.join(tmpDist, 'assets'), { recursive: true });
-      fs.writeFileSync(path.join(tmpDist, 'index.html'), '<link rel="modulepreload" href="/assets/vendor-3d-abc.js">');
-      fs.writeFileSync(path.join(tmpDist, 'assets', 'Login-xyz.js'), 'import "./vendor-3d-abc.js";');
-      fs.writeFileSync(path.join(tmpDist, 'assets', 'Filo-big.js'), 'x'.repeat(230 * 1024));
-      fs.writeFileSync(path.join(tmpDist, 'assets', 'vendor-3d-abc.js'), 'y'.repeat(10 * 1024));
+      writeDist(cleanShared, {
+        'index.html': '<script type="module" src="/assets/index-main.js"></script>',
+        'assets/index-main.js': 'const d = () => import("./Dashboard-cmd.js");',
+        'assets/Stage-gl1.js': 'import "./vendor-3d-abc.js"; export class WebGLRenderer {}',
+        'assets/Dashboard-cmd.js': 'import "./Stage-gl1.js"; import "./vendor-3d-abc.js";',
+        'assets/Login-xyz.js': 'export const login = true;',
+        'assets/vendor-3d-abc.js': 'y'.repeat(10 * 1024),
+      });
+      assert.equal(gate.auditDistChunks(cleanShared).status, 'PASS');
+      writeDist(tmpDist, {
+        'index.html': '<link rel="modulepreload" href="/assets/vendor-3d-abc.js">',
+        'assets/Login-xyz.js': 'import "./vendor-3d-abc.js";',
+        'assets/Dashboard-bad.js': 'import "./Showcase-leak.js";',
+        'assets/Filo-big.js': 'x'.repeat(230 * 1024),
+        'assets/vendor-3d-abc.js': 'y'.repeat(10 * 1024),
+      });
       const dirty = gate.auditDistChunks(tmpDist);
       assert.equal(dirty.status, 'FAIL');
-      assert.ok(dirty.violations.some((v) => v.includes('[3d-preload-leak]')));
-      assert.ok(dirty.violations.some((v) => v.includes('[3d-operational-chunk-leak]')));
-      assert.ok(dirty.violations.some((v) => v.includes('[operational-chunk-ceiling]')));
+      for (const code of ['[3d-preload-leak]', '[3d-operational-chunk-leak]', '[showcase-chunk-leak]', '[operational-chunk-ceiling]']) {
+        assert.ok(dirty.violations.some((v) => v.includes(code)), `Missing ${code}`);
+      }
     } finally {
+      fs.rmSync(cleanShared, { recursive: true, force: true });
       fs.rmSync(tmpDist, { recursive: true, force: true });
     }
   });

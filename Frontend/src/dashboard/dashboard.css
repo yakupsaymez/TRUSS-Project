@@ -1,4 +1,4 @@
-/* TRUSS /app — Operasyonel Komuta Paneli stil kökü (Homepage camsı-gradyan atmosferi ile kilitli tek gece teması; yalnız Dashboard lazy chunk'ı ile yüklenir). */
+/* TRUSS /app — Operasyonel Komuta Paneli stil kökü (ADR-45: Homepage WebGL Stage + .fig/.ck blok ve tipografi birebir eşitliği; yalnız Dashboard lazy chunk'ı ile yüklenir). */
 @import './styles/tokens.css';
 @import './styles/shell.css';
 @import './styles/kit.css';

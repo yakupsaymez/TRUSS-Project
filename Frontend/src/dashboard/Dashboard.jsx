@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
+import CommandStage from './CommandStage.jsx';
 import { DashCtx, VIEWS } from './shell/context.js';
 import { Rail, CommandPalette, Toasts } from './shell/Shell.jsx';
 import TopBar from './shell/TopBar.jsx';
@@ -38,7 +39,8 @@ const load = (k, d) => {
 
 /**
  * TRUSS Operasyonel Komuta Paneli (/app/*) — sayfa kabuğu.
- * Vitrin WebGL sahnesi + Lenis bu chunk'a hiç girmez; kaydırma yerel ve panel içidir.
+ * Mühürlü vitrin WebGL sahne motoru (`CommandStage` -> `showcase/gl/Stage.js`) tam ekran arka planda çalışır;
+ * Lenis kullanılmaz, kaydırma yerel 120fps ve panel içidir.
  */
 export default function Dashboard({ path, navigate }) {
   const sub = path.replace(/^\/app\/?/, '').split('/')[0];
@@ -156,15 +158,20 @@ export default function Dashboard({ path, navigate }) {
 
   return (
     <DashCtx.Provider value={ctx}>
-      <div className="dx" data-theme={theme} data-finance={finance ? 'open' : 'locked'}>
-        <Rail openTickets={openTickets} />
-        <TopBar />
-        <main className="dx-main" ref={mainRef} id="dx-main" tabIndex={-1}>
-          <View key={view.key} />
-        </main>
-        <VehicleDossier state={dossier} open={dossierOpen} onClose={closeVehicle} />
-        <CommandPalette open={palette} onClose={() => setPalette(false)} />
-        <Toasts items={toasts} dismiss={dismiss} />
+      <div className="db-root">
+        <CommandStage viewKey={view.key} />
+        <div className="dx db-shell" data-theme={theme} data-finance={finance ? 'open' : 'locked'} data-interactive="">
+          <Rail openTickets={openTickets} />
+          <TopBar />
+          <main className="dx-main db-main" ref={mainRef} id="dx-main" tabIndex={-1}>
+            <div className="db-body db-content">
+              <View key={view.key} />
+            </div>
+          </main>
+          <VehicleDossier state={dossier} open={dossierOpen} onClose={closeVehicle} />
+          <CommandPalette open={palette} onClose={() => setPalette(false)} />
+          <Toasts items={toasts} dismiss={dismiss} />
+        </div>
       </div>
     </DashCtx.Provider>
   );

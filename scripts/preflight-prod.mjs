@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { verifyHomepageSeal } from './seal-homepage.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -118,9 +119,24 @@ function checkBuildAndBrand(env, buildDir) {
   add('build.artifacts', indexOk && robotsOk, indexOk && robotsOk ? 'index.html ve robots.txt (Disallow /app,/api) mevcut.' : 'Build dizininde index.html veya gecerli robots.txt eksik.');
 
   const jsFiles = walkJsFiles(buildDir);
-  const leaked = jsFiles.filter((f) => fs.readFileSync(f, 'utf8').includes('localhost:5001')).map((f) => path.basename(f));
-  const bundleOk = jsFiles.length > 0 && leaked.length === 0;
-  add('build.bundle_clean', bundleOk, bundleOk ? `${jsFiles.length} JS bundle temiz (localhost:5001 yok).` : `JS bundle icinde localhost:5001 kalintisi veya bos build: ${leaked.join(', ') || 'bundle yok'}`);
+  const leaked = jsFiles
+    .filter((f) => {
+      const base = path.basename(f);
+      const raw = fs.readFileSync(f, 'utf8');
+      if (raw.includes('localhost:5001') || /\brecharts\b/i.test(raw)) return true;
+      if (/^Login-[^/]+\.js$/i.test(base) && /(?:vendor-3d|Showcase|Stage)-[^"'\s)>]+\.js/i.test(raw)) return true;
+      return false;
+    })
+    .map((f) => path.basename(f));
+  const sealRes = verifyHomepageSeal({ rootDir: ROOT_DIR });
+  const bundleOk = jsFiles.length > 0 && leaked.length === 0 && sealRes.status === 'PASS';
+  add(
+    'build.bundle_clean',
+    bundleOk,
+    bundleOk
+      ? `${jsFiles.length} JS bundle temiz (localhost:5001/recharts/Login-3D yok, HOMEPAGE_SEAL PASS).`
+      : `JS bundle/seal ihlali: ${leaked.join(', ') || sealRes.code || 'bundle yok'}`
+  );
 
   const badBrand = BRAND_ENV_KEYS.filter((k) => {
     const val = typeof env[k] === 'string' ? env[k] : '';

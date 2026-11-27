@@ -4,13 +4,18 @@ import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
 
 function manualChunks(id) {
-  if (!id.includes('node_modules')) return undefined;
   const norm = id.replace(/\\/g, '/');
+  if (norm.includes('/src/showcase/gl/')) {
+    return 'Stage';
+  }
+  if (norm.endsWith('/src/showcase/lib/store.js') || norm.endsWith('/src/showcase/lib/rand.js')) {
+    return 'shared-state';
+  }
+  if (!id.includes('node_modules')) return undefined;
 
   if (
     norm.includes('/node_modules/three/') ||
-    norm.includes('/node_modules/gsap/') ||
-    norm.includes('/node_modules/lenis/')
+    norm.includes('/node_modules/gsap/')
   ) {
     return 'vendor-3d';
   }
