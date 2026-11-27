@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { verifyHomepageSeal } from './seal-homepage.mjs';
+import { verifyDualDesignSeals } from './seal-command-theme.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -128,14 +128,14 @@ function checkBuildAndBrand(env, buildDir) {
       return false;
     })
     .map((f) => path.basename(f));
-  const sealRes = verifyHomepageSeal({ rootDir: ROOT_DIR });
-  const bundleOk = jsFiles.length > 0 && leaked.length === 0 && sealRes.status === 'PASS';
+  const dualSeal = verifyDualDesignSeals({ rootDir: ROOT_DIR });
+  const bundleOk = jsFiles.length > 0 && leaked.length === 0 && dualSeal.status === 'PASS';
   add(
     'build.bundle_clean',
     bundleOk,
     bundleOk
-      ? `${jsFiles.length} JS bundle temiz (localhost:5001/recharts/Login-3D yok, HOMEPAGE_SEAL PASS).`
-      : `JS bundle/seal ihlali: ${leaked.join(', ') || sealRes.code || 'bundle yok'}`
+      ? `${jsFiles.length} JS bundle temiz (HOMEPAGE_SEAL + COMMAND_THEME_SEAL PASS).`
+      : `JS bundle/seal ihlali: ${leaked.join(', ') || dualSeal.code || 'bundle yok'}`
   );
 
   const badBrand = BRAND_ENV_KEYS.filter((k) => {

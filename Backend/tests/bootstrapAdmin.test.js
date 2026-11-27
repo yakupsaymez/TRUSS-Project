@@ -168,10 +168,15 @@ describe('V3-M1 (ADR-44): bootstrap-admin, SHA-256 Homepage Seal & Design Gate T
     assert.equal(scanThemeHygiene('color: #ff5b14;', { allowRawColors: false })[0].rule, 'raw-hex-color');
     assert.equal(scanThemeHygiene('<div className="bg-indigo-500 text-cyan-400" />', { allowRawColors: true }).length, 1);
 
-    // Recharts tombstone & 3D showcase isolation
+    // Recharts tombstone, 3D showcase isolation & ADR-46 V2/Shadcn/Radix/Luma resurrection lock
     assert.equal(scanForbiddenImports("import { BarChart } from 'recharts';", 'Frontend/src/showcase/X.jsx')[0].rule, 'recharts-tombstone');
     assert.equal(scanForbiddenImports("import * as THREE from 'three';", 'Frontend/src/command/Map.jsx')[0].rule, 'showcase-3d-isolation');
     assert.equal(scanForbiddenImports("import gsap from 'gsap';\nimport Lenis from 'lenis';", 'Frontend/src/showcase/Scene.jsx').length, 0);
+    assert.equal(scanForbiddenImports("import X from '@/pages/v2/Filo';", 'Frontend/src/App.js')[0].rule, 'legacy-v2-import');
+    assert.equal(scanForbiddenImports("import { Button } from '@/components/ui/button';", 'Frontend/src/App.js')[0].rule, 'shadcn-ui-import');
+    assert.equal(scanForbiddenImports("import * as Dialog from '@radix-ui/react-dialog';", 'Frontend/src/App.js')[0].rule, 'radix-ui-import');
+    assert.equal(scanForbiddenImports("import { ThemeProvider } from '@/components/theme-provider';", 'Frontend/src/App.js')[0].rule, 'theme-provider-import');
+    assert.equal(scanThemeHygiene('<div className="bg-background text-muted-foreground" />', { allowRawColors: false })[0].rule, 'legacy-luma-token');
 
     // Cryptographic SHA-256 seal lifecycle
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-seal-m1-'));

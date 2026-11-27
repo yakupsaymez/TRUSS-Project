@@ -1,5 +1,9 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { serializeCsv } = require('../utils/csvSerializer');
 const {
   pool,
   startTestServer,
@@ -11,7 +15,10 @@ const {
   cleanupTestSuite,
 } = require('./helpers/pgTestHarness');
 
-describe('FORGE-D4: V2.4-SEAL Finans Maskeleme, IDOR & Arşiv Matrisi (ADR-37)', () => {
+const ROOT_DIR = path.resolve(__dirname, '../..');
+const loadEsm = (rel) => import(pathToFileURL(path.join(ROOT_DIR, rel)).href);
+
+describe('FORGE-D4 / ADR-46: Finans Maskeleme, IDOR, Arşiv & V3 Kabuk Güvenlik Matrisi', () => {
   let srv;
   let beforeSnap;
   let org1;
@@ -103,7 +110,6 @@ describe('FORGE-D4: V2.4-SEAL Finans Maskeleme, IDOR & Arşiv Matrisi (ADR-37)',
     const foundMgr = mgrList.body.is_emirleri.find((r) => r.is_emri_id === drvWoId);
     assert.equal(Number(foundMgr.tahmini_maliyet), 3400);
 
-    // Şoför kendi açık iş emrini iptal ettiğinde tahmini_maliyet sızmamalı ve DB'de korunmalı
     const drvCancel = await requestJson(srv.baseUrl, `/api/is-emirleri/${drvWoId}/iptal`, {
       method: 'POST',
       token: driverToken,
@@ -116,7 +122,6 @@ describe('FORGE-D4: V2.4-SEAL Finans Maskeleme, IDOR & Arşiv Matrisi (ADR-37)',
     const dbCost = await pool.query('SELECT tahmini_maliyet FROM is_emirleri WHERE is_emri_id = $1', [drvWoId]);
     assert.equal(Number(dbCost.rows[0].tahmini_maliyet), 3400);
 
-    // Yönetici iş emri açıp tamamladığında gerçekleşen maliyet yöneticiye görünür, şoföre gizlenir
     const mgrWo = await requestJson(srv.baseUrl, '/api/is-emirleri', {
       method: 'POST',
       token: token1,
@@ -198,5 +203,35 @@ describe('FORGE-D4: V2.4-SEAL Finans Maskeleme, IDOR & Arşiv Matrisi (ADR-37)',
     });
     assert.equal(zimmetArch.status, 409);
     assert.equal(zimmetArch.body.code, 'VEHICLE_ARCHIVED');
+  });
+
+  it('d) ADR-46 V3 Komuta RBAC (SYSTEM_ADMIN/FLEET_MANAGER/DRIVER), KVKK 6698 kabuklari, OWASP CSV ve sifir V2 kalintisi', async () => {
+    const rbacMod = await loadEsm('Frontend/src/dashboard/data/rbac.js');
+    const sys = rbacMod.makeRole('SYSTEM_ADMIN', true);
+    const mgr = rbacMod.makeRole('FLEET_MANAGER', true);
+    const drv = rbacMod.makeRole('DRIVER', false);
+    assert.equal(rbacMod.can(sys, 'org.yonet'), true);
+    assert.equal(rbacMod.can(mgr, 'org.yonet'), false);
+    assert.equal(rbacMod.can(drv, 'ekip.gor'), false);
+
+    const csvOut = serializeCsv([{ key: 'formul', header: 'Formul', type: 'string' }], [{ formul: '=CMD()' }]);
+    assert.ok(csvOut.startsWith('\uFEFF') && csvOut.includes("'=CMD()"));
+
+    for (const deadDir of ['Frontend/src/pages/v2', 'Frontend/src/components/v2', 'Frontend/src/components/ui']) {
+      assert.equal(fs.existsSync(path.join(ROOT_DIR, deadDir)), false, `${deadDir} silinmis olmali`);
+    }
+    for (const v3Shell of [
+      'Frontend/src/components/ErrorBoundary.jsx',
+      'Frontend/src/components/LegalDocsModal.jsx',
+      'Frontend/src/components/CorporateContactCard.jsx',
+      'Frontend/src/pages/NotFoundPage.jsx',
+      'Frontend/src/pages/LegalPage.jsx',
+    ]) {
+      const src = fs.readFileSync(path.join(ROOT_DIR, v3Shell), 'utf8');
+      assert.ok(src.includes('v3-'), `${v3Shell} V3 sodyum-celik kabuk siniflarini kullanmali`);
+      assert.equal(/@radix-ui|components\/ui|components\/v2|pages\/v2/.test(src), false);
+    }
+    const legalSrc = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/src/components/LegalDocsModal.jsx'), 'utf8');
+    assert.ok(legalSrc.includes('6698') && legalSrc.includes('KVKK'));
   });
 });

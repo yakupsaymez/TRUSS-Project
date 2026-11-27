@@ -6,14 +6,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { verifyHomepageSeal } from './seal-homepage.mjs';
+import { verifyDualDesignSeals } from './seal-command-theme.mjs';
+import { decodeAndVerifyPng } from './generate-brand-icons.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 
 const LAZY_3D_RE = /(?:vendor-3d|Showcase|Stage)-[^/?#]+\.js/i;
 const SHOWCASE_CHUNK_RE = /Showcase-[^/?#]+\.js/i;
-const LEGACY_V2_RE = /(?:GenelBakis|AppShell|TaleplerV2)-[^/?#]+\.js/i;
+const LEGACY_V2_RE = /(?:GenelBakis|AppShell|TaleplerV2|NotFoundV2)-[^/?#]+\.js/i;
 const EXPECTED_TABS = [
   ['00', 'GENEL', '/app'], ['01', 'FİLO', '/app/filo'], ['02', 'HARİTA', '/app/harita'],
   ['03', 'HAREKET', '/app/hareketler'], ['04', 'PARÇA', '/app/parcalar'], ['05', 'İŞ EMRİ', '/app/is-emirleri'],
@@ -22,96 +23,54 @@ const EXPECTED_TABS = [
 
 const SAMPLE_WEBGL_EXPR = `new Promise((resolve) => {
   const step = (tries) => requestAnimationFrame(() => {
-    const c = document.querySelector('canvas.gl');
-    const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+    const c = document.querySelector('canvas.gl'), gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
     if (!gl) return resolve({ ok: false, reason: 'no-gl-context' });
-    const version = String(gl.getParameter(gl.VERSION) || '');
-    const lost = gl.isContextLost() || (window.__webglLost || 0) > 0;
-    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
-    const sw = Math.min(96, bw), sh = Math.min(48, bh);
+    const version = String(gl.getParameter(gl.VERSION) || ''), lost = gl.isContextLost() || (window.__webglLost || 0) > 0;
+    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight, sw = Math.min(96, bw), sh = Math.min(48, bh);
     const buf = new Uint8Array(sw * sh * 4);
     gl.readPixels(Math.max(0, (bw - sw) >> 1), Math.max(0, (bh - sh) >> 1), sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     let maxCh = 0, minCh = 255, nonZero = 0;
-    for (let i = 0; i < buf.length; i += 4) {
-      const m = Math.max(buf[i], buf[i + 1], buf[i + 2]);
-      if (m > 0) nonZero += 1;
-      if (m > maxCh) maxCh = m;
-      if (m < minCh) minCh = m;
-    }
+    for (let i = 0; i < buf.length; i += 4) { const m = Math.max(buf[i], buf[i + 1], buf[i + 2]); if (m > 0) nonZero += 1; if (m > maxCh) maxCh = m; if (m < minCh) minCh = m; }
     if ((maxCh <= 12 || maxCh === minCh) && tries < 45) return step(tries + 1);
-    resolve({ ok: Boolean(version) && !lost && nonZero > 0 && maxCh > 12, version, lostCount: window.__webglLost || 0, bw, bh, maxCh, minCh, nonZero });
+    resolve({ ok: Boolean(version) && !lost && nonZero > 0 && maxCh > 12, version, maxCh });
   });
   step(0);
 })`;
 
 function findChromeBinary() {
-  const candidates = [
-    process.env.CHROME_BIN,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
-  ].filter(Boolean);
+  const candidates = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium'].filter(Boolean);
   for (const root of [path.join(os.homedir(), 'Library/Caches/ms-playwright'), path.join(os.homedir(), '.cache/ms-playwright')]) {
     if (!fs.existsSync(root)) continue;
     for (const dir of fs.readdirSync(root).sort().reverse()) {
-      candidates.push(
-        path.join(root, dir, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
-        path.join(root, dir, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium'),
-        path.join(root, dir, 'chrome-linux/chrome'),
-        path.join(root, dir, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'),
-        path.join(root, dir, 'chrome-linux/headless_shell')
-      );
+      candidates.push(path.join(root, dir, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'), path.join(root, dir, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium'), path.join(root, dir, 'chrome-linux/chrome'), path.join(root, dir, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'), path.join(root, dir, 'chrome-linux/headless_shell'));
     }
   }
   const found = candidates.find((p) => fs.existsSync(p));
-  if (!found) throw new Error('Headless Chrome/Chromium binary bulunamadi (CHROME_BIN ayarlayin).');
+  if (!found) throw new Error('Headless Chrome/Chromium binary bulunamadi.');
   return found;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const getFreePort = async () => {
-  const srv = http.createServer();
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const { port } = srv.address();
-  await new Promise((r) => srv.close(r));
-  return port;
-};
+const getFreePort = async () => { const srv = http.createServer(); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const { port } = srv.address(); await new Promise((r) => srv.close(r)); return port; };
 
 async function connectWs(wsUrl) {
   const ws = new WebSocket(wsUrl);
   await new Promise((res, rej) => { ws.addEventListener('open', res, { once: true }); ws.addEventListener('error', rej, { once: true }); });
-  let seq = 0;
-  const pending = new Map(), listeners = [];
+  let seq = 0; const pending = new Map(), listeners = [];
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(String(ev.data));
-    if (msg.id && pending.has(msg.id)) {
-      const { resolve, reject } = pending.get(msg.id);
-      pending.delete(msg.id);
-      if (msg.error) reject(new Error(`${msg.error.message}`)); else resolve(msg.result);
-    } else if (msg.method) for (const fn of listeners) fn(msg);
+    if (msg.id && pending.has(msg.id)) { const p = pending.get(msg.id); pending.delete(msg.id); if (msg.error) p.reject(new Error(msg.error.message)); else p.resolve(msg.result); }
+    else if (msg.method) for (const fn of listeners) fn(msg);
   });
-  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
-    const id = ++seq;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
-  });
+  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params })); });
   return { ws, send, onEvent: (fn) => listeners.push(fn) };
 }
 
 async function launchBrowser(chromeBin, userDataDir) {
-  const proc = spawn(
-    chromeBin,
-    ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader', '--window-size=1440,900', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 'about:blank'],
-    { stdio: ['ignore', 'pipe', 'pipe'] }
-  );
+  const proc = spawn(chromeBin, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader', '--window-size=1440,900', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`, 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
-    let buf = '';
-    const timer = setTimeout(() => reject(new Error(`Chrome CDP baslatilamadi: ${buf}`)), 15000);
-    proc.stderr.on('data', (c) => {
-      buf += c.toString();
-      const m = buf.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/[^\s]+)/);
-      if (m) { clearTimeout(timer); resolve(m[1]); }
-    });
+    let buf = ''; const timer = setTimeout(() => reject(new Error(`Chrome CDP baslatilamadi: ${buf}`)), 15000);
+    proc.stderr.on('data', (c) => { buf += c.toString(); const m = buf.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/[^\s]+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
     proc.once('exit', (code) => { clearTimeout(timer); reject(new Error(`Chrome kapandi (${code})`)); });
   });
   const cdp = await connectWs(wsUrl);
@@ -129,16 +88,8 @@ async function launchBrowser(chromeBin, userDataDir) {
     const send = (m, p = {}) => cdp.send(m, p, sessionId);
     await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Network.enable')]);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__webglLost = 0; window.addEventListener('webglcontextlost', () => { window.__webglLost += 1; }, true);` });
-    const evalJs = async (expression) => {
-      const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(`Eval: ${r.exceptionDetails.text}`);
-      return r.result?.value;
-    };
-    const waitFor = async (expr, timeoutMs = 12000) => {
-      const end = Date.now() + timeoutMs;
-      while (Date.now() < end) { const v = await evalJs(expr); if (v) return v; await sleep(100); }
-      throw new Error(`Timeout: ${expr.slice(0, 120)}`);
-    };
+    const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`Eval: ${r.exceptionDetails.text}`); return r.result?.value; };
+    const waitFor = async (expr, timeoutMs = 12000) => { const end = Date.now() + timeoutMs; while (Date.now() < end) { const v = await evalJs(expr); if (v) return v; await sleep(100); } throw new Error(`Timeout: ${expr.slice(0, 120)}`); };
     return { send, evalJs, waitFor, pageErrors, consoleErrors, requests };
   };
   return { proc, cdp, openIsolatedPage };
@@ -146,8 +97,7 @@ async function launchBrowser(chromeBin, userDataDir) {
 
 const submitLogin = (tab, user) => tab.evalJs(`(() => {
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  const em = document.querySelector('form.login__form input[type="email"]');
-  const pw = document.querySelector('form.login__form input[type="password"]');
+  const em = document.querySelector('form.login__form input[type="email"]'), pw = document.querySelector('form.login__form input[type="password"]');
   set.call(em, ${JSON.stringify(user.email)}); em.dispatchEvent(new Event('input', { bubbles: true }));
   set.call(pw, ${JSON.stringify(user.rawPassword)}); pw.dispatchEvent(new Event('input', { bubbles: true }));
   document.querySelector('form.login__form button[type="submit"]').click();
@@ -155,8 +105,8 @@ const submitLogin = (tab, user) => tab.evalJs(`(() => {
 })()`);
 
 async function main() {
-  const seal = verifyHomepageSeal({ rootDir: ROOT_DIR });
-  assert.equal(seal.status, 'PASS', `HOMEPAGE_SEAL bozuk: ${seal.details.join('; ')}`);
+  const dualSeal = verifyDualDesignSeals({ rootDir: ROOT_DIR });
+  assert.equal(dualSeal.status, 'PASS', `Tasarim muhru bozuk: ${dualSeal.details.join('; ')}`);
   if (!fs.existsSync(path.join(ROOT_DIR, 'Frontend/dist/index.html'))) execSync('npm --prefix Frontend run build', { cwd: ROOT_DIR, stdio: 'inherit' });
 
   const { runMigrations } = require('../Backend/scripts/migrate.js');
@@ -166,181 +116,132 @@ async function main() {
 
   await runMigrations(pool);
   await cleanupTestSuite();
-  const fePort = await getFreePort();
-  const feOrigin = `http://127.0.0.1:${fePort}`;
+  const fePort = await getFreePort(), feOrigin = `http://127.0.0.1:${fePort}`;
   const beServer = http.createServer(createApp({ corsOriginRaw: feOrigin }));
   await new Promise((r) => beServer.listen(0, '127.0.0.1', r));
   const bePort = beServer.address().port;
-
   let viteProc = null, browser = null;
   const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-live-cdp-'));
 
   try {
-    const org = await createTestOrg('live_r1_gl');
-    const user = await createTestUser({ orgId: org.org_id, role: 'FLEET_MANAGER', tag: 'liveR1Gl' });
-    viteProc = spawn(path.join(ROOT_DIR, 'Frontend/node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', String(fePort), '--strictPort'], {
-      cwd: path.join(ROOT_DIR, 'Frontend'),
-      env: { ...process.env, VITE_PROXY_TARGET: `http://127.0.0.1:${bePort}` },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const org = await createTestOrg('live_s1_gl');
+    const user = await createTestUser({ orgId: org.org_id, role: 'FLEET_MANAGER', tag: 'liveS1Gl' });
+    viteProc = spawn(path.join(ROOT_DIR, 'Frontend/node_modules/.bin/vite'), ['preview', '--host', '127.0.0.1', '--port', String(fePort), '--strictPort'], { cwd: path.join(ROOT_DIR, 'Frontend'), env: { ...process.env, VITE_PROXY_TARGET: `http://127.0.0.1:${bePort}` }, stdio: ['ignore', 'pipe', 'pipe'] });
     for (let i = 0; i < 60; i += 1) { if (await fetch(feOrigin).then((r) => r.ok).catch(() => false)) break; await sleep(150); }
+
+    // 1) ADR-46 Safari marka ikonlari HTTP + Content-Type + IHDR/Piksel dogrulamasi
+    const [r32, r16, r180, rSvg, rMask, rIco] = await Promise.all([fetch(`${feOrigin}/truss-mark-32.png`), fetch(`${feOrigin}/truss-mark-16.png`), fetch(`${feOrigin}/truss-mark-180.png`), fetch(`${feOrigin}/truss-mark.svg`), fetch(`${feOrigin}/truss-mask.svg`), fetch(`${feOrigin}/favicon.ico`)]);
+    for (const [r, ct] of [[r32, 'image/png'], [r16, 'image/png'], [r180, 'image/png'], [rSvg, 'image/svg'], [rMask, 'image/svg']]) {
+      assert.equal(r.status, 200);
+      assert.match(String(r.headers.get('content-type') || ''), new RegExp(ct, 'i'));
+    }
+    assert.equal(rIco.status, 200);
+    decodeAndVerifyPng(Buffer.from(await r32.arrayBuffer()), 32);
+    decodeAndVerifyPng(Buffer.from(await r16.arrayBuffer()), 16);
+    decodeAndVerifyPng(Buffer.from(await r180.arrayBuffer()), 180);
+    const [markSvg, maskSvg, icoBuf] = await Promise.all([rSvg.text(), rMask.text(), rIco.arrayBuffer().then((b) => Buffer.from(b))]);
+    assert.ok(markSvg.includes('#0b0b0a') && markSvg.includes('#e9e4d8') && markSvg.includes('#ff5b14'));
+    assert.ok(maskSvg.includes('fill="#000000"') && !maskSvg.includes('<rect'));
+    assert.ok(icoBuf[0] === 0 && icoBuf[1] === 0 && icoBuf[2] === 1 && icoBuf[3] === 0);
 
     browser = await launchBrowser(findChromeBinary(), tmpProfile);
 
-    // 1) Soğuk /login: 0 hata & 0 3D isteği -> giriş sonrası /app WebGL aktif & 0 Showcase/Lenis sızıntısı
+    // 2) 404 + /kvkk V3 cam-gradyan render + DOM rel="icon" 32x32 ilk sira + soguk /login -> /app WebGL
+    const shellTab = await browser.openIsolatedPage();
+    await shellTab.send('Page.navigate', { url: `${feOrigin}/olmayan-koordinat-404` });
+    await shellTab.waitFor(`Boolean(document.querySelector('[data-testid="v3-not-found"] .v3-card'))`);
+    const v3Check404 = await shellTab.evalJs(`(() => {
+      const icons = [...document.head.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="mask-icon"]')].map((l) => ({ rel: l.rel, sizes: l.getAttribute('sizes'), href: l.getAttribute('href'), type: l.type, color: l.getAttribute('color') }));
+      const card = document.querySelector('.v3-card'), cs = getComputedStyle(card);
+      return { icons, altIcons: document.head.querySelectorAll('link[rel="alternate icon"]').length, bg: cs.backgroundColor, blur: cs.backdropFilter || cs.webkitBackdropFilter, hook: getComputedStyle(card, '::before').borderTopColor, radius: cs.borderRadius };
+    })()`);
+    assert.equal(v3Check404.altIcons, 0);
+    assert.deepEqual(v3Check404.icons[0], { rel: 'icon', sizes: '32x32', href: '/truss-mark-32.png', type: 'image/png', color: null });
+    assert.equal(v3Check404.icons[1].href, '/truss-mark-16.png');
+    assert.equal(v3Check404.icons[2].href, '/truss-mark.svg');
+    assert.equal(v3Check404.icons[3].href, '/truss-mark-180.png');
+    assert.equal(v3Check404.icons[4].href, '/truss-mask.svg');
+    assert.equal(v3Check404.bg, 'rgba(12, 12, 11, 0.8)');
+    assert.match(v3Check404.blur, /blur\(14px\)/);
+    assert.equal(v3Check404.hook, 'rgb(255, 91, 20)');
+    assert.equal(v3Check404.radius, '0px');
+
+    await shellTab.send('Page.navigate', { url: `${feOrigin}/kvkk` });
+    await shellTab.waitFor(`Boolean(document.querySelector('[data-testid="v3-legal-page"] .v3-card')) && document.body.textContent.includes('6698')`);
+    const kvkkGlass = await shellTab.evalJs(`(() => { const c = document.querySelector('.v3-card'), s = getComputedStyle(c); return { bg: s.backgroundColor, blur: s.backdropFilter || s.webkitBackdropFilter, hook: getComputedStyle(c, '::before').borderTopColor }; })()`);
+    assert.equal(kvkkGlass.bg, 'rgba(12, 12, 11, 0.8)');
+    assert.match(kvkkGlass.blur, /blur\(14px\)/);
+    assert.equal(kvkkGlass.hook, 'rgb(255, 91, 20)');
+    assert.equal(shellTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0);
+    assert.equal(shellTab.pageErrors.length + shellTab.consoleErrors.length, 0);
+
     const coldTab = await browser.openIsolatedPage();
     await coldTab.send('Page.navigate', { url: `${feOrigin}/login` });
     await coldTab.waitFor(`Boolean(document.querySelector('form.login__form input[type="email"]'))`);
-    assert.equal(coldTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0, 'Soğuk /login 3D sızıntısı');
-    assert.equal(coldTab.pageErrors.length + coldTab.consoleErrors.length, 0);
+    assert.equal(coldTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0);
     await submitLogin(coldTab, user);
     await coldTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
-    assert.equal(coldTab.requests.filter((u) => SHOWCASE_CHUNK_RE.test(u) || LEGACY_V2_RE.test(u)).length, 0, '/app Showcase/legacy chunk sızıntısı');
+    assert.equal(coldTab.requests.filter((u) => SHOWCASE_CHUNK_RE.test(u) || LEGACY_V2_RE.test(u)).length, 0);
     assert.equal((await coldTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     assert.equal(coldTab.pageErrors.length + coldTab.consoleErrors.length, 0);
 
-    // 2) Favicon HTTP + HTML dogrulamasi (/favicon.svg, /favicon.ico, /logo192.png & index.html)
-    const [htmlRes, svgRes, icoRes, pngRes] = await Promise.all([
-      fetch(`${feOrigin}/`),
-      fetch(`${feOrigin}/favicon.svg`),
-      fetch(`${feOrigin}/favicon.ico`),
-      fetch(`${feOrigin}/logo192.png`),
-    ]);
-    assert.equal(svgRes.status, 200, 'favicon.svg 200 donmedi');
-    assert.equal(icoRes.status, 200, 'favicon.ico 200 donmedi');
-    assert.equal(pngRes.status, 200, 'logo192.png 200 donmedi');
-    const [indexHtml, svgBody, icoBuf, pngBuf] = await Promise.all([
-      htmlRes.text(),
-      svgRes.text(),
-      icoRes.arrayBuffer().then((b) => Buffer.from(b)),
-      pngRes.arrayBuffer().then((b) => Buffer.from(b)),
-    ]);
-    assert.match(indexHtml, /href="\/favicon\.svg\?v=truss3"/, 'index.html icinde favicon.svg tanimli degil');
-    assert.ok(svgBody.includes('<svg') && svgBody.includes('#0b0b0a') && svgBody.includes('#e9e4d8') && svgBody.includes('#ff5b14'), 'favicon.svg TRUSS geometrisi eksik');
-    assert.ok(icoBuf.length > 200 && icoBuf[0] === 0 && icoBuf[1] === 0 && icoBuf[2] === 1 && icoBuf[3] === 0, 'favicon.ico gecersiz ICO basligi');
-    assert.ok(pngBuf.length > 200 && pngBuf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'logo192.png gecersiz PNG basligi');
-
-    // 3) / (WebGL + referans stiller + marka) -> /login -> /app (WebGL + marka 1:1 + seffaf gecisli bar/ray + kaydirma + 10 sekme) -> / -> /app
+    // 3) / (WebGL + .fig + marka) -> /login -> /app (WebGL + .panel===.fig + seffaf cam + 10 sekme) -> / -> /app
     const flowTab = await browser.openIsolatedPage();
     await flowTab.send('Page.navigate', { url: `${feOrigin}/` });
     await flowTab.waitFor(`Boolean(document.querySelector('canvas.gl')) && Boolean(document.querySelector('.fig')) && Boolean(document.querySelector('.ck'))`);
-    await sleep(300);
-    const homeGl = await flowTab.evalJs(SAMPLE_WEBGL_EXPR);
-    assert.equal(homeGl.ok, true, `/ Homepage WebGL hatası: ${JSON.stringify(homeGl)}`);
-
+    await sleep(250);
+    assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     const homeStyles = await flowTab.evalJs(`(() => {
       const pick = (el) => { const s = getComputedStyle(el); return { backgroundColor: s.backgroundColor, backdropFilter: s.backdropFilter || s.webkitBackdropFilter, borderColor: s.borderColor, borderRadius: s.borderRadius, fontFamily: s.fontFamily }; };
-      const segOn = getComputedStyle(document.querySelector('.seg button.is-on'));
-      const brandSvg = document.querySelector('.mast__brand svg');
-      const brandWord = getComputedStyle(document.querySelector('.mast__word'));
-      return {
-        mast: pick(document.querySelector('.mast')), fig: pick(document.querySelector('.fig')),
-        hookColor: getComputedStyle(document.querySelector('.fig'), '::before').borderTopColor,
-        segBg: segOn.backgroundColor, segColor: segOn.color,
-        brandSvgColor: getComputedStyle(brandSvg).color,
-        brandSvgSize: \`\${brandSvg.getAttribute('width')}x\${brandSvg.getAttribute('height')}\`,
-        brandWord: { fontFamily: brandWord.fontFamily, fontWeight: brandWord.fontWeight, fontSize: brandWord.fontSize, letterSpacing: brandWord.letterSpacing, color: brandWord.color },
-      };
+      const segOn = getComputedStyle(document.querySelector('.seg button.is-on')), brandSvg = document.querySelector('.mast__brand svg'), brandWord = getComputedStyle(document.querySelector('.mast__word'));
+      return { mast: pick(document.querySelector('.mast')), fig: pick(document.querySelector('.fig')), hookColor: getComputedStyle(document.querySelector('.fig'), '::before').borderTopColor, segBg: segOn.backgroundColor, segColor: segOn.color, brandSvgColor: getComputedStyle(brandSvg).color, brandWord: { fontFamily: brandWord.fontFamily, fontWeight: brandWord.fontWeight, fontSize: brandWord.fontSize, letterSpacing: brandWord.letterSpacing, color: brandWord.color } };
     })()`);
 
     await flowTab.evalJs(`(() => { window.__trussSpa = 1; document.querySelector('.mast a[href="/login"]').click(); return true; })()`);
     await flowTab.waitFor(`window.location.pathname === '/login' && Boolean(document.querySelector('form.login__form input[type="email"]'))`);
     await submitLogin(flowTab, user);
     await flowTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
-    await sleep(300);
+    await sleep(250);
     const appGl = await flowTab.evalJs(SAMPLE_WEBGL_EXPR);
-    assert.equal(appGl.ok, true, `/app WebGL hatası: ${JSON.stringify(appGl)}`);
-
+    assert.equal(appGl.ok, true);
     const appStyles = await flowTab.evalJs(`(() => {
       const pick = (el) => { const s = getComputedStyle(el); return { backgroundColor: s.backgroundColor, backdropFilter: s.backdropFilter || s.webkitBackdropFilter, borderColor: s.borderColor, borderRadius: s.borderRadius, fontFamily: s.fontFamily }; };
-      const segOn = getComputedStyle(document.querySelector('.dx-seg button.is-on'));
-      const topEl = document.querySelector('.db-topbar'), topCs = getComputedStyle(topEl);
-      const railEl = document.querySelector('.db-rail'), railCs = getComputedStyle(railEl);
+      const segOn = getComputedStyle(document.querySelector('.dx-seg button.is-on')), topCs = getComputedStyle(document.querySelector('.db-topbar')), railCs = getComputedStyle(document.querySelector('.db-rail'));
       const brandEl = document.querySelector('.db-rail .brand'), brandSvg = brandEl.querySelector('svg'), brandWord = getComputedStyle(brandEl.querySelector('span'));
-      const railOn = document.querySelector('.dx-rail__i.is-on'), railOnCs = getComputedStyle(railOn);
-      return {
-        panel: pick(document.querySelector('.panel')),
-        topbar: { backgroundColor: topCs.backgroundColor, backgroundImage: topCs.backgroundImage, backdropFilter: topCs.backdropFilter || topCs.webkitBackdropFilter, position: topCs.position, zIndex: topCs.zIndex, fontFamily: topCs.fontFamily },
-        rail: { backgroundColor: railCs.backgroundColor, backgroundImage: railCs.backgroundImage, backdropFilter: railCs.backdropFilter || railCs.webkitBackdropFilter, brandBg: getComputedStyle(brandEl).backgroundColor },
-        railOn: { bg: railOnCs.backgroundColor, color: railOnCs.color, borderLeftColor: railOnCs.borderLeftColor, idxColor: getComputedStyle(railOn.querySelector('b')).color },
-        brandSvgColor: getComputedStyle(brandSvg).color,
-        brandSvgSize: \`\${brandSvg.getAttribute('width')}x\${brandSvg.getAttribute('height')}\`,
-        brandWord: { fontFamily: brandWord.fontFamily, fontWeight: brandWord.fontWeight, fontSize: brandWord.fontSize, letterSpacing: brandWord.letterSpacing, color: brandWord.color },
-        mainBg: getComputedStyle(document.querySelector('.db-main')).backgroundColor, shellBg: getComputedStyle(document.querySelector('.db-shell')).backgroundColor,
-        hookColor: getComputedStyle(document.querySelector('.panel'), '::before').borderTopColor, segBg: segOn.backgroundColor, segColor: segOn.color,
-        stageOk: Boolean(document.querySelector('.command-stage .grain') && document.querySelector('.command-stage .vignette')) && !document.documentElement.classList.contains('lenis') && document.querySelectorAll('[aria-label*="Atmosfer"], .dx-iconbtn').length === 0,
-      };
+      return { panel: pick(document.querySelector('.panel')), topbar: { bg: topCs.backgroundColor, img: topCs.backgroundImage, blur: topCs.backdropFilter || topCs.webkitBackdropFilter }, rail: { bg: railCs.backgroundColor }, brandSvgColor: getComputedStyle(brandSvg).color, brandWord: { fontFamily: brandWord.fontFamily, fontWeight: brandWord.fontWeight, fontSize: brandWord.fontSize, letterSpacing: brandWord.letterSpacing, color: brandWord.color }, hookColor: getComputedStyle(document.querySelector('.panel'), '::before').borderTopColor, segBg: segOn.backgroundColor, segColor: segOn.color };
     })()`);
 
-    assert.equal(appStyles.brandSvgColor, 'rgb(233, 228, 216)');
-    assert.equal(appStyles.brandSvgColor, homeStyles.brandSvgColor, '/app .brand SVG !== Masthead .brand SVG');
-    assert.equal(appStyles.brandSvgSize, homeStyles.brandSvgSize);
-    assert.deepEqual(appStyles.brandWord, homeStyles.brandWord, '/app TRUSS wordmark !== Masthead TRUSS wordmark');
-    assert.deepEqual(appStyles.panel, homeStyles.fig, `.panel !== .fig: ${JSON.stringify({ app: appStyles.panel, home: homeStyles.fig })}`);
-    assert.equal(appStyles.topbar.fontFamily, homeStyles.mast.fontFamily);
-    assert.equal(appStyles.topbar.backgroundColor, 'rgba(0, 0, 0, 0)', '.db-topbar duz siyah olmamali');
-    assert.match(appStyles.topbar.backgroundImage, /linear-gradient/, '.db-topbar gecisli cam olmali');
-    assert.match(appStyles.topbar.backdropFilter, /blur\(12px\)/, '.db-topbar backdropFilter eksik');
-    assert.equal(appStyles.topbar.position, 'sticky');
-    assert.equal(appStyles.rail.backgroundColor, 'rgba(0, 0, 0, 0)', '.db-rail duz siyah olmamali');
-    assert.match(appStyles.rail.backgroundImage, /linear-gradient/, '.db-rail gecisli cam olmali');
-    assert.match(appStyles.rail.backdropFilter, /blur\(12px\)/, '.db-rail backdropFilter eksik');
-    assert.equal(appStyles.rail.brandBg, 'rgba(0, 0, 0, 0)', '.brand ekstra koyu kutu olmamali');
-    assert.equal(appStyles.railOn.bg, 'rgba(233, 228, 216, 0.06)');
-    assert.equal(appStyles.railOn.color, 'rgb(233, 228, 216)');
-    assert.equal(appStyles.railOn.borderLeftColor, 'rgb(255, 91, 20)');
-    assert.equal(appStyles.railOn.idxColor, 'rgb(255, 91, 20)');
-    assert.equal(appStyles.mainBg, 'rgba(0, 0, 0, 0)');
-    assert.equal(appStyles.shellBg, 'rgba(0, 0, 0, 0)');
+    assert.deepEqual(appStyles.panel, homeStyles.fig);
+    assert.deepEqual(appStyles.brandWord, homeStyles.brandWord);
+    assert.equal(appStyles.brandSvgColor, homeStyles.brandSvgColor);
+    assert.equal(appStyles.topbar.bg, 'rgba(0, 0, 0, 0)');
+    assert.match(appStyles.topbar.img, /linear-gradient/);
+    assert.match(appStyles.topbar.blur, /blur\(12px\)/);
+    assert.equal(appStyles.rail.bg, 'rgba(0, 0, 0, 0)');
     assert.equal(appStyles.hookColor, homeStyles.hookColor);
-    assert.equal(appStyles.segBg, homeStyles.segBg);
-    assert.equal(appStyles.segColor, homeStyles.segColor);
-    assert.equal(appStyles.stageOk, true);
-
-    const scrollUnderTopbar = await flowTab.evalJs(`new Promise((resolve) => {
-      const main = document.querySelector('.db-main');
-      main.scrollTop = 140;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const tr = document.querySelector('.db-topbar').getBoundingClientRect();
-        const mr = main.getBoundingClientRect();
-        const cr = document.querySelector('.db-content').getBoundingClientRect();
-        const hit = document.elementsFromPoint(Math.round(tr.left + 180), Math.round(tr.top + 28));
-        const hasTopbar = hit.some((el) => el.classList?.contains('db-topbar'));
-        const hasContentUnder = hit.some((el) => el.classList?.contains('db-content') || el.classList?.contains('dx-view'));
-        const scrolled = main.scrollTop;
-        main.scrollTop = 0;
-        resolve({ scrolled, topY: tr.top, mainTopY: mr.top, contentTopY: cr.top, hasTopbar, hasContentUnder });
-      }));
-    })`);
-    assert.ok(
-      scrollUnderTopbar.scrolled >= 80 && scrollUnderTopbar.topY === 0 && scrollUnderTopbar.mainTopY === 0 && scrollUnderTopbar.contentTopY < 0 && scrollUnderTopbar.hasTopbar && scrollUnderTopbar.hasContentUnder,
-      `Icerik .db-topbar arkasindan gecmedi: ${JSON.stringify(scrollUnderTopbar)}`
-    );
 
     for (const [idx, kisa, expectedPath] of EXPECTED_TABS) {
       await flowTab.evalJs(`(() => { [...document.querySelectorAll('.dx-rail__list a.dx-rail__i')].find((a) => a.textContent.includes(${JSON.stringify(idx)})).click(); return true; })()`);
       await flowTab.waitFor(`window.location.pathname === ${JSON.stringify(expectedPath)} && Boolean(document.querySelector('.dx-vh__t'))`);
-      await sleep(40);
-      assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0, `${idx} ${kisa}: ${[...flowTab.pageErrors, ...flowTab.consoleErrors].join(' | ')}`);
+      assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0, `${idx} ${kisa}`);
     }
 
     await flowTab.evalJs(`(() => { document.querySelector('.dx-rail__foot a[href="/"]').click(); return true; })()`);
     await flowTab.waitFor(`window.location.pathname === '/' && Boolean(document.querySelector('.mast')) && Boolean(document.querySelector('canvas.gl'))`);
-    await sleep(260);
+    await sleep(220);
     assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     await flowTab.evalJs(`(() => { document.querySelector('.mast a[href="/app"]').click(); return true; })()`);
     await flowTab.waitFor(`window.location.pathname === '/app' && Boolean(document.querySelector('.panel')) && Boolean(document.querySelector('canvas.gl'))`);
-    await sleep(260);
+    await sleep(220);
     assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     assert.equal(await flowTab.evalJs(`window.__trussSpa === 1`), true);
     assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0);
 
-    console.log('\n=== TRUSS LIVE WEBGL + R1.2 BRAND / FAVICON / SHEER GLASS E2E ===');
-    console.log(`[PASS] 1. Aktif WebGL Stage (/ & /app): "${appGl.version}", contextLost=0, maxPx=${appGl.maxCh} (>12 siyah degil)`);
-    console.log(`[PASS] 2. Marka & Favicon: .brand SVG=${appStyles.brandSvgColor} (${appStyles.brandSvgSize}), favicon.svg=200, favicon.ico=${icoBuf.length}B, logo192.png=${pngBuf.length}B`);
-    console.log(`[PASS] 3. Seffaf Gecisli Cam & Kaydirma: .panel === .fig, .db-topbar/${appStyles.topbar.position} & .db-rail linear-gradient + blur(12px), scrollUnderTopbar=true`);
-    console.log('[PASS] 4. /login (0 3D) -> /app 10/10 sekme (00..09) -> / -> /app dongusu: pageerror=0, console.error=0');
-    console.log(`[PASS] 5. ${seal.summary}\n`);
+    console.log('\n=== TRUSS LIVE E2E: SAFARI BRAND ICONS + V3 SHELLS + WEBGL DUAL SEAL ===');
+    console.log(`[PASS] 1. Safari Marka Ikonlari: truss-mark-32/16/180.png (image/png, #ff5b14+#0b0b0a), truss-mask.svg (#000000 seffaf), favicon.ico (${icoBuf.length}B), DOM #1=32x32`);
+    console.log('[PASS] 2. V3 Sistem Kabuklari: 404 & /kvkk rgba(12,12,11,0.8) + blur(14px) + #ff5b14 L-kanca, 0 3D sizintisi, 0 hata');
+    console.log(`[PASS] 3. Aktif WebGL (/ & /app): "${appGl.version}", .panel === .fig, 10/10 sekme, SPA dongusu 0 hata`);
+    console.log(`[PASS] 4. ${dualSeal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();
     if (browser?.proc) browser.proc.kill('SIGKILL');

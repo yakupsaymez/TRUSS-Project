@@ -31,15 +31,6 @@ function manualChunks(id) {
     return 'vendor-motion';
   }
   if (
-    norm.includes('/node_modules/@radix-ui/') ||
-    norm.includes('/node_modules/radix-ui/')
-  ) {
-    return 'vendor-radix';
-  }
-  if (norm.includes('/node_modules/lucide-react/')) {
-    return 'vendor-icons';
-  }
-  if (
     norm.includes('/node_modules/react/') ||
     norm.includes('/node_modules/react-dom/') ||
     norm.includes('/node_modules/react-router') ||

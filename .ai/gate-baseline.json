@@ -4,8 +4,7 @@
   "targetChunkKb": 450,
   "maxChunkKb": 228,
   "exemptPaths": [
-    "Backend/scripts/seedKatalog.js",
-    "Frontend/src/components/ui/**"
+    "Backend/scripts/seedKatalog.js"
   ],
   "files": {}
 }

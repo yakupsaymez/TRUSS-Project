@@ -10,8 +10,8 @@ const {
   loginUser, takeExternalSnapshot, cleanupTestSuite,
 } = require('./helpers/pgTestHarness');
 
-const loadPreflight = () =>
-  import(pathToFileURL(path.resolve(__dirname, '../../scripts/preflight-prod.mjs')).href);
+const ROOT_DIR = path.resolve(__dirname, '../..');
+const loadEsm = (rel) => import(pathToFileURL(path.join(ROOT_DIR, rel)).href);
 
 const VALID_PROD_ENV = {
   NODE_ENV: 'production',
@@ -29,19 +29,23 @@ const VALID_PROD_ENV = {
   VITE_SUPPORT_PHONE: '+90 212 555 12 34',
 };
 
-describe('FORGE-E4 V2.5 Launch-Fortress Seal Tests', () => {
-  let srv, beforeSnap, preflight;
-  let orgA, mgrA, sysAdm, drvA, tokMgrA, tmpBuildDir;
+describe('FORGE-E4 / ADR-46 Launch-Fortress, Safari Brand Icons & Dual Seal Tests', () => {
+  let srv, beforeSnap, preflight, cmdSealMod, iconMod;
+  let orgA, mgrA, drvA, tokMgrA, tmpBuildDir;
 
   before(async () => {
     await runMigrations(pool);
     await cleanupTestSuite();
     beforeSnap = await takeExternalSnapshot();
     srv = await startTestServer();
-    preflight = await loadPreflight();
+    [preflight, cmdSealMod, iconMod] = await Promise.all([
+      loadEsm('scripts/preflight-prod.mjs'),
+      loadEsm('scripts/seal-command-theme.mjs'),
+      loadEsm('scripts/generate-brand-icons.mjs'),
+    ]);
 
     orgA = await createTestOrg('e4A');
-    sysAdm = await createTestUser({ orgId: orgA.org_id, role: 'SYSTEM_ADMIN', tag: 'e4Sys' });
+    await createTestUser({ orgId: orgA.org_id, role: 'SYSTEM_ADMIN', tag: 'e4Sys' });
     mgrA = await createTestUser({ orgId: orgA.org_id, role: 'FLEET_MANAGER', tag: 'e4Mgr' });
     drvA = await createTestUser({ orgId: orgA.org_id, role: 'DRIVER', tag: 'e4Drv' });
     tokMgrA = (await loginUser(srv.baseUrl, mgrA.email)).body.token;
@@ -130,15 +134,16 @@ describe('FORGE-E4 V2.5 Launch-Fortress Seal Tests', () => {
     }
   });
 
-  it('3) auditProdReadiness pozitif matris: gecerli prod env + temiz build + canli PG 16 (20 tablo, 000..012, aktif SYSTEM_ADMIN)', async () => {
+  it('3) auditProdReadiness pozitif matris: gecerli prod env + cift muhurlu build + canli PG 16 (20 tablo, 000..012)', async () => {
     const res = await preflight.auditProdReadiness({
       env: VALID_PROD_ENV,
       buildDir: tmpBuildDir,
       pool,
     });
-    assert.equal(res.ok, true);
+    assert.equal(res.ok, true, JSON.stringify(res.checks));
     assert.equal(res.status, 'PASS');
     assert.equal(res.summary.failed, 0);
+    assert.equal(res.checks.find((c) => c.id === 'build.bundle_clean').status, 'PASS');
     assert.equal(res.checks.find((c) => c.id === 'db.pg_version').status, 'PASS');
     assert.equal(res.checks.find((c) => c.id === 'db.migrations').status, 'PASS');
     assert.equal(res.checks.find((c) => c.id === 'db.tables').status, 'PASS');
@@ -146,7 +151,7 @@ describe('FORGE-E4 V2.5 Launch-Fortress Seal Tests', () => {
     assert.equal(res.checks.find((c) => c.id === 'db.system_admin').status, 'PASS');
   });
 
-  it('4) E1..E3 red-team regresyon: PATCH status "false" string reddi, gecersiz CLI bayragi & geri bildirim dogrulamasi', async () => {
+  it('4) E1..E3 red-team regresyon & ADR-46 Safari PNG/SVG/ICO piksel + Cift Tasarim Muhru dogrulamasi', async () => {
     const strBoolRes = await requestJson(srv.baseUrl, `/api/admin/users/${drvA.user_id}/status`, {
       method: 'PATCH',
       token: tokMgrA,
@@ -163,5 +168,20 @@ describe('FORGE-E4 V2.5 Launch-Fortress Seal Tests', () => {
 
     assert.throws(() => preflight.parseCliArgs(['--unknown-flag']), /Gecersiz bayrak/);
     assert.throws(() => preflight.parseCliArgs(['--env-file']), /dosya yolu zorunludur/);
+
+    // ADR-46 Dual Seal & Safari Brand Icons
+    const dual = cmdSealMod.verifyDualDesignSeals({ rootDir: ROOT_DIR });
+    assert.equal(dual.status, 'PASS', dual.details.join('; '));
+    for (const sz of [16, 32, 180]) {
+      const pngBuf = fs.readFileSync(path.join(ROOT_DIR, `Frontend/public/truss-mark-${sz}.png`));
+      const meta = iconMod.decodeAndVerifyPng(pngBuf, sz);
+      assert.equal(meta.width, sz);
+      assert.equal(meta.bgHex, '#0b0b0a');
+      assert.equal(meta.sodiumHex, '#ff5b14');
+    }
+    const maskSvg = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/public/truss-mask.svg'), 'utf8');
+    assert.ok(maskSvg.includes('fill="#000000"') && !maskSvg.includes('<rect'), 'truss-mask.svg seffaf zeminli tek katman siluet olmali');
+    const icoBuf = fs.readFileSync(path.join(ROOT_DIR, 'Frontend/public/favicon.ico'));
+    assert.ok(icoBuf[0] === 0 && icoBuf[1] === 0 && icoBuf[2] === 1 && icoBuf[3] === 0 && icoBuf.readUInt16LE(4) === 2);
   });
 });

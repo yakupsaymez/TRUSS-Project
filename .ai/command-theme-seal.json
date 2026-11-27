@@ -1,0 +1,23 @@
+{
+  "sealed": true,
+  "files": {
+    "Frontend/index.html": "4d95e1aba6213f9d93d7f81044aecfd28249587473bb69bc04b52539efaf4aed",
+    "Frontend/public/favicon.ico": "f2b2fc57a10befca3604f6d88a22b08534f3e1e155cd2b8bdda2c29404bbee68",
+    "Frontend/public/truss-mark-16.png": "80e5b00d0881ce15ca638fe19dd14621d9398f74e7e0be058b31d9ff2ac29868",
+    "Frontend/public/truss-mark-180.png": "24e98832751df02614f907dd83d2aa94a35c24a975d8c322b9cc4efb406fd1df",
+    "Frontend/public/truss-mark-32.png": "d79a9ebdf7cace8e744d059bf3eef3e75ddc34105b9b80bb51c2add980a2108c",
+    "Frontend/public/truss-mark.svg": "db2fb4dba726873f70a9ffdcf530a3e4c936c540ea93c3f259b84d087959baa9",
+    "Frontend/public/truss-mask.svg": "f7929e30072fc7a1d649894488c508ead9a56f20a7530a72549ac478df9713f7",
+    "Frontend/src/components/Mark.jsx": "5d60989bda8dc450eb24f645aee2cbdf614aba3a07d2b93d2528c5c5a4cc37ca",
+    "Frontend/src/dashboard/CommandStage.jsx": "67d572e4ee6b63f9424e884d4af710a002c3b7a8fb0535e12247d495aac65c08",
+    "Frontend/src/dashboard/dashboard.css": "62d4c07fbb1e771cfc3237a0d179bdc70a8ff1c3105b1c9b9098f4d73883e0ff",
+    "Frontend/src/dashboard/styles/charts.css": "7ea0ab1b28c540412c8768c623b1508d8f9594cb67c51be52153ed0d1d9cf44f",
+    "Frontend/src/dashboard/styles/dossier.css": "77145fa12c5225509d4644b44caa0b041fa5b4ade5fe5bf2b92245be3ad12592",
+    "Frontend/src/dashboard/styles/kit.css": "f661531f2ca0f41f1f1856fee51a36a2fb85cc5889dbcf7a05333d1f810a9901",
+    "Frontend/src/dashboard/styles/shell.css": "bd54aea5344f7f15170cdb50d6d8c30524f061babd2f45d54519956642b38317",
+    "Frontend/src/dashboard/styles/tokens.css": "4986fecf1017ea893685a43a0039f9d9aab986dddf4daf5ac29e768d8080fc6c",
+    "Frontend/src/dashboard/styles/views-ops.css": "5aa70a9cd7ead82f5041d6fbcc8359542f8f8db9fa86eadffdd40c550820e687",
+    "Frontend/src/dashboard/styles/views.css": "b8c7a1909d5eb724f3993aa9f7d3cf2960663d5e4f23ff06d5c8e2f86bfd03f3",
+    "Frontend/src/index.css": "030aaf8b624d2cc76f84830cd895a9f336213f6beafceac063cfcd7d0441ea27"
+  }
+}

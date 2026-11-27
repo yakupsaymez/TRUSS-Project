@@ -1,31 +1,30 @@
 import React, { lazy, Suspense, useCallback } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { ThemeProvider } from '@/components/theme-provider';
+import Mark from '@/components/Mark';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import useAuthStore from '@/store/useAuthStore';
-import ErrorBoundary from '@/components/v2/ErrorBoundary';
 
 const Showcase = lazy(() => import('./showcase/Showcase'));
 const Login = lazy(() => import('./showcase/Login'));
 const Dashboard = lazy(() => import('./dashboard/Dashboard'));
-const NotFoundV2 = lazy(() => import('@/pages/v2/NotFoundV2'));
-const RegisterV2 = lazy(() => import('@/pages/v2/RegisterV2'));
-const ForgotPasswordV2 = lazy(() => import('@/pages/v2/ForgotPasswordV2'));
+const RegisterPage = lazy(() => import('@/pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
+const LegalPage = lazy(() => import('@/pages/LegalPage'));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 function RouteFallback() {
   const location = useLocation();
   const isApp = location.pathname === '/app' || location.pathname.startsWith('/app/');
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label="Sayfa yükleniyor"
-      className="flex min-h-screen w-full flex-col items-center justify-center gap-2.5 bg-background text-foreground"
-    >
-      <span className="font-display text-4xl font-black tracking-wide">TRUSS</span>
-      <span className="font-mono text-xs tracking-widest text-muted-foreground">
-        {isApp ? '/app · KOMUTA ÇEKİRDEĞİ YÜKLENİYOR' : '/ · VİTRİN SAHNESİ YÜKLENİYOR'}
-      </span>
+    <div role="status" aria-live="polite" aria-label="Sayfa yükleniyor" className="v3-sys">
+      <div className="v3-brand">
+        <Mark size={22} />
+        <span className="v3-brand__word">TRUSS</span>
+      </div>
+      <p className="v3-copy mt-2">
+        <code>{isApp ? '/app · KOMUTA ÇEKİRDEĞİ YÜKLENİYOR' : '/ · VİTRİN SAHNESİ YÜKLENİYOR'}</code>
+      </p>
     </div>
   );
 }
@@ -52,54 +51,46 @@ function DashboardRoute() {
 
 function RouterErrorBoundary({ children }) {
   const location = useLocation();
-  return (
-    <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
-      {children}
-    </ErrorBoundary>
-  );
+  return <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>{children}</ErrorBoundary>;
 }
 
-function App() {
+export default function App() {
   return (
-    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
-      <Router>
-        <RouterErrorBoundary>
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              style: {
-                background: 'var(--toast-bg)',
-                color: 'var(--toast-text)',
-                border: '1px solid var(--toast-border)',
-                backdropFilter: 'blur(8px)',
-              },
-            }}
-          />
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<Showcase />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<RegisterV2 />} />
-              <Route path="/forgot-password" element={<ForgotPasswordV2 />} />
-              <Route path="/v2/login" element={<Navigate to="/login" replace />} />
-              <Route path="/v2/register" element={<Navigate to="/register" replace />} />
-              <Route path="/v2/forgot-password" element={<Navigate to="/forgot-password" replace />} />
-              <Route path="/dashboard" element={<Navigate to="/app" replace />} />
-              <Route
-                path="/app/*"
-                element={
-                  <ProtectedRoute>
-                    <DashboardRoute />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="*" element={<NotFoundV2 />} />
-            </Routes>
-          </Suspense>
-        </RouterErrorBoundary>
-      </Router>
-    </ThemeProvider>
+    <Router>
+      <RouterErrorBoundary>
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: {
+              background: 'var(--toast-bg)',
+              color: 'var(--toast-text)',
+              border: '1px solid var(--toast-border)',
+              borderRadius: '0px',
+              backdropFilter: 'blur(12px)',
+            },
+          }}
+        />
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<Showcase />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/kvkk" element={<LegalPage />} />
+            <Route path="/yasal" element={<Navigate to="/kvkk" replace />} />
+            <Route path="/dashboard" element={<Navigate to="/app" replace />} />
+            <Route
+              path="/app/*"
+              element={
+                <ProtectedRoute>
+                  <DashboardRoute />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </RouterErrorBoundary>
+    </Router>
   );
 }
-
-export default App;
