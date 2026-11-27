@@ -22,7 +22,12 @@
    ```bash
    npm run db:migrate
    ```
-4. İlk `SYSTEM_ADMIN` hesabının `aktif_mi = TRUE` olduğunu doğrulayın (yoksa güvenli seed/SQL ile oluşturun).
+4. İlk `SYSTEM_ADMIN` hesabını yarış-korumalı (`pg_advisory_xact_lock`) ve idempotent olarak oluşturun / doğrulayın (aktif bir `SYSTEM_ADMIN` zaten varsa hiçbir veriyi ezmeden `NO-OP` `exit 0` döner):
+   ```bash
+   BOOTSTRAP_ADMIN_EMAIL=admin@trussfleet.com \
+   BOOTSTRAP_ADMIN_PASSWORD='<en-az-12-karakter-guclu-parola>' \
+   npm run bootstrap:admin -- --env-file /etc/truss/backend.env
+   ```
 
 ## 3. Preflight Doğrulama (`preflight:prod`)
 Canlı trafiği açmadan önce tek komutla env, kripto, build hijyeni ve PG 16 şemasını doğrulayın:
@@ -45,4 +50,4 @@ npm run preflight:prod -- --env-file /etc/truss/backend.env
 ## 5. Rollback Prosedürü
 1. **Uygulama Rollback:** Ters vekili önceki çalışan sürüm konteynerine / artifact'ine çevirin ve `Backend` servisini önceki commit tag'i ile yeniden başlatın.
 2. **Frontend Rollback:** Önceki `Frontend/dist` artifact'ini geri yükleyin (`VITE_API_URL=/api` doğrulayın).
-3. **Veritabanı Notu:** `000..011` migrasyonları geriye dönük uyumlu (append-only tablo ve nullable/default sütunlar) tasarlanmıştır; acil durumda `geri_bildirimler` veya `users.aktif_mi` için yıkıcı `DROP` yerine uygulama katmanı önceki sürüme alınır ve ardından kök neden `X-Request-Id` ile incelenir.
+3. **Veritabanı Notu:** `000..012` migrasyonları geriye dönük uyumlu (append-only tablo ve nullable/default sütunlar) tasarlanmıştır; acil durumda `geri_bildirimler` veya `users.aktif_mi` için yıkıcı `DROP` yerine uygulama katmanı önceki sürüme alınır ve ardından kök neden `X-Request-Id` ile incelenir.

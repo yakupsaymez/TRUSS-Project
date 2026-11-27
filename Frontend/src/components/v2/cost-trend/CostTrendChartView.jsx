@@ -1,16 +1,10 @@
 import React from 'react';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { BarChart3, Info } from 'lucide-react';
-import { formatCurrency, formatLocaleNumber } from '@/utils/formatters';
+import { formatCurrency } from '@/utils/formatters';
 import EmptyState from '@/components/v2/EmptyState';
-import {
-  COST_CHART_CONFIG,
-  computeShare,
-  formatAxisCurrency,
-  safeAmount,
-} from '@/components/v2/cost-trend/useCostTrendController';
+import StackedBarSvgPlaceholder from '@/components/v2/StackedBarSvgPlaceholder';
+import { formatAxisCurrency } from '@/components/v2/cost-trend/useCostTrendController';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -30,38 +24,6 @@ function CostTrendSkeleton({ className }) {
         <Skeleton className="h-64 w-full rounded-xl" />
       </CardContent>
     </Card>
-  );
-}
-
-function renderTooltipRow(value, name, item, index, rowPayload) {
-  const label = COST_CHART_CONFIG[name]?.label || (name === 'toplam_yakit' ? 'Yakıt' : 'Bakım');
-  const numValue = safeAmount(value);
-  const rowTotal = safeAmount(rowPayload?.toplam);
-  const share = computeShare(numValue, rowTotal);
-
-  return (
-    <div className="flex w-full flex-col gap-1.5">
-      <div className="flex w-full items-center justify-between gap-4">
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <span className="size-2 shrink-0 rounded-xs" style={{ backgroundColor: item.color }} aria-hidden="true" />
-          <span>{label}</span>
-        </span>
-        <span className="font-mono font-medium tabular-nums text-foreground">
-          {formatCurrency(numValue, { maximumFractionDigits: 0 })}
-          {rowTotal > 0 && (
-            <span className="ml-1 text-[11px] font-normal text-muted-foreground">
-              (%{formatLocaleNumber(share, 0)})
-            </span>
-          )}
-        </span>
-      </div>
-      {index === 1 && (
-        <div className="mt-0.5 flex w-full items-center justify-between gap-4 border-t border-border pt-1.5 font-semibold text-foreground">
-          <span>Toplam</span>
-          <span className="font-mono tabular-nums">{formatCurrency(rowTotal, { maximumFractionDigits: 0 })}</span>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -143,38 +105,18 @@ export default function CostTrendChartView({
             className="h-60"
           />
         ) : (
-          <ChartContainer config={COST_CHART_CONFIG} className="aspect-auto h-72 w-full">
-            <BarChart accessibilityLayer data={activeData} margin={{ top: 12, right: 8, left: 4, bottom: 4 }}>
-              <CartesianGrid vertical={false} strokeDasharray="4 4" stroke="var(--border)" />
-              <XAxis
-                dataKey="label"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={10}
-                interval={0}
-                tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={56}
-                tickFormatter={formatAxisCurrency}
-                tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }}
-              />
-              <ChartTooltip
-                cursor={{ fill: 'var(--muted)', opacity: 0.45 }}
-                content={
-                  <ChartTooltipContent
-                    className="min-w-48"
-                    labelFormatter={(_, payload) => payload?.[0]?.payload?.tooltipTitle || ''}
-                    formatter={renderTooltipRow}
-                  />
-                }
-              />
-              <Bar dataKey="toplam_yakit" stackId="cost" fill="var(--color-toplam_yakit)" radius={[0, 0, 4, 4]} maxBarSize={44} />
-              <Bar dataKey="toplam_bakim" stackId="cost" fill="var(--color-toplam_bakim)" radius={[4, 4, 0, 0]} maxBarSize={44} />
-            </BarChart>
-          </ChartContainer>
+          <StackedBarSvgPlaceholder
+            data={activeData}
+            primaryKey="toplam_yakit"
+            secondaryKey="toplam_bakim"
+            primaryLabel="Yakıt"
+            secondaryLabel="Bakım"
+            primaryColor="var(--chart-1)"
+            secondaryColor="var(--chart-3)"
+            formatTick={formatAxisCurrency}
+            ariaLabel="Aylık ve araç bazlı maliyet analizi grafiği"
+            className="h-72 w-full"
+          />
         )}
       </CardContent>
     </Card>

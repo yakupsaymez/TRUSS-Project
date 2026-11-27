@@ -7,7 +7,9 @@
     "forge:meter": "node scripts/forge-meter.mjs",
     "gate": "node scripts/ai-gate.mjs",
     "gate:fast": "node scripts/ai-gate.mjs --fast",
+    "seal:homepage": "node scripts/seal-homepage.mjs",
     "db:migrate": "node Backend/scripts/migrate.js",
+    "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
     "test:core": "node --test --test-concurrency=1 Backend/tests/*.test.js",
     "preflight:prod": "node scripts/preflight-prod.mjs"
   }

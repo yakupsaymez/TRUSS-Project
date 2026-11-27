@@ -7,7 +7,7 @@ description: TRUSS FORGE 5 uzman sınırı, paralel G/Ç, sentinel QA kilidi, Pr
 
 ## 1. Tek Doğruluk Kaynağı & Kimlik
 - Kanonik kaynaklar: `AGENTS.md`, `.ai/PROGRESS.md`, `.ai/SWARM_PLAYBOOK.md`, `.ai/ENGINEERING_GUARDRAILS.md`, `.ai/DECISIONS.md`, `.ai/ARCHITECTURE_MAP.md`.
-- Ürün adı **TRUSS** (eski `ABTS` yasak); tema: `radix-luma` OKLCH (`bg-background`, `bg-card`, `text-foreground`, `border-border`, `bg-primary`).
+- Ürün adı **TRUSS** (eski `ABTS` yasak); tema: `ADR-44` V3 Sodyum-Çelik Tek Tema (`#0b0b0a`, `#111110`, `#e9e4d8`, `#ff5b14`; komuta bileşenlerinde `var(--...)` zorunlu).
 
 ## 2. FORGE 5 Uzman Sınırı, Paralel G/Ç & Dilim Yönlendirme
 | Uzman | Dosya (`.agent/agents/*`) | İzinli Kapsam | Kesin Yasak Bölge (`0 diff`) | Stil |

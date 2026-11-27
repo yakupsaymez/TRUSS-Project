@@ -11,8 +11,8 @@
 - **2026-11-23:** Yakıt/bakım `update`/`delete` TX'inde (araç değiştiyse eski+yeni) `aracSayaciniSenkronizeEt` çağrılır.
 ### ADR-05: `[SUPERSEDED -> ADR-17]` Kiracı İzolasyonu
 - **2026-11-24:** `EXISTS` alt sorgusu `ADR-17` indeksli `a.org_id = $N` ile değişti.
-### ADR-06: `radix-luma` Semantik Tema & Palet Yasağı
-- **2026-11-23:** Sabit `zinc/slate/truss-*`/`#hex` yasak; yalnız `radix-luma` OKLCH (`bg-background`, `bg-card`, `text-foreground`, `border-border`, `bg-primary`).
+### ADR-06: `[SUPERSEDED -> ADR-44]` `radix-luma` Semantik Tema
+- **2026-11-23:** `ADR-44` V3 Sodyum-Çelik Tek Tema Anayasası ile ikame edildi.
 ### ADR-07: İkonsuz Tipografik `TRU` + `SS` Logo
 - **2026-11-23:** Her yüzeyde ikonsuz `TRU` (`text-foreground`) + `SS` (`text-primary`).
 ### ADR-08: Çift Katmanlı RBAC (`ChannelGuard` + Backend)
@@ -87,3 +87,5 @@
 - **2026-11-27:** `api.js` prod `baseURL` `VITE_API_URL || (DEV ? localhost:5001/api : /api)`; `ErrorBoundary` `resetKey`; `useSupportFeedback` `mountedRef`+`requestSeqRef`; `scripts/preflight-prod.mjs` (`0/1/2`, sırsız rapor, env/kripto+`Frontend/dist`+PG16 `20` tablo/`000..011`); `Backend/.env.example`, `docs/LAUNCH_RUNBOOK.md`.
 ### ADR-43: `V2.5.1` Bento/Showcase Vitrin, `012` Sohbet Şeması & Gelen Kutusu (`FORGE-E5`)
 - **2026-11-27:** `012_v251_support_chat_and_leads` `geri_bildirimler`'e `ziyaretci_*` ve `mesajlar` JSONB ekler (`user_id` nullable, `DEMO`/`ILETISIM` dahil); `POST /vitrin` honeypot+`>=2500ms`+`5/30dk` IP limitli; `POST /:id/mesaj` `FOR UPDATE` (`<=30` mesaj); `FLEET_MANAGER` vitrin göremez; FE Bento/Showcase vitrin, `SupportChatPopover` ve `/app/talepler` 2 sütunlu gelen kutusu bağlanır.
+### ADR-44: V3 Sodyum-Çelik Tek Tema, `SHA-256` Vitrin Mührü, `-recharts` & `bootstrap-admin` (`V3-M1`)
+- **2026-11-27:** Açık/dark ayrımı ve `radix-luma` kaldırılıp tüm yüzeylerde (`/` vitrin, `/login`, `/app/*`) tek görsel DNA (`#0b0b0a` zemin, `#111110` `0px`/gölgesiz/`1px rgba(233,228,216,0.12)` blok, `#e9e4d8` kemik, `#ff5b14` sodyum `<= %15`, `Big Shoulders Display` + `Instrument Sans` + `JetBrains Mono` + `Instrument Serif`) ve birleşik `<= 300`L (`0` ratchet) tavanı kilitlendi; `recharts` söküldü, `three/gsap/lenis` `Frontend/src/showcase/**` içine izole edilip `.ai/homepage-seal.json` (`HOMEPAGE_SEAL_BROKEN`) `SHA-256` mührüne bağlandı; `scripts/bootstrap-admin.mjs` (`pg_advisory_xact_lock` idempotent `SYSTEM_ADMIN`) eklendi.

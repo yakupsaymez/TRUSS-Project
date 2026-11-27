@@ -10,7 +10,7 @@ description: TRUSS Ops, ai-gate ratchet, 6 .ai/* dosyası ve .agent/* satır/bü
 
 ## 1. `ai-gate` Ratchet & Pre-Commit
 - `scripts/ai-gate.mjs` (`npm run gate`) ve `.ai/gate-baseline.json` yalnız aşağı yönlü (`ratchet`) sıkılaşır.
-- `maxNewFileLines: 600`, `warnFileLines: 300`, `maxChunkKb: 228` gevşetilemez; `git commit --no-verify` kesinlikle **YASAKTIR**.
+- `maxNewFileLines: 300`, `warnFileLines: 300`, `"files": {}` (`0` ratchet), `maxChunkKb: 228` ve `.ai/homepage-seal.json` gevşetilemez; `git commit --no-verify` kesinlikle **YASAKTIR**.
 
 ## 2. Kanonik `.ai/*` Satır & Bütçe Sınırları (6 Dosya, `<= 7800` tok Full Boot)
 - `.ai/PROGRESS.md`: **`<= 120`L** (canlı durum, `Faz C / V2.3` yol haritası, riskler).

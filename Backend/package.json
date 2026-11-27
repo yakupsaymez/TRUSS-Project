@@ -8,6 +8,7 @@
     "dev": "nodemon index.js",
     "seed:katalog": "node scripts/seedKatalog.js",
     "db:migrate": "node scripts/migrate.js",
+    "bootstrap:admin": "node ../scripts/bootstrap-admin.mjs",
     "test:core": "node --test --test-concurrency=1 tests/*.test.js",
     "test": "npm run test:core",
     "preflight:prod": "node ../scripts/preflight-prod.mjs"

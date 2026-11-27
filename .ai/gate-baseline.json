@@ -1,5 +1,5 @@
 {
-  "maxNewFileLines": 600,
+  "maxNewFileLines": 300,
   "warnFileLines": 300,
   "targetChunkKb": 450,
   "maxChunkKb": 228,
