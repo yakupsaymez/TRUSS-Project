@@ -13,15 +13,15 @@ export function Rail({ openTickets }) {
     <nav className="dx-rail db-rail" aria-label="Komuta görünümleri">
       <a
         href="/app"
-        className="dx-rail__brand"
+        className="dx-rail__brand brand"
         aria-label="TRUSS komuta paneli"
         onClick={(e) => {
           e.preventDefault();
           go('');
         }}
       >
-        <Mark size={14} />
-        <span>TRUSS</span>
+        <Mark size={20} />
+        <span className="dx-rail__word">TRUSS</span>
       </a>
       <ul className="dx-rail__list">
         {VIEWS.map((v) => (

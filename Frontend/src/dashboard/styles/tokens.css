@@ -53,6 +53,14 @@ html.is-app body {
   --ck-bg: rgba(10, 10, 9, 0.88);
   --ck-blur: blur(18px);
   --ck-shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
+  --top-bg: linear-gradient(180deg, rgba(11, 11, 10, 0.72) 0%, rgba(11, 11, 10, 0.34) 70%, rgba(11, 11, 10, 0.12) 100%);
+  --rail-bg: linear-gradient(90deg, rgba(11, 11, 10, 0.58) 0%, rgba(11, 11, 10, 0.28) 68%, rgba(11, 11, 10, 0.1) 100%);
+  --rail-mobile-bg: linear-gradient(0deg, rgba(11, 11, 10, 0.72) 0%, rgba(11, 11, 10, 0.34) 70%, rgba(11, 11, 10, 0.14) 100%);
+  --sheer-blur: blur(12px) saturate(110%);
+  --top-hair: rgba(233, 228, 216, 0.09);
+  --rail-hair: rgba(233, 228, 216, 0.08);
+  --rail-on-bg: rgba(233, 228, 216, 0.06);
+  --rail-hover-bg: rgba(233, 228, 216, 0.04);
   --cell-bg: rgba(11, 11, 10, 0.62);
   --cell-blur: blur(8px);
   --plate: var(--fig-bg);
@@ -128,8 +136,8 @@ html.is-app body {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 54% 48%, transparent 36%, rgba(11, 11, 10, 0.52) 100%),
-    linear-gradient(180deg, rgba(11, 11, 10, 0.28) 0%, transparent 22%, transparent 78%, rgba(11, 11, 10, 0.44) 100%);
+    radial-gradient(ellipse at 50% 48%, transparent 52%, rgba(11, 11, 10, 0.28) 100%),
+    linear-gradient(180deg, rgba(11, 11, 10, 0.08) 0%, transparent 18%, transparent 82%, rgba(11, 11, 10, 0.32) 100%);
 }
 .command-stage__grain {
   position: fixed;
@@ -141,7 +149,7 @@ html.is-app body {
   background-size: 3px 3px;
 }
 
-/* Şeffaf komuta kapsayıcıları (z-index: 1 — WebGL sahneyi asla kapatmaz) */
+/* Şeffaf komuta kapsayıcıları (z-index: 1 — WebGL sahneyi asla kapatmaz; .db-main tam boy kayar, .db-topbar üstte sticky yüzerek içerik arkasından süzülür) */
 .dx,
 .db-shell {
   position: relative;
@@ -150,8 +158,8 @@ html.is-app body {
   z-index: 1;
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--top-h) minmax(0, 1fr);
-  grid-template-areas: 'rail top' 'rail main';
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'rail main';
   background: transparent;
   background-image: none;
   color: var(--ink);

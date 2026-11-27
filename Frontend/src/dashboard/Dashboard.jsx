@@ -162,8 +162,8 @@ export default function Dashboard({ path, navigate }) {
         <CommandStage viewKey={view.key} />
         <div className="dx db-shell" data-theme={theme} data-finance={finance ? 'open' : 'locked'} data-interactive="">
           <Rail openTickets={openTickets} />
-          <TopBar />
           <main className="dx-main db-main" ref={mainRef} id="dx-main" tabIndex={-1}>
+            <TopBar />
             <div className="db-body db-content">
               <View key={view.key} />
             </div>

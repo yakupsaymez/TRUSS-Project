@@ -1,23 +1,24 @@
-/* ---------------- Mekanik ray (sol · Homepage .ck malzemesi) ---------------- */
-.dx-rail { grid-area: rail; display: flex; flex-direction: column; min-height: 0; background: var(--ck-bg); -webkit-backdrop-filter: var(--ck-blur); backdrop-filter: var(--ck-blur); border: 0 solid var(--line-2); border-right-width: 1px; border-radius: 0; font-family: var(--f-sans); }
-.dx-rail__brand { display: flex; align-items: center; gap: 10px; height: var(--top-h); padding: 0 18px; border: 0 solid var(--line); border-bottom-width: 1px; color: var(--ink); text-decoration: none; font-family: var(--f-display); font-weight: 900; font-size: 24px; letter-spacing: 0.06em; }
-.dx-rail__brand svg { color: var(--sig); }
+/* ---------------- Mekanik ray (sol · geçişli yarı-saydam cam + Homepage Masthead marka eşitliği) ---------------- */
+.dx-rail { grid-area: rail; display: flex; flex-direction: column; min-height: 0; background: var(--rail-bg); -webkit-backdrop-filter: var(--sheer-blur); backdrop-filter: var(--sheer-blur); border: 0 solid var(--rail-hair); border-right-width: 1px; border-radius: 0; font-family: var(--f-sans); }
+.dx-rail__brand { display: flex; align-items: center; gap: 12px; height: var(--top-h); padding: 0 18px; background: transparent; border: 0 solid var(--top-hair); border-bottom-width: 1px; color: var(--ink); text-decoration: none; }
+.dx-rail__brand svg { color: var(--ink); flex-shrink: 0; }
+.dx-rail__word { font-family: var(--f-display); font-weight: 900; font-size: 27px; letter-spacing: 0.06em; line-height: 1; color: var(--ink); }
 .dx-rail__list { flex: 1; overflow-y: auto; padding: 10px 0; }
-.dx-rail__i { position: relative; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; padding: 9px 18px; color: var(--ink-2); text-decoration: none; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.1em; border-left: 2px solid transparent; transition: color 0.18s, background-color 0.18s; }
+.dx-rail__i { position: relative; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; padding: 9px 18px; color: var(--ink-2); text-decoration: none; font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.1em; border-left: 2px solid transparent; transition: color 0.18s, background-color 0.18s, border-color 0.18s; }
 .dx-rail__i b { font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.dx-rail__i:hover { color: var(--ink); background: var(--plate-2); }
-.dx-rail__i.is-on { color: var(--bg); background: var(--ink); border-left-color: var(--sig); font-weight: 700; }
+.dx-rail__i:hover { color: var(--ink); background: var(--rail-hover-bg); }
+.dx-rail__i.is-on { color: var(--ink); background: var(--rail-on-bg); border-left-color: var(--sig); font-weight: 600; }
 .dx-rail__i.is-on b { color: var(--sig); font-weight: 700; }
 .dx-rail__i em { font-style: normal; min-width: 20px; padding: 1px 6px; text-align: center; background: var(--sig); color: var(--sig-ink); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.dx-rail__foot { display: grid; grid-template-columns: 1fr; border: 0 solid var(--line); border-top-width: 1px; }
-.dx-rail__x { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; color: var(--ink-2); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.12em; text-decoration: none; }
-.dx-rail__x:hover { color: var(--bg); background: var(--ink); font-weight: 700; }
+.dx-rail__foot { display: grid; grid-template-columns: 1fr; border: 0 solid var(--rail-hair); border-top-width: 1px; }
+.dx-rail__x { display: flex; align-items: center; justify-content: center; gap: 6px; height: 44px; color: var(--ink-2); font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.12em; text-decoration: none; transition: color 0.18s, background-color 0.18s; }
+.dx-rail__x:hover { color: var(--ink); background: var(--rail-on-bg); font-weight: 600; }
 .dx-ico { display: block; }
 
-/* ---------------- Üst enstrüman çubuğu (Homepage .ck malzemesi ile 1:1) ---------------- */
-.dx-top { grid-area: top; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 16px 0 20px; background: var(--ck-bg); -webkit-backdrop-filter: var(--ck-blur); backdrop-filter: var(--ck-blur); border: 0 solid var(--line-2); border-bottom-width: 1px; border-radius: 0; font-family: var(--f-sans); }
+/* ---------------- Üst enstrüman çubuğu (sticky şeffaf dikey geçişli cam · içerik arkadan süzülür) ---------------- */
+.dx-top { position: sticky; top: 0; z-index: 20; height: var(--top-h); display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 16px 0 20px; background: var(--top-bg); -webkit-backdrop-filter: var(--sheer-blur); backdrop-filter: var(--sheer-blur); border: 0 solid var(--top-hair); border-bottom-width: 1px; border-radius: 0; font-family: var(--f-sans); }
 .dx-top__crumb { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
-.dx-top__mark { display: none; color: var(--sig); }
+.dx-top__mark { display: none; color: var(--ink); }
 .dx-top__path { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: 0.08em; color: var(--ink-3); white-space: nowrap; }
 .dx-top__path i { font-style: normal; color: var(--ink-4); margin: 0 4px; }
 .dx-top__view { font-family: var(--f-display); font-weight: 800; font-size: 19px; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -101,8 +102,8 @@
   .dx-top .dx-sim { display: none; }
 }
 @media (max-width: 760px) {
-  .dx { --top-h: 52px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--top-h) minmax(0, 1fr) auto; grid-template-areas: 'top' 'main' 'rail'; }
-  .dx-rail { flex-direction: row; border-right-width: 0; border-top-width: 1px; padding-bottom: env(safe-area-inset-bottom); }
+  .dx { --top-h: 52px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: 'main' 'rail'; }
+  .dx-rail { flex-direction: row; background: var(--rail-mobile-bg); border-right-width: 0; border-top: 1px solid var(--top-hair); padding-bottom: env(safe-area-inset-bottom); }
   .dx-rail__brand, .dx-rail__foot { display: none; }
   .dx-rail__list { display: flex; overflow-x: auto; overflow-y: hidden; padding: 0; }
   .dx-rail__i { min-width: 68px; border-left: 0; border-top: 2px solid transparent; }
