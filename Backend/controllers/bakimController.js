@@ -9,13 +9,19 @@ const { belgeUrlJoiField } = require('../utils/docVaultSchema');
 const { hasFinanceAccess } = require('../services/docVaultService');
 
 const bakimBaseFields = {
-  bakim_tipi: Joi.string().trim().min(1).max(150).required(),
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
-  km: Joi.number().precision(1).min(0).max(99999999999.9).required(),
+  bakim_tipi: Joi.string().trim().min(1).max(150).optional(),
+  bakim_turu: Joi.string().trim().min(1).max(150).optional(),
+  servis_adi: Joi.string().trim().max(120).allow('', null).optional(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
+  km: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
+  sayac: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   maliyet: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
+  tutar: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
   aciklama: Joi.string().max(2000).allow('', null).optional(),
-  sifirla_parcalar: Joi.boolean().optional(),
+  sifirla_parcalar: Joi.alternatives()
+    .try(Joi.boolean(), Joi.array().items(Joi.number().integer().positive()).max(100))
+    .optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
   belge_url: belgeUrlJoiField,
 };
@@ -50,7 +56,15 @@ const handleWriteError = (res, err, label) => {
   return res.status(500).json({ message: 'Sunucu hatasi' });
 };
 
-const { tarihStr } = require('../utils/dateUtils');
+const { tarihStr, bugunTR } = require('../utils/dateUtils');
+
+const normalizeBakimInput = (val) => ({
+  ...val,
+  bakim_tipi: val.bakim_tipi || val.bakim_turu,
+  tarih: val.tarih || bugunTR(),
+  km: val.km !== undefined ? val.km : val.sayac,
+  maliyet: val.maliyet !== undefined ? val.maliyet : val.tutar,
+});
 
 const bakimListQuerySchema = Joi.object({
   limit: Joi.number().integer().min(1).max(1000).default(250),
@@ -152,11 +166,21 @@ const getBakimlarByArac = async (req, res) => {
 const createBakim = async (req, res) => {
   const { error, value } = bakimCreateSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) return sendJoiError(res, error);
+  const norm = normalizeBakimInput(value);
+  if (!norm.bakim_tipi) return res.status(400).json({ message: 'Bakım türü zorunludur.' });
+  if (norm.km === undefined || norm.km === null) return res.status(400).json({ message: 'Sayaç değeri zorunludur.' });
 
   try {
-    const out = await withTransaction((client) => createBakimTx(client, req.user, value));
+    const out = await withTransaction((client) => createBakimTx(client, req.user, norm));
     if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
-    return res.status(201).json({ message: 'Bakim kaydi eklendi', bakim: maskBakimRow(req.user, out.row) });
+    const masked = maskBakimRow(req.user, out.row);
+    return res.status(201).json({
+      id: out.row.bakim_id,
+      bakim_id: out.row.bakim_id,
+      sifirlanan_parca_sayisi: out.resetCount || 0,
+      message: 'Bakim kaydi eklendi',
+      bakim: { ...masked, id: out.row.bakim_id },
+    });
   } catch (err) {
     return handleWriteError(res, err, 'Bakım ekleme');
   }
@@ -170,11 +194,21 @@ const updateBakim = async (req, res) => {
   }
   const { error, value } = bakimUpdateSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) return sendJoiError(res, error);
+  const norm = normalizeBakimInput(value);
+  if (!norm.bakim_tipi) return res.status(400).json({ message: 'Bakım türü zorunludur.' });
+  if (norm.km === undefined || norm.km === null) return res.status(400).json({ message: 'Sayaç değeri zorunludur.' });
 
   try {
-    const out = await withTransaction((client) => updateBakimTx(client, req.user, { ...value, bakimId }));
+    const out = await withTransaction((client) => updateBakimTx(client, req.user, { ...norm, bakimId }));
     if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
-    return res.status(200).json({ message: 'Bakim kaydi guncellendi', bakim: maskBakimRow(req.user, out.row) });
+    const masked = maskBakimRow(req.user, out.row);
+    return res.status(200).json({
+      id: out.row.bakim_id,
+      bakim_id: out.row.bakim_id,
+      sifirlanan_parca_sayisi: out.resetCount || 0,
+      message: 'Bakim kaydi guncellendi',
+      bakim: { ...masked, id: out.row.bakim_id },
+    });
   } catch (err) {
     return handleWriteError(res, err, 'Bakım güncelleme');
   }

@@ -1,18 +1,21 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
-import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
+import { Panel, ViewHead, Seg } from '../shell/ui.jsx';
 import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
-import { scopeAssets, can, canCreateFuel, canManageFuel } from '../data/rbac.js';
+import { scopeAssets, can, canCreateFuel, canManageFuel, canManageBakim } from '../data/rbac.js';
 import { sapmaLabel } from '../data/derive.js';
-import { fmtDate, nf, moneyCell, addDays } from '../data/format.js';
+import { moneyCell, addDays } from '../data/format.js';
 import { toCSV, downloadCSV, LEDGER_HEADERS } from '../data/csv.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 import LedgerImport from './movements/LedgerImport.jsx';
+import MovementLedgerTable from './movements/MovementLedgerTable.jsx';
 
 const LazyFuelEntryDrawer = lazy(() => import('../components/drawers/FuelEntryDrawer.jsx'));
 const LazyFuelDeleteModal = lazy(() => import('../components/drawers/FuelDeleteModal.jsx'));
+const LazyMaintEntryDrawer = lazy(() => import('../components/drawers/MaintEntryDrawer.jsx'));
+const LazyMaintDeleteModal = lazy(() => import('../components/drawers/MaintDeleteModal.jsx'));
 
 const TURLER = [
   ['ALL', 'TÜMÜ'],
@@ -22,9 +25,7 @@ const TURLER = [
   ['BAKIM', 'BAKIM'],
 ];
 const PAGE = 240;
-const turTone = { YAKIT: 'ok', SAYAC: 'mute', ZIMMET: 'amb2', BAKIM: 'mute' };
 
-/** Defter birleştirici: yakıt/bakım hareketleri + doğrulanmış sayaç okumaları + zimmet devir/muayene olayları. */
 function buildLedger(S, assets) {
   const ids = new Set(assets.map((a) => a.id));
   const fillById = new Map();
@@ -38,15 +39,12 @@ function buildLedger(S, assets) {
   S.zimmet_devirleri.filter((d) => ids.has(d.arac_id)).forEach((d) => rows.push({ id: d.id, tarih: d.tarih, arac_id: d.arac_id, kod: d.kod, tur: 'ZIMMET', aciklama: `Zimmet devri · ${d.onceki} → ${d.yeni} · ${d.kaynak}`, miktar: 1, birim: 'olay', sayac: null, tutar: null, belge_no: d.id }));
   S.hareketler.filter((h) => ids.has(h.arac_id)).forEach((h) => {
     const f = fillById.get(h.id);
-    const flag = f?.aktif_anomali
-      ? `YAKIT ${f.sapma_yuzdesi != null ? sapmaLabel(f.sapma_yuzdesi) : 'AÇIK ANOMALİ'}`
-      : null;
+    const flag = f?.aktif_anomali ? `YAKIT ${f.sapma_yuzdesi != null ? sapmaLabel(f.sapma_yuzdesi) : 'AÇIK ANOMALİ'}` : null;
     rows.push({ ...h, sapma_yuzdesi: f?.sapma_yuzdesi ?? null, flag });
   });
   return rows.sort((x, y) => compareTr(y.tarih, x.tarih) || compareTr(x.kod, y.kod));
 }
 
-/** /app/hareketler — Hareketler & Yakıt/Sayaç Defteri + OWASP korumalı CSV içe/dışa aktarım. */
 export default function Movements() {
   const { role, finance, toast, openVehicle } = useDash();
   const S = useStore((s) => s);
@@ -60,10 +58,15 @@ export default function Movements() {
   const [impOpen, setImpOpen] = useState(false);
   const [fuelDrawer, setFuelDrawer] = useState(null);
   const [fuelDeleteTarget, setFuelDeleteTarget] = useState(null);
+  const [maintDrawer, setMaintDrawer] = useState(null);
+  const [maintDeleteTarget, setMaintDeleteTarget] = useState(null);
+
   const canImport = can(role, 'hareket.ice_aktar');
   const writableAssets = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
   const showFuelCreate = canCreateFuel(role) && writableAssets.length > 0;
   const showFuelManage = canManageFuel(role);
+  const showMaintManage = canManageBakim(role);
+  const showMaintCreate = showMaintManage && writableAssets.length > 0;
   const from = range === 'ALL' ? '0000' : addDays(S.today, -Number(range));
   const f = fold(q.trim());
   const rows = all.filter((r) => (tur === 'ALL' || r.tur === tur) && r.tarih >= from && (!onlyFlag || r.flag) && (!f || fold(`${r.kod} ${r.aciklama} ${r.belge_no}`).includes(f)));
@@ -80,38 +83,32 @@ export default function Movements() {
     <div className="dx-view">
       <ViewHead
         idx="03"
-        kicker="DEFTER · YAKIT · SAYAÇ · ZİMMET"
+        kicker="DEFTER · YAKIT · BAKIM · SAYAÇ · ZİMMET"
         title="Hareketler Defteri"
         serif="Her fiş, her okuma, her devir — tek kronolojide, formül enjeksiyonuna kapalı."
         meta={
           <>
-            <span>
-              KAYIT <b>{all.length}</b>
-            </span>
-            <span>
-              BAYRAKLI <b className={flags ? 'is-sig' : ''}>{flags}</b>
-            </span>
-            <span>
-              DÖNEM <b>{range === 'ALL' ? 'TÜMÜ' : `SON ${range} G`}</b>
-            </span>
+            <span>KAYIT <b>{all.length}</b></span>
+            <span>BAYRAKLI <b className={flags ? 'is-sig' : ''}>{flags}</b></span>
+            <span>DÖNEM <b>{range === 'ALL' ? 'TÜMÜ' : `SON ${range} G`}</b></span>
           </>
         }
       />
       <Panel
         code="LDG.01"
         title="Birleşik Defter"
-        sub="GET /api/hareketler · yakıt fişi · KM/SMH okuması · zimmet devri · anomali bayrağı"
+        sub="GET /api/hareketler · yakıt fişi · bakım kaydı · KM/SMH okuması · zimmet devri · anomali bayrağı"
         bodyClass="dx-pb--flush"
         actions={
           <div className="dx-ph__a">
             {showFuelCreate && (
-              <button
-                type="button"
-                data-testid="btn-open-fuel-create"
-                className="dx-btn dx-btn--xs dx-btn--solid"
-                onClick={() => setFuelDrawer({ key: `create-${Date.now()}`, mode: 'create', entry: null })}
-              >
+              <button type="button" data-testid="btn-open-fuel-create" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setFuelDrawer({ key: `create-${Date.now()}`, mode: 'create', entry: null })}>
                 + YAKIT FİŞİ
+              </button>
+            )}
+            {showMaintCreate && (
+              <button type="button" data-testid="btn-open-maint-create" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => setMaintDrawer({ key: `mcreate-${Date.now()}`, mode: 'create', entry: null })}>
+                + BAKIM KAYDI
               </button>
             )}
             {canImport && (
@@ -119,24 +116,13 @@ export default function Movements() {
                 + İÇE AKTAR
               </button>
             )}
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={exportCSV}>
-              CSV DIŞA AKTAR ↓
-            </button>
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={exportCSV}>CSV DIŞA AKTAR ↓</button>
           </div>
         }
       >
         <div className="dx-filters">
           <Seg label="Tür" value={tur} onChange={(v) => (setTur(v), setPage(1))} options={TURLER.map(([k, l]) => [k, `${l} ${k === 'ALL' ? all.length : all.filter((r) => r.tur === k).length}`])} />
-          <Seg
-            label="Dönem"
-            value={range}
-            onChange={(v) => (setRange(v), setPage(1))}
-            options={[
-              ['30', '30 G'],
-              ['90', '90 G'],
-              ['ALL', 'TÜMÜ'],
-            ]}
-          />
+          <Seg label="Dönem" value={range} onChange={(v) => (setRange(v), setPage(1))} options={[['30', '30 G'], ['90', '90 G'], ['ALL', 'TÜMÜ']]} />
           <button type="button" className={`dx-chip ${onlyFlag ? 'is-on is-warn' : ''}`} aria-pressed={onlyFlag} onClick={() => setOnlyFlag((v) => !v)}>
             YALNIZ ANOMALİ · {flags}
           </button>
@@ -145,79 +131,16 @@ export default function Movements() {
             <input value={q} onChange={(e) => (setQ(e.target.value), setPage(1))} placeholder="Araç kodu, açıklama, belge no…" aria-label="Defterde ara" />
           </label>
         </div>
-        <div className="dx-tablewrap dx-tablewrap--tall">
-          <table className="dx-table dx-table--dense">
-            <thead>
-              <tr>
-                <th>Tarih</th>
-                <th>Varlık</th>
-                <th>Tür</th>
-                <th className="c-h1">Açıklama</th>
-                <th className="c-num">Miktar</th>
-                <th className="c-num c-h2">Sayaç</th>
-                <th className="c-num">Tutar</th>
-                <th className="c-h2">Belge</th>
-                <th>Bayrak</th>
-                {showFuelManage && <th className="c-act"><span className="dx-sr">Eylem</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, page * PAGE).map((r) => (
-                <tr key={r.id} className={r.flag ? 'is-sig' : ''} onClick={() => openVehicle(r.arac_id, { tab: r.tur === 'YAKIT' ? 'yakit' : r.tur === 'ZIMMET' ? 'zimmet' : 'sayac', fill: r.tur === 'YAKIT' ? r.id : null })}>
-                  <td className="c-mono">{fmtDate(r.tarih)}</td>
-                  <td>
-                    <b className="c-mono">{r.kod}</b>
-                  </td>
-                  <td>
-                    <Tag tone={turTone[r.tur]}>{r.tur === 'SAYAC' ? 'SAYAÇ' : r.tur === 'ZIMMET' ? 'ZİMMET' : r.tur}</Tag>
-                  </td>
-                  <td className="c-h1 c-wrap">{r.aciklama}</td>
-                  <td className="c-num">
-                    {r.tur === 'SAYAC' && r.miktar ? '+' : ''}
-                    {nf(r.miktar, r.birim === 'L' ? 1 : 0)} <i className="dx-unit">{r.birim}</i>
-                  </td>
-                  <td className="c-num c-h2">{r.sayac == null ? '—' : nf(r.sayac)}</td>
-                  <td className="c-num">{r.tur === 'YAKIT' || r.tur === 'BAKIM' || r.tutar != null ? <Money v={r.tutar} compact /> : <span className="dx-dim">—</span>}</td>
-                  <td className="c-h2 c-mono">{r.belge_no}</td>
-                  <td>{r.flag ? <Tag tone="sig">{r.flag}</Tag> : <span className="dx-dim">—</span>}</td>
-                  {showFuelManage && (
-                    <td className="c-act" onClick={(e) => e.stopPropagation()}>
-                      {r.tur === 'YAKIT' && r.yakit_id && !r.arsivlendi_mi ? (
-                        <span className="dx-vault__d">
-                          <button
-                            type="button"
-                            className="dx-btn dx-btn--xs dx-btn--line"
-                            onClick={() => setFuelDrawer({ key: `edit-${r.yakit_id}-${Date.now()}`, mode: 'edit', entry: r })}
-                            data-testid="btn-edit-fuel-row"
-                          >
-                            DÜZENLE
-                          </button>
-                          <button
-                            type="button"
-                            className="dx-btn dx-btn--xs dx-btn--ghost"
-                            onClick={() => setFuelDeleteTarget(r)}
-                            data-testid="btn-delete-fuel-row"
-                          >
-                            SİL
-                          </button>
-                        </span>
-                      ) : (
-                        <span className="dx-dim">—</span>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {!rows.length && (
-                <tr>
-                  <td colSpan={showFuelManage ? 10 : 9} className="dx-empty">
-                    Filtreyle eşleşen hareket yok.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <MovementLedgerTable
+          rows={rows.slice(0, page * PAGE)}
+          showFuelManage={showFuelManage}
+          showMaintManage={showMaintManage}
+          onOpenVehicle={openVehicle}
+          onEditFuel={(r) => setFuelDrawer({ key: `edit-${r.yakit_id}-${Date.now()}`, mode: 'edit', entry: r })}
+          onDeleteFuel={setFuelDeleteTarget}
+          onEditMaint={(r) => setMaintDrawer({ key: `medit-${r.bakim_id}-${Date.now()}`, mode: 'edit', entry: r })}
+          onDeleteMaint={setMaintDeleteTarget}
+        />
         {rows.length > page * PAGE && (
           <div className="dx-more">
             <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => setPage((p) => p + 1)}>
@@ -232,25 +155,22 @@ export default function Movements() {
       {!impOpen && <LedgerImport assets={assets} today={S.today} />}
       {fuelDrawer && (
         <Suspense fallback={null}>
-          <LazyFuelEntryDrawer
-            key={fuelDrawer.key}
-            open={Boolean(fuelDrawer)}
-            mode={fuelDrawer.mode}
-            assets={writableAssets}
-            lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null}
-            entry={fuelDrawer.entry}
-            onClose={() => setFuelDrawer(null)}
-          />
+          <LazyFuelEntryDrawer key={fuelDrawer.key} open={Boolean(fuelDrawer)} mode={fuelDrawer.mode} assets={writableAssets} lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null} entry={fuelDrawer.entry} onClose={() => setFuelDrawer(null)} />
         </Suspense>
       )}
       {fuelDeleteTarget && (
         <Suspense fallback={null}>
-          <LazyFuelDeleteModal
-            key={`del-${fuelDeleteTarget.yakit_id}`}
-            entry={fuelDeleteTarget}
-            open={Boolean(fuelDeleteTarget)}
-            onClose={() => setFuelDeleteTarget(null)}
-          />
+          <LazyFuelDeleteModal key={`del-${fuelDeleteTarget.yakit_id}`} entry={fuelDeleteTarget} open={Boolean(fuelDeleteTarget)} onClose={() => setFuelDeleteTarget(null)} />
+        </Suspense>
+      )}
+      {maintDrawer && (
+        <Suspense fallback={null}>
+          <LazyMaintEntryDrawer key={maintDrawer.key} open={Boolean(maintDrawer)} mode={maintDrawer.mode} assets={writableAssets} lockedAsset={maintDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(maintDrawer.entry?.arac_num_id)) || null : null} entry={maintDrawer.entry} onClose={() => setMaintDrawer(null)} />
+        </Suspense>
+      )}
+      {maintDeleteTarget && (
+        <Suspense fallback={null}>
+          <LazyMaintDeleteModal key={`mdel-${maintDeleteTarget.bakim_id}`} entry={maintDeleteTarget} open={Boolean(maintDeleteTarget)} onClose={() => setMaintDeleteTarget(null)} />
         </Suspense>
       )}
     </div>

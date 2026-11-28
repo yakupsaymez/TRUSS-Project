@@ -67,14 +67,16 @@ const updateSchema = Joi.object({
 }).min(1);
 
 const completeSchema = Joi.object({
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
   sayac_degeri: Joi.number().min(0).max(99999999999.9).required(),
-  tutar: Joi.number().min(0).max(999999999.99).allow(null).optional(),
+  tutar: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
   islem_tipi: Joi.string().trim().max(150).allow('', null).optional(),
   servis_adi: Joi.string().trim().max(120).allow('', null).optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
-  sifirla_parcalar: Joi.boolean().optional(),
+  sifirla_parcalar: Joi.alternatives()
+    .try(Joi.boolean(), Joi.array().items(Joi.number().integer().positive()).max(100))
+    .optional(),
   belge_url: belgeUrlJoiField,
   belge_anahtarlari: Joi.array().items(vaultKeyJoiField).max(WORKORDER_MAX_DOCS).optional(),
 });
@@ -148,7 +150,12 @@ const updateIsEmri = (req, res) => runMutation(req, res, {
 
 const completeIsEmri = (req, res) => runMutation(req, res, {
   schema: completeSchema, txFn: completeWorkOrderTx, label: 'İş emri tamamlama', requireId: true,
-  buildBody: (out) => ({ message: 'İş emri tamamlandı ve bakım kaydı oluşturuldu', is_emri: out.row, bakim: out.bakim }),
+  buildBody: (out) => ({
+    message: 'İş emri tamamlandı ve bakım kaydı oluşturuldu',
+    bakim_id: out.bakim.bakim_id,
+    is_emri: out.row,
+    bakim: out.bakim,
+  }),
 });
 
 const cancelIsEmri = (req, res) => runMutation(req, res, {

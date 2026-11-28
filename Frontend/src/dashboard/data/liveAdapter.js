@@ -72,8 +72,10 @@ export function partitionMapVehicles(vehicles = []) {
 export function computePartWear(row, guncelSayac, hasFinanceAccess = false) {
   const omur = Number(row?.degisim_araligi_km);
   const maliyet = hasFinanceAccess && row?.maliyet != null && Number.isFinite(Number(row.maliyet)) ? Number(row.maliyet) : null;
+  const sonTarih = row?.son_degisim_tarihi ? isoDateTR(row.son_degisim_tarihi) : null;
+  const notlar = row?.notlar || '';
   if (!Number.isFinite(omur) || omur <= 0) {
-    return { valid: false, id: `PRC-${row?.parca_id ?? 0}`, parca_adi: row?.parca_adi || 'Parça', takilma_sayac: 0, omur: 0, kalan: 0, ratio: 1, kullanimYuzdesi: 0, durum: 'SAGLAM', maliyet };
+    return { valid: false, id: `PRC-${row?.parca_id ?? 0}`, parca_id: row?.parca_id, parca_adi: row?.parca_adi || 'Parça', takilma_sayac: 0, omur: 0, kalan: 0, ratio: 1, kullanimYuzdesi: 0, durum: 'SAGLAM', maliyet, son_degisim_tarihi: sonTarih, notlar };
   }
   const roundM = (n) => (row?.sayac_tipi === 'SMH' ? Math.round(n * 10) / 10 : Math.round(n));
   const takilma = Number.isFinite(Number(row?.son_degisim_km)) ? roundM(Number(row.son_degisim_km)) : 0;
@@ -82,7 +84,7 @@ export function computePartWear(row, guncelSayac, hasFinanceAccess = false) {
   const ratio = safeDivide(kalan, omur, 0);
   const kullanimYuzdesi = Math.max(0, Math.round(safeDivide(Math.max(0, guncel - takilma), omur, 0) * 100));
   const durum = kalan <= 0 ? 'ASILDI' : ratio <= 0.1 ? 'KRITIK' : ratio <= 0.25 ? 'YAKLASAN' : 'SAGLAM';
-  return { valid: true, id: `PRC-${row.parca_id}`, parca_id: row.parca_id, parca_adi: row.parca_adi, takilma_sayac: takilma, omur: roundM(omur), kalan, ratio, kullanimYuzdesi, durum, maliyet };
+  return { valid: true, id: `PRC-${row.parca_id}`, parca_id: row.parca_id, parca_adi: row.parca_adi, takilma_sayac: takilma, omur: roundM(omur), kalan, ratio, kullanimYuzdesi, durum, maliyet, son_degisim_tarihi: sonTarih, notlar };
 }
 
 const CHECKLIST_PIN_ZONES = [
@@ -177,9 +179,9 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
     }
     for (const b of bAsc) {
       const t = isoDateTR(b.tarih), ym = t.slice(0, 7), malVal = fin && b.maliyet != null ? Number(b.maliyet) : null;
-      const bItem = { id: `BK-${b.bakim_id}`, bakim_id: Number(b.bakim_id), tarih: t, bakim_tipi: b.bakim_tipi, sayac: Number(b.km || guncel_sayac), tutar: malVal, fatura_no: b.fatura_no || `BKM-${b.bakim_id}`, notlar: b.notlar || '' };
+      const bItem = { id: `BK-${b.bakim_id}`, bakim_id: Number(b.bakim_id), arac_num_id: numId, kod: row.plaka, sayac_tipi: sayac_turu, arsivlendi_mi: Boolean(row.arsivlendi_mi), tarih: t, bakim_tipi: b.bakim_tipi, sayac: Number(b.km || guncel_sayac), km_raw: b.km != null ? Number(b.km) : null, tutar: malVal, fatura_no: b.fatura_no || `BKM-${b.bakim_id}`, fatura_no_raw: b.fatura_no || '', belge_url: fin ? (b.belge_url || null) : null, notlar: b.notlar || '' };
       bakim_gecmisi.push(bItem);
-      hareketler.push({ id: bItem.id, tarih: t, arac_id: id, kod: row.plaka, tur: 'BAKIM', aciklama: `${b.bakim_tipi}${b.notlar ? ` · ${b.notlar}` : ''}`, miktar: 1, birim: 'iş', sayac: bItem.sayac, tutar: malVal, belge_no: bItem.fatura_no, kaynak: b.olusturan_ad || 'servis' });
+      hareketler.push({ ...bItem, arac_id: id, tur: 'BAKIM', aciklama: `${b.bakim_tipi}${b.notlar ? ` · ${b.notlar}` : ''}`, miktar: 1, birim: 'iş', belge_no: bItem.fatura_no, kaynak: b.olusturan_ad || 'servis' });
       const mb = monthAgg.get(ym);
       if (mb && fin && malVal != null) mb.bakim += malVal;
     }

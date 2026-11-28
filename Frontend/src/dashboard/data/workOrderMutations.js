@@ -4,6 +4,8 @@ import { getState } from './store.js';
 import { can } from './rbac.js';
 import { todayISO, parseNum } from './format.js';
 import { woTotal, WO_LABEL } from './derive.js';
+import { parseMeterValue, parseTrDecimal } from '../lib/parseMeter.js';
+import { validateVaultFileBeforeRead, uploadAndBindVaultDocument } from './vaultClient.js';
 import {
   parseNumericId,
   toBackendWoCategory,
@@ -80,27 +82,20 @@ export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = 
     }
     if (targetBe === 'tamamlandi') {
       const sayac = opts.sayac_degeri != null ? Number(opts.sayac_degeri) : Math.max(Number(asset?.guncel_sayac || 0), Number(wo.bildirilen_sayac || 0));
-      const tutarPayload = role.finans
-        ? { tutar: opts.tutar != null ? Number(opts.tutar) : (woTotal(wo) || Number(wo.tahmini_maliyet || 0)) }
-        : {};
+      const tutarPayload = role.finans ? { tutar: opts.tutar != null ? Number(opts.tutar) : (woTotal(wo) || Number(wo.tahmini_maliyet || 0)) } : {};
       const servisPayload = wo.servis_adi ? { servis_adi: wo.servis_adi } : {};
       const { data } = await api.post(
         `/is-emirleri/${woNumId}/tamamla`,
-        {
-          tarih: opts.tarih || todayISO(),
-          sayac_degeri: sayac,
-          ...tutarPayload,
-          islem_tipi: wo.baslik,
-          ...servisPayload,
-          notlar: opts.notlar ?? (wo.aciklama || undefined),
-        },
+        { tarih: opts.tarih || todayISO(), sayac_degeri: sayac, ...tutarPayload, islem_tipi: wo.baslik, ...servisPayload, notlar: opts.notlar ?? (wo.aciklama || undefined) },
         { silent403: true }
       );
       emitDataChanged(DATA_SCOPES.WORK_ORDER);
       return res(200, 'TAMAMLANDI', `${wo.id} tamamlandı · Bakım #${data?.bakim?.bakim_id || '—'} üretildi`, data);
     }
     if (targetBe === 'iptal') {
-      await api.post(`/is-emirleri/${woNumId}/iptal`, { red_iptal_nedeni: opts.red_iptal_nedeni || 'Komuta panelinden iptal edildi' }, { silent403: true });
+      const neden = String(opts.red_iptal_nedeni || '').trim();
+      if (neden.length < 3) return res(422, 'IPTAL_NEDENI_ZORUNLU', 'İş emri iptali için en az 3 karakterlik iptal nedeni girilmelidir.');
+      await api.post(`/is-emirleri/${woNumId}/iptal`, { red_iptal_nedeni: neden }, { silent403: true });
       emitDataChanged(DATA_SCOPES.WORK_ORDER);
       return res(200, 'IPTAL_EDILDI', `${wo.id} → ${WO_LABEL.IPTAL}`);
     }
@@ -110,13 +105,111 @@ export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = 
   }
 }
 
+export async function completeWorkOrderDetailedLive(role, wo, asset, { form, resetPartIds = [], invoiceFile = null, completedBakimId = null, onCompleted }) {
+  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'bakim yetkisi yok');
+  if (invoiceFile) {
+    const precheck = validateVaultFileBeforeRead(invoiceFile, 'bakim');
+    if (!precheck.ok) return precheck;
+  }
+  const woNumId = wo.is_emri_id || parseNumericId(wo.id);
+  const aracNumId = Number(asset?.arac_id || wo.arac_num_id);
+  let targetBakimId = completedBakimId ? Number(completedBakimId) : null;
+
+  if (!targetBakimId) {
+    const sayacTipi = asset?.sayac_turu === 'SMH' ? 'SMH' : 'KM';
+    const sayacVal = parseMeterValue(form.sayac_degeri, sayacTipi);
+    if (sayacVal === null) {
+      return res(400, 'INVALID_ODOMETER', sayacTipi === 'SMH' ? 'SMH çalışma saati en fazla 1 ondalık içerebilir.' : 'KM sayaçlı araçlarda sayaç tam sayı olmalıdır.');
+    }
+    const tarih = String(form.tarih || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) return res(400, 'INVALID_DATE', 'Geçerli bir kapanış tarihi seçilmelidir.');
+    let tutarPayload = {};
+    if (role.finans) {
+      const rawTutar = String(form.tutar ?? '').trim();
+      const tutarVal = rawTutar === '' ? 0 : parseTrDecimal(rawTutar);
+      if (tutarVal === null || tutarVal < 0) return res(400, 'INVALID_AMOUNT', 'Geçerli bir kapanış tutarı (₺ >= 0) girilmelidir.');
+      tutarPayload = { tutar: tutarVal, fatura_no: String(form.fatura_no || '').trim() || null };
+    }
+    const cleanResetIds = Array.isArray(resetPartIds) ? [...new Set(resetPartIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+    try {
+      const { data } = await api.post(
+        `/is-emirleri/${woNumId}/tamamla`,
+        {
+          tarih,
+          sayac_degeri: sayacVal,
+          servis_adi: String(form.servis_adi || '').trim() || undefined,
+          notlar: String(form.notlar || '').trim() || undefined,
+          sifirla_parcalar: cleanResetIds,
+          ...tutarPayload,
+        },
+        { silent403: true }
+      );
+      targetBakimId = Number(data?.bakim_id || data?.bakim?.bakim_id || data?.is_emri?.olusulan_bakim_id);
+      if (targetBakimId > 0) onCompleted?.(targetBakimId);
+    } catch (err) {
+      return normalizeApiError(err, 'WORKORDER_COMPLETE_FAILED');
+    }
+  }
+
+  if (invoiceFile && role.finans && targetBakimId > 0 && aracNumId > 0) {
+    const upRes = await uploadAndBindVaultDocument({ aracNumId, varlikTipi: 'bakim', varlikId: targetBakimId, file: invoiceFile });
+    if (!upRes.ok) {
+      emitDataChanged(DATA_SCOPES.WORK_ORDER);
+      return { ok: false, partialBakimId: targetBakimId, status: upRes.status, code: upRes.code, message: `İş emri tamamlandı (Bakım #${targetBakimId}) ancak fatura yüklenemedi: ${upRes.message}` };
+    }
+  }
+
+  emitDataChanged(DATA_SCOPES.WORK_ORDER);
+  return res(200, 'TAMAMLANDI', `${wo.id} tamamlandı · Bakım #${targetBakimId || '—'} üretildi`, { bakim_id: targetBakimId });
+}
+
+export async function updateWorkOrderDetailedLive(role, wo, draft) {
+  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'bakim yetkisi yok');
+  const woNumId = wo.is_emri_id || parseNumericId(wo.id);
+  const baslik = String(draft.baslik || '').trim();
+  if (baslik.length < 2) return res(422, 'DOGRULAMA', 'Başlık en az 2 karakter olmalıdır.');
+
+  const kalemler = [];
+  for (let i = 0; i < (draft.kalemler || []).length; i += 1) {
+    const k = draft.kalemler[i];
+    const ad = String(k.ad || '').trim();
+    if (ad.length < 2) return res(422, 'INVALID_ITEM_LABEL', `Kalem #${i + 1} açıklaması en az 2 karakter olmalıdır.`);
+    const miktar = parseTrDecimal(k.miktar);
+    if (miktar === null || miktar <= 0) return res(422, 'INVALID_ITEM_QTY', `Kalem #${i + 1} miktarı 0'dan büyük olmalıdır.`);
+    let priceField = {};
+    if (role.finans) {
+      const bf = String(k.birim_fiyat ?? '').trim() === '' ? 0 : parseTrDecimal(k.birim_fiyat);
+      if (bf === null || bf < 0) return res(422, 'INVALID_ITEM_PRICE', `Kalem #${i + 1} birim fiyatı geçersiz.`);
+      priceField = { birim_fiyat: bf };
+    }
+    kalemler.push({ kalem_id: k.kalem_id || k.id, ad, aciklama: ad, tur: k.tur || 'PARCA', miktar, ...priceField });
+  }
+
+  try {
+    const { data } = await api.patch(
+      `/is-emirleri/${woNumId}`,
+      {
+        baslik,
+        aciklama: String(draft.aciklama || '').trim() || null,
+        oncelik: toBackendWoPriority(draft.oncelik),
+        durum: draft.durum === 'serviste' || draft.durum === 'acik' ? draft.durum : undefined,
+        servis_adi: String(draft.servis_adi || '').trim() || null,
+        planlanan_tarih: String(draft.termin || '').trim() || null,
+        kalemler,
+      },
+      { silent403: true }
+    );
+    emitDataChanged(DATA_SCOPES.WORK_ORDER);
+    return res(200, 'IS_EMRI_GUNCELLENDI', `${wo.id} güncellendi`, data?.is_emri);
+  } catch (err) {
+    return normalizeApiError(err, 'WORKORDER_UPDATE_FAILED');
+  }
+}
+
 const serializeExistingItems = (wo, canFinance) =>
   (Array.isArray(wo.kalemler) ? wo.kalemler : []).map((x) => ({
-    kalem_id: x.kalem_id || x.id,
-    ad: x.ad || x.aciklama,
-    aciklama: x.aciklama || x.ad,
-    tur: x.tur || 'PARCA',
-    miktar: Number(x.miktar || 1),
+    kalem_id: x.kalem_id || x.id, ad: x.ad || x.aciklama, aciklama: x.aciklama || x.ad,
+    tur: x.tur || 'PARCA', miktar: Number(x.miktar || 1),
     ...(canFinance && x.birim_fiyat != null ? { birim_fiyat: Number(x.birim_fiyat) } : {}),
   }));
 

@@ -10,11 +10,9 @@ import { MeterTab, FuelTab } from './dossier/LedgerTabs.jsx';
 
 const LazyInspectTab = lazy(() => import('./dossier/InspectTab.jsx'));
 const LazyVaultTab = lazy(() => import('./dossier/VaultTab.jsx'));
+const LazyMaintSection = lazy(() => import('../components/dossier/DossierMaintSection.jsx'));
+const LazyPartsSection = lazy(() => import('../components/dossier/DossierPartsSection.jsx'));
 
-/**
- * Sağdan açılan Teknik Araç Dosyası (çekmece kabuğu).
- * Her açılış `state.t` anahtarıyla iç gövdeyi yeniden kurar ve ADD-25 tam tarihçe kancasıyla beslenir.
- */
 export default function VehicleDossier({ state, open, onClose }) {
   const S = useStore((s) => s);
   const a = state ? S.assets.find((x) => x.id === state.id) : null;
@@ -63,8 +61,20 @@ function DossierBody({ a, S, state, onClose }) {
             <LazyVaultTab a={active} S={S} externalDocs={vaultDocs} onVaultChanged={reloadHistory} />
           </Suspense>
         )}
-        {tab === 'parca' && <WearMicrometer parts={partsFlat([active])} limit={50} showAsset={false} />}
+        {tab === 'parca' && (
+          <div className="dx-stack">
+            <WearMicrometer parts={partsFlat([active])} limit={50} showAsset={false} />
+            <Suspense fallback={null}>
+              <LazyPartsSection a={active} onHistorySaved={reloadHistory} />
+            </Suspense>
+          </div>
+        )}
         {tab === 'yakit' && <FuelTab a={active} focus={state.fill} onHistorySaved={reloadHistory} />}
+        {tab === 'bakim' && (
+          <Suspense fallback={null}>
+            <LazyMaintSection a={active} onHistorySaved={reloadHistory} />
+          </Suspense>
+        )}
       </div>
     </>
   );

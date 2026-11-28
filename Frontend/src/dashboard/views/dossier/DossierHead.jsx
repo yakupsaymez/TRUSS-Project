@@ -17,6 +17,7 @@ const TABS = [
   ['kasa', 'Belge kasası'],
   ['parca', 'Parça ömrü'],
   ['yakit', 'Yakıt kayıtları'],
+  ['bakim', 'Bakım kayıtları'],
 ];
 const statusTone = { AKTIF: 'ok', BOSTA: 'mute', BAKIMDA: 'amb', ARSIV: 'line' };
 

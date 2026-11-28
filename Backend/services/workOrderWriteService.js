@@ -1,9 +1,9 @@
 const AppError = require('../utils/AppError');
-const { tarihStr, ileriTarihMi } = require('../utils/dateUtils');
+const { tarihStr, ileriTarihMi, bugunTR } = require('../utils/dateUtils');
 const { araclariKilitle, assertNotArchived, normalizeMeterValue } = require('../utils/odometerGuard');
 const { createBakimTx } = require('./bakimWriteService');
 const { bindWorkOrderKeysTx } = require('./docVaultService');
-const { hasFinanceAccess } = require('./docVaultHelpers');
+const { hasFinanceAccess, hasPermission } = require('./docVaultHelpers');
 const {
   WORKORDER_COLS,
   normalizeWorkOrderItems,
@@ -17,7 +17,7 @@ const {
   notifyWorkOrderRequester,
 } = require('./workOrderItemsService');
 
-const UPDATABLE = ['baslik', 'aciklama', 'kategori', 'oncelik', 'durum', 'bildirilen_sayac', 'servis_adi', 'tahmini_maliyet', 'planlanan_tarih', 'kalemler'];
+const UPDATABLE = ['baslik', 'aciklama', 'kategori', 'oncelik', 'durum', 'bildirilen_sayac', 'servis_adi', 'atanan', 'tahmini_maliyet', 'planlanan_tarih', 'termin_tarihi', 'kalemler'];
 const isMgr = (a) => a?.role === 'SYSTEM_ADMIN' || a?.role === 'FLEET_MANAGER';
 const cleanStr = (v, max) => { const s = String(v || '').trim(); return s ? (max ? s.slice(0, max) : s) : null; };
 const numOrNull = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -26,6 +26,9 @@ const assertActor = (actor, requireMgr = false) => {
   if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
   if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if (requireMgr && !isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
+  if (isMgr(actor) && requireMgr && !hasPermission(actor, 'bakim')) {
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+  }
 };
 
 const parseOptDate = (raw) => {
@@ -119,9 +122,13 @@ const createWorkOrderTx = async (client, actor, input, options = {}) => {
 const updateWorkOrderTx = async (client, actor, input) => {
   assertActor(actor, true);
   if (!UPDATABLE.some((k) => input[k] !== undefined)) throw new AppError(400, 'EMPTY_UPDATE', 'Güncellenecek en az bir alan gönderilmelidir.');
-  if (input.durum !== undefined && input.durum !== 'serviste') throw new AppError(400, 'INVALID_TRANSITION', 'Geçersiz durum geçişi. Yalnızca serviste durumuna geçilebilir.');
+  if (input.durum !== undefined && input.durum !== 'serviste' && input.durum !== 'acik') {
+    throw new AppError(400, 'INVALID_TRANSITION', 'Geçersiz durum geçişi. Yalnızca açık veya serviste durumuna geçilebilir.');
+  }
   const id = Number(input.isEmriId ?? input.is_emri_id);
-  const planTarih = input.planlanan_tarih !== undefined ? parseOptDate(input.planlanan_tarih) : undefined;
+  const rawPlan = input.planlanan_tarih !== undefined ? input.planlanan_tarih : input.termin_tarihi;
+  const planTarih = rawPlan !== undefined ? parseOptDate(rawPlan) : undefined;
+  const rawServis = input.servis_adi !== undefined ? input.servis_adi : input.atanan;
   const found = await findPreLock(client, actor, id);
   const { wo } = await lockVehicleAndWo(client, id, found.arac_id, 'güncellenemez');
   const nextDurum = input.durum !== undefined ? input.durum : wo.durum;
@@ -134,12 +141,16 @@ const updateWorkOrderTx = async (client, actor, input) => {
   if (canFinance) {
     if (input.kalemler !== undefined) nextTahminiMaliyet = nextKalemler.length > 0 ? computeItemsTotal(nextKalemler) : (input.tahmini_maliyet !== undefined ? numOrNull(input.tahmini_maliyet) : 0);
     else if (input.tahmini_maliyet !== undefined) nextTahminiMaliyet = numOrNull(input.tahmini_maliyet);
+  } else if (input.kalemler !== undefined) {
+    const preservedSum = computeItemsTotal(nextKalemler);
+    if (preservedSum > 0) nextTahminiMaliyet = preservedSum;
   }
 
   let historyAppendJson = null;
   if (nextDurum !== wo.durum) {
     const adSoyad = await resolveActorNameTx(client, actor);
-    historyAppendJson = JSON.stringify(buildHistoryEntry({ durum: nextDurum, userId: actor.user_id, adSoyad, aciklama: 'İş emri servise alındı' }));
+    const aciklama = nextDurum === 'serviste' ? 'İş emri servise alındı' : 'İş emri açık duruma alındı';
+    historyAppendJson = JSON.stringify(buildHistoryEntry({ durum: nextDurum, userId: actor.user_id, adSoyad, aciklama }));
   }
 
   const upd = await client.query(
@@ -155,7 +166,7 @@ const updateWorkOrderTx = async (client, actor, input) => {
       input.aciklama !== undefined ? cleanStr(input.aciklama) : wo.aciklama,
       input.kategori ?? wo.kategori, input.oncelik ?? wo.oncelik, nextDurum,
       input.bildirilen_sayac !== undefined ? numOrNull(input.bildirilen_sayac) : wo.bildirilen_sayac,
-      input.servis_adi !== undefined ? cleanStr(input.servis_adi, 120) : wo.servis_adi,
+      rawServis !== undefined ? cleanStr(rawServis, 120) : wo.servis_adi,
       nextTahminiMaliyet, planTarih !== undefined ? planTarih : wo.planlanan_tarih,
       nextDurum === 'serviste' ? actor.user_id : wo.onaylayan_user_id,
       JSON.stringify(nextKalemler), historyAppendJson,
@@ -170,9 +181,10 @@ const updateWorkOrderTx = async (client, actor, input) => {
 
 const completeWorkOrderTx = async (client, actor, input) => {
   assertActor(actor, true);
-  const gun = tarihStr(input.tarih);
+  const rawTarih = input.tarih !== undefined ? input.tarih : bugunTR();
+  const gun = tarihStr(rawTarih);
   if (!gun) throw new AppError(400, 'INVALID_DATE', 'Geçersiz tarih formatı.');
-  if (ileriTarihMi(input.tarih)) throw new AppError(400, 'FUTURE_DATE', 'İleri tarihli kayıt girilemez.');
+  if (ileriTarihMi(rawTarih)) throw new AppError(400, 'FUTURE_DATE', 'İleri tarihli kayıt girilemez.');
   const sayac = Number(input.sayac_degeri);
   if (!Number.isFinite(sayac) || sayac < 0) throw new AppError(400, 'INVALID_ODOMETER', 'Geçersiz sayaç değeri.');
 
@@ -181,7 +193,12 @@ const completeWorkOrderTx = async (client, actor, input) => {
   const { arac, wo } = await lockVehicleAndWo(client, id, found.arac_id, 'tamamlanamaz');
 
   const normSayac = normalizeMeterValue(sayac, arac.sayac_tipi);
-  const notlar = cleanStr(input.notlar) || null;
+  const rawNotlar = cleanStr(input.notlar) || null;
+  const effectiveServis = cleanStr(input.servis_adi, 120) || wo.servis_adi || null;
+  const kalemOzeti = Array.isArray(wo.kalemler) && wo.kalemler.length > 0
+    ? `Kalemler: ${wo.kalemler.map((k) => `${k.ad || k.aciklama} x${k.miktar ?? 1}`).join(', ')}`
+    : null;
+  const bakimNotlar = [rawNotlar, kalemOzeti].filter(Boolean).join(' · ').slice(0, 1850) || cleanStr(wo.aciklama, 1850);
   const bakimTipi = cleanStr(input.islem_tipi, 150) || (wo.kategori === 'periyodik_bakim' ? 'Periyodik Bakım' : wo.baslik.slice(0, 150));
   const canFinance = hasFinanceAccess(actor);
   const itemsTotal = computeItemsTotal(wo.kalemler);
@@ -198,13 +215,13 @@ const completeWorkOrderTx = async (client, actor, input) => {
   }
 
   await bindWorkOrderKeysTx(client, actor, { isEmriId: id, aracId: wo.arac_id, orgId: wo.org_id, keys: input.belge_anahtarlari });
-  const { row: bakim } = await createBakimTx(client, actor, {
-    arac_id: wo.arac_id, bakim_tipi: bakimTipi, tarih: gun, km: normSayac,
-    maliyet: tutar, fatura_no: input.fatura_no, belge_url: input.belge_url, notlar, sifirla_parcalar: input.sifirla_parcalar,
-  }, { trustedMaliyet: tutar, meterKaynak: 'IS_EMRI' });
+  const { row: bakim, resetCount } = await createBakimTx(client, actor, {
+    arac_id: wo.arac_id, bakim_tipi: bakimTipi, servis_adi: effectiveServis, tarih: gun, km: normSayac,
+    maliyet: tutar, fatura_no: input.fatura_no, belge_url: input.belge_url, notlar: bakimNotlar, sifirla_parcalar: input.sifirla_parcalar,
+  }, { trustedMaliyet: tutar, meterKaynak: 'IS_EMRI', lockedArac: arac, defaultParcaIds: wo.parca_id ? [Number(wo.parca_id)] : [] });
 
   const adSoyad = await resolveActorNameTx(client, actor);
-  const gecmisEntry = JSON.stringify(buildHistoryEntry({ durum: 'tamamlandi', userId: actor.user_id, adSoyad, aciklama: notlar || `Tamamlandı (Bakım #${bakim.bakim_id})` }));
+  const gecmisEntry = JSON.stringify(buildHistoryEntry({ durum: 'tamamlandi', userId: actor.user_id, adSoyad, aciklama: rawNotlar || `Tamamlandı (Bakım #${bakim.bakim_id})` }));
   const upd = await client.query(
     `UPDATE is_emirleri
      SET durum='tamamlandi', olusulan_bakim_id=$2, gerceklesen_maliyet=$3, servis_adi=COALESCE($4, servis_adi),
@@ -218,12 +235,15 @@ const completeWorkOrderTx = async (client, actor, input) => {
     row: maskWorkOrderRow(row, canFinance),
     bakim: canFinance ? bakim : { ...bakim, maliyet: null, fatura_no: null, belge_url: null },
     notifyCtx: buildNotifyCtx(wo, row, actor, found.plaka),
-    auditCtx: { eylem: 'IS_EMRI_TAMAMLANDI', varlik_tipi: 'is_emri', varlik_id: row.is_emri_id, org_id: row.org_id, ozet: `${found.plaka || `#${row.arac_id}`} iş emri tamamlandı (Bakım #${bakim.bakim_id}).`, detay: { plaka: found.plaka, bakim_id: bakim.bakim_id, ...(canFinance ? { tutar } : {}), sayac_degeri: sayac } },
+    auditCtx: { eylem: 'IS_EMRI_TAMAMLANDI', varlik_tipi: 'is_emri', varlik_id: row.is_emri_id, org_id: row.org_id, ozet: `${found.plaka || `#${row.arac_id}`} iş emri tamamlandı (Bakım #${bakim.bakim_id}).`, detay: { plaka: found.plaka, bakim_id: bakim.bakim_id, sifirlanan_parca_sayisi: resetCount, ...(canFinance ? { tutar } : {}), sayac_degeri: normSayac } },
   };
 };
 
 const cancelWorkOrderTx = async (client, actor, input) => {
   assertActor(actor);
+  if (isMgr(actor) && !hasPermission(actor, 'bakim')) {
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+  }
   const id = Number(input.isEmriId ?? input.is_emri_id);
   const found = await findPreLock(client, actor, id);
   if (actor.role === 'DRIVER') await assertDriverAssigned(client, found.arac_id, actor.user_id);
@@ -233,10 +253,14 @@ const cancelWorkOrderTx = async (client, actor, input) => {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Şoförler yalnızca kendi açtıkları açık iş emirlerini iptal edebilir.');
   }
 
-  const canFinance = hasFinanceAccess(actor);
   const neden = cleanStr(input.red_iptal_nedeni, 240);
+  if (!neden || neden.length < 3) {
+    throw new AppError(422, 'IPTAL_NEDENI_ZORUNLU', 'İş emri iptali için en az 3 karakterlik geçerli bir iptal nedeni girilmelidir.');
+  }
+
+  const canFinance = hasFinanceAccess(actor);
   const adSoyad = await resolveActorNameTx(client, actor);
-  const gecmisEntry = JSON.stringify(buildHistoryEntry({ durum: 'iptal', userId: actor.user_id, adSoyad, aciklama: neden || 'İş emri iptal edildi' }));
+  const gecmisEntry = JSON.stringify(buildHistoryEntry({ durum: 'iptal', userId: actor.user_id, adSoyad, aciklama: neden }));
   const upd = await client.query(
     `UPDATE is_emirleri
      SET durum='iptal', red_iptal_nedeni=$2, onaylayan_user_id=COALESCE($3, onaylayan_user_id),

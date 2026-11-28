@@ -8,7 +8,8 @@ const { createParcaTx, updateParcaTx, deleteParcaTx } = require('../services/par
 
 const dateField = Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date());
 const baseFields = {
-  degisim_araligi_km: Joi.number().precision(1).min(0).max(99999999999.9).allow(null, '').optional(),
+  degisim_araligi_km: Joi.number().precision(1).max(99999999999.9).allow(null, '').optional(),
+  degisim_periyodu: Joi.number().precision(1).max(99999999999.9).allow(null, '').optional(),
   maliyet: Joi.number().min(0).optional().allow(null),
   notlar: Joi.string().max(1000).optional().allow(null, ''),
 };
@@ -16,8 +17,8 @@ const parcaEkleSchema = Joi.object({
   ...baseFields,
   arac_id: Joi.number().integer().positive().required(),
   parca_adi: Joi.string().trim().min(1).max(120).required(),
-  son_degisim_km: Joi.number().precision(1).min(0).max(99999999999.9).required(),
-  son_degisim_tarihi: dateField.required(),
+  son_degisim_km: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
+  son_degisim_tarihi: dateField.optional(),
 });
 const parcaGuncelleSchema = Joi.object({
   ...baseFields,
@@ -25,7 +26,13 @@ const parcaGuncelleSchema = Joi.object({
   parca_adi: Joi.string().trim().min(1).max(120).optional(),
   son_degisim_km: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   son_degisim_tarihi: dateField.optional(),
+  sifirla: Joi.boolean().optional(),
 }).min(1);
+
+const normalizeParcaInput = (val) => ({
+  ...val,
+  degisim_araligi_km: val.degisim_araligi_km !== undefined ? val.degisim_araligi_km : val.degisim_periyodu,
+});
 
 const handleError = (res, err, label, fallbackMsg) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
@@ -44,12 +51,12 @@ const getParcalarByArac = async (req, res) => {
 };
 
 const createParca = async (req, res) => {
-  const { error, value } = parcaEkleSchema.validate(req.body || {});
+  const { error, value } = parcaEkleSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) return res.status(400).json({ message: error.details[0].message });
   try {
-    const out = await withTransaction((client) => createParcaTx(client, req.user, value));
+    const out = await withTransaction((client) => createParcaTx(client, req.user, normalizeParcaInput(value)));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(201).json({ message: 'Parca takibe alindi', parca: out.parca });
+    return res.status(201).json({ id: out.parca.parca_id, message: 'Parca takibe alindi', parca: out.parca });
   } catch (err) {
     return handleError(res, err, 'Parça ekleme', 'Parca eklenemedi');
   }
@@ -58,12 +65,12 @@ const createParca = async (req, res) => {
 const updateParca = async (req, res) => {
   const parcaId = Number(req.params.parca_id);
   if (!Number.isInteger(parcaId) || parcaId <= 0) return res.status(400).json({ message: 'Gecersiz parca id' });
-  const { error, value } = parcaGuncelleSchema.validate(req.body || {});
+  const { error, value } = parcaGuncelleSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) return res.status(400).json({ message: error.details[0].message });
   try {
-    const out = await withTransaction((client) => updateParcaTx(client, req.user, { ...value, parcaId }));
+    const out = await withTransaction((client) => updateParcaTx(client, req.user, { ...normalizeParcaInput(value), parcaId }));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(200).json({ message: 'Parca kaydi guncellendi', parca: out.parca });
+    return res.status(200).json({ id: out.parca.parca_id, message: 'Parca kaydi guncellendi', parca: out.parca });
   } catch (err) {
     return handleError(res, err, 'Parça güncelleme', 'Parca guncellenemedi');
   }

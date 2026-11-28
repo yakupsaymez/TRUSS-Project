@@ -1,6 +1,6 @@
 const AppError = require('../utils/AppError');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
-const { tarihStr, ileriTarihMi } = require('../utils/dateUtils');
+const { tarihStr, ileriTarihMi, bugunTR } = require('../utils/dateUtils');
 const { assertNotArchived, sayacBirimi, normalizeMeterValue } = require('../utils/odometerGuard');
 const { hasFinanceAccess } = require('./docVaultHelpers');
 
@@ -17,6 +17,19 @@ const normalizeParcaAdi = (raw) => {
     throw new AppError(400, 'INVALID_PARCA_ADI', 'Parça adı 1 ile 120 karakter arasında olmalıdır.');
   }
   return trimmed;
+};
+
+const parsePartInterval = (raw, sayacTipi) => {
+  if (raw === '' || raw === undefined || raw === null) return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) {
+    throw new AppError(422, 'INVALID_PART_INTERVAL', 'Değişim periyodu sıfırdan büyük olmalıdır.');
+  }
+  const norm = normalizeMeterValue(num, sayacTipi);
+  if (!norm || norm <= 0) {
+    throw new AppError(422, 'INVALID_PART_INTERVAL', 'Değişim periyodu sıfırdan büyük olmalıdır.');
+  }
+  return norm;
 };
 
 const getAracSayacBilgisi = async (client, aracId, actor) => {
@@ -37,7 +50,7 @@ const getAracSayacBilgisi = async (client, aracId, actor) => {
 };
 
 const assertParcaSayac = (km, arac) => {
-  if (km !== null && km !== undefined && km > arac.guncel_sayac) {
+  if (km !== null && km !== undefined && Number(km) > Number(arac.guncel_sayac)) {
     const birim = sayacBirimi(arac.sayac_tipi);
     throw new AppError(
       422,
@@ -48,7 +61,7 @@ const assertParcaSayac = (km, arac) => {
   }
 };
 
-const buildMutationResult = (row, arac, canFinance, eylem, ozet) => ({
+const buildMutationResult = (row, arac, canFinance, eylem, ozet, extraDetay = {}) => ({
   parca: {
     parca_id: row.parca_id, arac_id: row.arac_id, parca_adi: row.parca_adi,
     son_degisim_km: row.son_degisim_km, degisim_araligi_km: row.degisim_araligi_km,
@@ -58,36 +71,32 @@ const buildMutationResult = (row, arac, canFinance, eylem, ozet) => ({
   },
   auditCtx: {
     eylem, varlik_tipi: 'parca', varlik_id: row.parca_id, org_id: arac.org_id, ozet,
-    detay: { plaka: arac.plaka, parca_adi: row.parca_adi, son_degisim_km: row.son_degisim_km, ...(canFinance ? { maliyet: row.maliyet } : {}) },
+    detay: { plaka: arac.plaka, parca_adi: row.parca_adi, son_degisim_km: row.son_degisim_km, ...extraDetay, ...(canFinance ? { maliyet: row.maliyet } : {}) },
   },
 });
 
 const createParcaTx = async (client, actor, input) => {
   const aracId = Number(input.arac_id);
   const parcaAdi = normalizeParcaAdi(input.parca_adi);
-  const tarihDb = validateCalendarDate(input.son_degisim_tarihi);
+  const tarihDb = validateCalendarDate(input.son_degisim_tarihi !== undefined ? input.son_degisim_tarihi : bugunTR());
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const lockRes = await client.query(
     `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause})
-     FOR UPDATE OF a`,
+     FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
   if (lockRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
-  const hedefArac = lockRes.rows[0];
-  assertNotArchived(hedefArac, 'parça kaydı');
+  assertNotArchived(lockRes.rows[0], 'parça kaydı');
 
   const arac = await getAracSayacBilgisi(client, aracId, actor);
   if (!arac) throw new AppError(404, null, 'Arac bulunamadi');
-  const sonDegisimKm = normalizeMeterValue(input.son_degisim_km, arac.sayac_tipi);
+  const rawSonKm = input.son_degisim_km !== undefined ? input.son_degisim_km : arac.guncel_sayac;
+  const sonDegisimKm = normalizeMeterValue(rawSonKm, arac.sayac_tipi);
   assertParcaSayac(sonDegisimKm, arac);
 
   const canFinance = hasFinanceAccess(actor);
-  const aralikKm = input.degisim_araligi_km === '' || input.degisim_araligi_km === undefined || input.degisim_araligi_km === null
-    ? null
-    : normalizeMeterValue(input.degisim_araligi_km, arac.sayac_tipi);
+  const aralikKm = parsePartInterval(input.degisim_araligi_km, arac.sayac_tipi);
   const maliyet = canFinance ? (input.maliyet === undefined || input.maliyet === null ? 0 : input.maliyet) : 0;
   const notlar = input.notlar === undefined || input.notlar === '' ? null : input.notlar;
 
@@ -111,7 +120,7 @@ const updateParcaTx = async (client, actor, input) => {
   const parcaId = Number(input.parcaId ?? input.parca_id);
   if (!Number.isInteger(parcaId) || parcaId <= 0) throw new AppError(400, null, 'Gecersiz parca id');
 
-  const tarihDb = input.son_degisim_tarihi !== undefined ? validateCalendarDate(input.son_degisim_tarihi) : null;
+  const isReset = input.sifirla === true;
   const parcaAdiInput = input.parca_adi !== undefined ? normalizeParcaAdi(input.parca_adi) : undefined;
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
@@ -124,9 +133,7 @@ const updateParcaTx = async (client, actor, input) => {
   const preAracId = Number(preCheck.rows[0].arac_id);
   const lockAracRes = await client.query(
     `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause})
-     FOR UPDATE OF a`,
+     FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [preAracId, ...params]
   );
   if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
@@ -142,14 +149,19 @@ const updateParcaTx = async (client, actor, input) => {
 
   const arac = await getAracSayacBilgisi(client, mevcut.arac_id, actor);
   if (!arac) throw new AppError(404, null, 'Arac bulunamadi');
-  const yeniSonDegisimKmParam = input.son_degisim_km !== undefined ? normalizeMeterValue(input.son_degisim_km, arac.sayac_tipi) : null;
+
+  const rawTarih = input.son_degisim_tarihi !== undefined ? input.son_degisim_tarihi : (isReset ? bugunTR() : undefined);
+  const tarihDb = rawTarih !== undefined ? validateCalendarDate(rawTarih) : null;
+
+  const rawSonKm = input.son_degisim_km !== undefined ? input.son_degisim_km : (isReset ? arac.guncel_sayac : undefined);
+  const yeniSonDegisimKmParam = rawSonKm !== undefined ? normalizeMeterValue(rawSonKm, arac.sayac_tipi) : null;
   assertParcaSayac(yeniSonDegisimKmParam !== null ? yeniSonDegisimKmParam : mevcut.son_degisim_km, arac);
 
   const canFinance = hasFinanceAccess(actor);
   const yeniParcaAdi = parcaAdiInput !== undefined ? parcaAdiInput : mevcut.parca_adi;
   const yeniAralikKm = input.degisim_araligi_km === undefined
     ? mevcut.degisim_araligi_km
-    : (input.degisim_araligi_km === '' || input.degisim_araligi_km === null ? null : normalizeMeterValue(input.degisim_araligi_km, arac.sayac_tipi));
+    : parsePartInterval(input.degisim_araligi_km, arac.sayac_tipi);
   const yeniMaliyet = !canFinance ? mevcut.maliyet : (input.maliyet === undefined ? mevcut.maliyet : (input.maliyet === null ? 0 : input.maliyet));
   const yeniNotlar = input.notlar === undefined ? mevcut.notlar : (input.notlar === '' ? null : input.notlar);
 
@@ -167,7 +179,10 @@ const updateParcaTx = async (client, actor, input) => {
     throw err;
   }
 
-  return buildMutationResult(row, arac, canFinance, 'PARCA_GUNCELLENDI', `${arac.plaka} plakalı aracın ${row.parca_adi} parça kaydı güncellendi.`);
+  const ozet = isReset
+    ? `${arac.plaka} plakalı aracın ${row.parca_adi} parça ömrü güncel sayaca sıfırlandı.`
+    : `${arac.plaka} plakalı aracın ${row.parca_adi} parça kaydı güncellendi.`;
+  return buildMutationResult(row, arac, canFinance, 'PARCA_GUNCELLENDI', ozet, isReset ? { sifirlandi: true } : {});
 };
 
 const deleteParcaTx = async (client, actor, input) => {
@@ -184,17 +199,29 @@ const deleteParcaTx = async (client, actor, input) => {
 
   const lockAracRes = await client.query(
     `SELECT a.arac_id, a.org_id, a.plaka, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause})
-     FOR UPDATE OF a`,
+     FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
   if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
   assertNotArchived(lockAracRes.rows[0], 'parça kaydı', 'silinemez');
 
+  // DİKİŞ-4: araclar -> is_emirleri -> parca_takip sırası
+  const woHistQ = await client.query(
+    'SELECT is_emri_id, durum FROM is_emirleri WHERE parca_id = $1 AND arac_id = $2 ORDER BY is_emri_id ASC FOR SHARE',
+    [parcaId, aracId]
+  );
   const parcaCheck = await client.query('SELECT p.parca_id, p.parca_adi, p.maliyet FROM parca_takip p WHERE p.parca_id = $1 AND p.arac_id = $2 FOR UPDATE OF p', [parcaId, aracId]);
   if (parcaCheck.rowCount === 0) throw new AppError(404, null, 'Parca bulunamadi');
   const row = parcaCheck.rows[0];
+
+  if (woHistQ.rowCount > 0) {
+    throw new AppError(
+      409,
+      'PART_HAS_WORK_ORDER_HISTORY',
+      'Bu parçaya bağlı açık veya geçmiş iş emri kaydı bulunduğu için silinemez.',
+      { parca_id: parcaId, is_emri_id: woHistQ.rows[0].is_emri_id, durum: woHistQ.rows[0].durum }
+    );
+  }
 
   await client.query('DELETE FROM parca_takip WHERE parca_id = $1', [parcaId]);
   const canFinance = hasFinanceAccess(actor);

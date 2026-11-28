@@ -33,7 +33,7 @@ const PERMS = {
   SYSTEM_ADMIN: ['*'],
   FLEET_MANAGER: [
     'arac.oku', 'arac.yaz', 'zimmet.devret', 'arac.arsiv', 'sayac.yaz', 'belge.imzala',
-    'yakit.ekle', 'yakit.yonet', 'finans',
+    'yakit.ekle', 'yakit.yonet', 'bakim', 'finans',
     'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar',
     'talep.ac', 'ekip.oku', 'ekip.yonet',
   ],
@@ -47,6 +47,8 @@ const PERM_FLAG_GUARD = {
   'ekip.yonet': 'ekip',
   'yakit.ekle': 'yakit',
   'yakit.yonet': 'yakit',
+  bakim: 'bakim',
+  'is_emri.yonet': 'bakim',
 };
 
 export const can = (role, perm) => {
@@ -72,6 +74,7 @@ export const can = (role, perm) => {
 
 export const canCreateFuel = (role) => can(role, 'yakit.ekle');
 export const canManageFuel = (role) => can(role, 'yakit.yonet');
+export const canManageBakim = (role) => can(role, 'bakim');
 
 /** Canlı oturum: kanonik rol + bağımsız hasFinanceAccess bayrağı + granüler yetkiler. */
 export function makeRole(rol, finans, yetkiler = null) {

@@ -27,7 +27,7 @@ router.post('/toplu-onizleme', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'F
 router.post('/toplu', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), bulkJsonParser, commitBakimImport);
 router.post('/toplu-aktar', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), bulkJsonParser, commitBakimImport);
 router.get('/arac/:arac_id', authMiddleware, getBakimlarByArac);
-router.post('/', authMiddleware, requirePermission('bakim'), createBakim);
+router.post('/', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), createBakim);
 router.put('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), updateBakim);
 router.delete('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), deleteBakim);
 

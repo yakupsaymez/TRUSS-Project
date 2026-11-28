@@ -135,11 +135,18 @@ export function useDossierHistory(asset, { finance = false } = {}) {
     const bakim_gecmisi = bAsc.map((b) => ({
       id: `BK-${b.bakim_id}`,
       bakim_id: Number(b.bakim_id),
+      arac_num_id: asset.arac_id,
+      kod: asset.kod,
+      sayac_tipi: asset.sayac_turu,
+      arsivlendi_mi: asset.durum === 'ARSIV',
       tarih: isoDateTR(b.tarih),
       bakim_tipi: b.bakim_tipi,
       sayac: Number(b.km || asset.guncel_sayac),
+      km_raw: b.km != null ? Number(b.km) : null,
       tutar: finance && b.maliyet != null ? Number(b.maliyet) : null,
       fatura_no: b.fatura_no || `BKM-${b.bakim_id}`,
+      fatura_no_raw: b.fatura_no || '',
+      belge_url: finance ? (b.belge_url || null) : null,
       notlar: b.notlar || '',
     }));
 
