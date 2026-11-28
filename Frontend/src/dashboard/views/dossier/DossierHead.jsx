@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Money, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
+import { can } from '../../data/rbac.js';
 import { assetLabel, consUnit, STATUS_LABEL } from '../../data/derive.js';
 import { nf } from '../../data/format.js';
 import { toggleArchive, assignDriver } from '../../data/api.js';
@@ -45,15 +46,16 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
         <h2>{a.kod}</h2>
         <Tag tone={statusTone[a.durum]}>{STATUS_LABEL[a.durum]}</Tag>
         {arch && <Tag tone="err">409 · VEHICLE_ARCHIVED · SALT-OKUNUR</Tag>}
-        <button
-          type="button"
-          className="dx-btn dx-btn--xs dx-btn--ghost dx-dos__arch"
-          disabled={busy}
-          onClick={onToggleArchive}
-          title="Yalnız SYSTEM_ADMIN"
-        >
-          {arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
-        </button>
+        {can(role, 'arac.arsiv') && (
+          <button
+            type="button"
+            className="dx-btn dx-btn--xs dx-btn--ghost dx-dos__arch"
+            disabled={busy}
+            onClick={onToggleArchive}
+          >
+            {arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
+          </button>
+        )}
       </div>
       <p className="dx-dos__sub">
         {assetLabel(a)} · {a.marka_model} · {a.model_yili} · {a.sinif.ad} · {a.tip === 'ARAC' ? 'ARAÇ' : 'İŞ MAKİNESİ'}
@@ -96,7 +98,7 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
           </dd>
         </div>
       </dl>
-      <ZimmetRow a={a} />
+      {can(role, 'zimmet.devret') && !arch && <ZimmetRow a={a} />}
       <div className="dx-tabs" role="tablist" aria-label="Dosya bölümleri">
         {TABS.map(([k, l], i) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>

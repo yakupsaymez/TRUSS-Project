@@ -12,6 +12,7 @@
     "seal:command": "node scripts/seal-command-theme.mjs",
     "verify:command-seal": "node scripts/seal-command-theme.mjs --verify",
     "icons:brand": "node scripts/generate-brand-icons.mjs",
+    "migrate": "node Backend/scripts/migrate.js",
     "db:migrate": "node Backend/scripts/migrate.js",
     "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
     "seed:demo": "node scripts/seed-demo-env.mjs",

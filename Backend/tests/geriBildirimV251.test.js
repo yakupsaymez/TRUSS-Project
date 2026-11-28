@@ -106,11 +106,11 @@ describe('FORGE-E5 V2.5.1 Support Chat & Visitor Lead Tests', () => {
     assert.equal(Array.isArray(fbRes.body.geri_bildirim.mesajlar), true);
     assert.equal(fbRes.body.geri_bildirim.mesajlar.length, 1);
 
-    // Baska surucu ve kendi org muduru baskasinin talebine yazamaz (403)
+    // Baska org surucusu (404) ve kendi org muduru (403) baskasinin talebine yazamaz
     const otherDrv = await requestJson(srv.baseUrl, `/api/geri-bildirim/${fbId}/mesaj`, {
       method: 'POST', token: tokDrvB, body: { metin: 'Yetkisiz mesaj' },
     });
-    assert.equal(otherDrv.status, 403);
+    assert.equal(otherDrv.status, 404);
 
     const mgrOther = await requestJson(srv.baseUrl, `/api/geri-bildirim/${fbId}/mesaj`, {
       method: 'POST', token: tokMgrA, body: { metin: 'Mudur baskasinin talebine yazamaz' },
@@ -160,12 +160,17 @@ describe('FORGE-E5 V2.5.1 Support Chat & Visitor Lead Tests', () => {
     assert.ok(mgrList.body.acik_sayisi >= 1);
     assert.equal(mgrList.body.geri_bildirimler.some((x) => x.user_id === null), false);
 
+    // PG-BUG-07: SYSTEM_ADMIN yalniz kendi org_id kayitlarini gorur; org_id IS NULL vitrin kayitlari sizmaz
     const sysVitrin = await requestJson(srv.baseUrl, '/api/geri-bildirim?kaynak=VITRIN&arama=Demir', {
       method: 'GET', token: tokSys,
     });
     assert.equal(sysVitrin.status, 200);
-    assert.ok(sysVitrin.body.geri_bildirimler.length >= 3);
-    assert.ok(sysVitrin.body.geri_bildirimler.every((x) => x.user_id === null));
-    assert.ok(sysVitrin.body.acik_sayisi >= 4);
+    assert.equal(sysVitrin.body.geri_bildirimler.length, 0);
+    assert.equal(sysVitrin.body.acik_sayisi, 1);
+
+    const sysCloseVitrin = await requestJson(srv.baseUrl, `/api/geri-bildirim/${createdIds[0]}/durum`, {
+      method: 'PATCH', token: tokSys, body: { durum: 'COZULDU' },
+    });
+    assert.equal(sysCloseVitrin.status, 404);
   });
 });

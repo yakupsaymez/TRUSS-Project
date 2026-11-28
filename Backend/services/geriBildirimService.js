@@ -38,6 +38,7 @@ async function createVisitorLead(db, input = {}) {
 
 async function createFeedback(db, actor, input = {}) {
   assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const kategori = sanitizeText(input.kategori).toUpperCase();
   if (!APP_KATEGORILER.includes(kategori)) {
     throw new AppError(400, 'INVALID_CATEGORY', 'Kategori HATA, ONERI veya DESTEK olmalıdır.');
@@ -51,13 +52,14 @@ async function createFeedback(db, actor, input = {}) {
   const res = await db.query(
     `INSERT INTO geri_bildirimler (org_id, user_id, rol, kategori, baslik, mesaj, sayfa_yolu, son_istek_id, mesajlar)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb) RETURNING *`,
-    [actor.org_id ?? null, actor.user_id, String(actor.role).slice(0, 32), kategori, baslik, mesaj, sayfaYolu, sonIstekId, JSON.stringify([initialMsg])]
+    [actor.org_id, actor.user_id, String(actor.role).slice(0, 32), kategori, baslik, mesaj, sayfaYolu, sonIstekId, JSON.stringify([initialMsg])]
   );
   return res.rows[0];
 }
 
 async function appendFeedbackMessage(db, actor, feedbackId, input = {}) {
   assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const id = Number(feedbackId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, 'INVALID_FEEDBACK_ID', 'Geçersiz geri bildirim kimliği.');
   const metin = requireTextRange(input.metin ?? input.mesaj, 1, 2000, 'INVALID_MESSAGE', 'Mesaj 1 ile 2000 karakter arasında olmalıdır.');
@@ -65,7 +67,10 @@ async function appendFeedbackMessage(db, actor, feedbackId, input = {}) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const lockRes = await client.query('SELECT id, user_id, mesajlar FROM geri_bildirimler WHERE id = $1 FOR UPDATE', [id]);
+    const lockRes = await client.query(
+      'SELECT id, org_id, user_id, mesajlar FROM geri_bildirimler WHERE id = $1 AND org_id = $2 FOR UPDATE',
+      [id, actor.org_id]
+    );
     if (lockRes.rowCount === 0) throw new AppError(404, 'FEEDBACK_NOT_FOUND', 'Geri bildirim kaydı bulunamadı.');
     const row = lockRes.rows[0];
     const isAdmin = actor.role === 'SYSTEM_ADMIN';
@@ -82,9 +87,9 @@ async function appendFeedbackMessage(db, actor, feedbackId, input = {}) {
       metin,
     });
     const updRes = await client.query(
-      `UPDATE geri_bildirimler SET mesajlar = $2::jsonb, guncellenme_tarihi = NOW()
-       WHERE id = $1 RETURNING id, mesaj, mesajlar, guncellenme_tarihi`,
-      [id, JSON.stringify([...current, nextMsg])]
+      `UPDATE geri_bildirimler SET mesajlar = $3::jsonb, guncellenme_tarihi = NOW()
+       WHERE id = $1 AND org_id = $2 RETURNING id, mesaj, mesajlar, guncellenme_tarihi`,
+      [id, actor.org_id, JSON.stringify([...current, nextMsg])]
     );
     await client.query('COMMIT');
     return updRes.rows[0];
@@ -147,6 +152,7 @@ async function listFeedbacks(db, actor, query = {}) {
 async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {
   assertActor(actor);
   if (actor.role !== 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem yalnızca SYSTEM_ADMIN tarafından yapılabilir.');
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const id = Number(feedbackId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, 'INVALID_FEEDBACK_ID', 'Geçersiz geri bildirim kimliği.');
   const durum = sanitizeText(input.durum).toUpperCase();
@@ -162,8 +168,8 @@ async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {
 
   const res = await db.query(
     `UPDATE geri_bildirimler SET durum = $2, yonetici_notu = CASE WHEN $4::boolean THEN $3 ELSE yonetici_notu END, guncellenme_tarihi = NOW()
-     WHERE id = $1 RETURNING *`,
-    [id, durum, yoneticiNotu, hasNote]
+     WHERE id = $1 AND org_id = $5 AND user_id IS NOT NULL RETURNING *`,
+    [id, durum, yoneticiNotu, hasNote, actor.org_id]
   );
   if (res.rowCount === 0) throw new AppError(404, 'FEEDBACK_NOT_FOUND', 'Geri bildirim kaydı bulunamadı.');
   return res.rows[0];

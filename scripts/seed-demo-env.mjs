@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { Pool } = require('../Backend/node_modules/pg');
 const bcrypt = require('../Backend/node_modules/bcrypt');
 const { runMigrations } = require('../Backend/scripts/migrate.js');
-const { writeLocalObject } = require('../Backend/utils/localVaultDriver.js');
+const { writeLocalObject, pruneOrphanLocalVaultFiles } = require('../Backend/utils/localVaultDriver.js');
 
 export const SEED_DEMO_LOCK_KEY = [1414681939, 47];
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -129,7 +129,7 @@ export async function seedDemoEnvironment(options = {}) {
            CASE WHEN $19::numeric IS NULL THEN NULL ELSE NOW() - INTERVAL '18 minutes' END,
            $22::boolean, CASE WHEN $22::boolean THEN NOW() - INTERVAL '120 days' ELSE NULL END, $23
          )
-         ON CONFLICT (plaka) DO UPDATE SET kategori = EXCLUDED.kategori, marka = EXCLUDED.marka, model = EXCLUDED.model,
+         ON CONFLICT (org_id, plaka) DO UPDATE SET kategori = EXCLUDED.kategori, marka = EXCLUDED.marka, model = EXCLUDED.model,
            yil = EXCLUDED.yil, kullanici_id = EXCLUDED.kullanici_id, org_id = EXCLUDED.org_id, guncel_km = EXCLUDED.guncel_km,
            guncel_calisma_saati = EXCLUDED.guncel_calisma_saati, sayac_tipi = EXCLUDED.sayac_tipi,
            onerilen_bakim_km = EXCLUDED.onerilen_bakim_km, triger_degisim_km = EXCLUDED.triger_degisim_km,
@@ -151,15 +151,18 @@ export async function seedDemoEnvironment(options = {}) {
     }
 
     const demoOrgList = Object.values(orgIds), demoAracList = Object.values(aracIds), demoUserList = Object.values(userIds);
-    await client.query('DELETE FROM bildirim_olaylari WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
-    await client.query('DELETE FROM yakit_anomalileri WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
+    // Ters-topolojik silim zırhı (ON DELETE RESTRICT 23503 koruması)
     await client.query('DELETE FROM zimmet_muayeneleri WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
-    await client.query('DELETE FROM belge_kasasi WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
-    await client.query('DELETE FROM is_emirleri WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
     await client.query('DELETE FROM arac_sofor_atamalari WHERE arac_id = ANY($1::int[]) OR sofor_user_id = ANY($2::int[])', [demoAracList, demoUserList]);
-    await client.query('DELETE FROM parca_takip WHERE arac_id = ANY($1::int[])', [demoAracList]);
-    await client.query('DELETE FROM bakimlar WHERE arac_id = ANY($1::int[])', [demoAracList]);
+    await client.query('DELETE FROM belge_kasasi WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
+    await client.query('DELETE FROM yakit_anomalileri WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
+    await client.query('DELETE FROM sayac_okumalari WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
     await client.query('DELETE FROM yakitlar WHERE arac_id = ANY($1::int[])', [demoAracList]);
+    await client.query('DELETE FROM bakimlar WHERE arac_id = ANY($1::int[])', [demoAracList]);
+    await client.query('DELETE FROM is_emirleri WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
+    await client.query('DELETE FROM parca_takip WHERE arac_id = ANY($1::int[])', [demoAracList]);
+    await client.query('DELETE FROM bildirim_olaylari WHERE org_id = ANY($1::int[]) OR arac_id = ANY($2::int[])', [demoOrgList, demoAracList]);
+    await client.query('DELETE FROM denetim_kayitlari WHERE org_id = ANY($1::int[]) OR user_id = ANY($2::int[])', [demoOrgList, demoUserList]);
     await client.query('DELETE FROM geri_bildirimler WHERE org_id = ANY($1::int[]) OR son_istek_id LIKE $2', [demoOrgList, `${DEMO_LEAD_PREFIX}%`]);
 
     let yakitCount = 0, bakimCount = 0, anomaliCount = 0;
@@ -246,25 +249,21 @@ export async function seedDemoEnvironment(options = {}) {
       woIds.push(wr.rows[0].is_emri_id);
     }
 
-    const extraCounts = await seedDemoVaultAndNotifications(client, {
+    const { vaultKeys, ...extraCounts } = await seedDemoVaultAndNotifications(client, {
       orgIds, userIds, aracIds, woIds, muayeneIds: zmIns.rows.map((r) => r.muayene_id),
       latestBakimByVKey, today, writeLocalObjectFn: options.schema ? null : writeLocalObject,
     });
+    if (!options.schema) await pruneOrphanLocalVaultFiles(vaultKeys);
 
     const mkMsg = (id, tip, ad, metin, dOff) => ({ id, gonderen_tip: tip, gonderen_ad: ad, metin, tarih: `${addDaysISO(today, dOff)}T10:15:00+03:00` });
     const fbs = [
-      [orgIds.ORG_A, userIds.DRV_KM_A, 'DRIVER', 'HATA', '41 TRS 603 mobil vinç GPS (0,0) konum bildirimi', '41 TRS 603 plakalı mobil vincin saha telemetrisi (0,0) Null-Island döndürüyor, anten soketi kontrol edilmeli.', '/app/harita', `${DEMO_LEAD_PREFIX}01`, 'ACIK', null, null, null, [mkMsg('m1', 'USER', 'Murat Kaya', '41 TRS 603 plakalı mobil vincin saha telemetrisi (0,0) Null-Island döndürüyor.', -2)]],
+      [orgIds.ORG_A, userIds.DRV_KM_A, 'DRIVER', 'HATA', '41 TRS 603 mobil vinç GPS konum kesintisi bildirimi', '41 TRS 603 plakalı mobil vincin saha telemetrisi koordinat göndermiyor, anten soketi kontrol edilmeli.', '/app/harita', `${DEMO_LEAD_PREFIX}01`, 'ACIK', null, null, null, [mkMsg('m1', 'USER', 'Murat Kaya', '41 TRS 603 plakalı mobil vincin saha telemetrisi koordinat göndermiyor.', -2)]],
       [orgIds.ORG_A, userIds.FM_NOFIN_A, 'FLEET_MANAGER', 'ONERI', 'Saha vardiya devirlerinde SMH saat uyarısı', 'Ekskavatör ve loder vardiya kapanışlarında 500 SMH hidrolik filtre eşiği için otomatik iş emri taslağı öneriyoruz.', '/app/parcalar', `${DEMO_LEAD_PREFIX}02`, 'INCELENIYOR', null, null, null, [mkMsg('m2', 'USER', 'Deniz Yıldırım', '500 SMH hidrolik filtre eşiği için otomatik taslak önerisi.', -5), mkMsg('m3', 'ADMIN', 'TRUSS Ürün Ekibi', 'Öneriniz Faz S3 iş emri otomasyonu kapsamına alındı.', -4)]],
       [null, null, 'VISITOR', 'DEMO', '[DEMO] Karadeniz Ağır Nakliyat A.Ş.', '48 çekici ve 19 iş makinesi filomuz için çok kiracılı TCO ve yakıt anomali demosu talep ediyoruz.', '/', `${DEMO_LEAD_PREFIX}03`, 'COZULDU', 'Cemil Karaca', 'Karadeniz Ağır Nakliyat A.Ş.', 'cemil.karaca@karadeniznakliyat.com.tr', [mkMsg('m4', 'USER', 'Cemil Karaca', '48 çekici ve 19 iş makinesi için canlı demo talebi.', -9), mkMsg('m5', 'ADMIN', 'TRUSS Kurumsal Satış', 'Demo oturumu tamamlandı, kurumsal teklif iletildi.', -7)]],
     ];
     for (const f of fbs) {
-      await client.query(
-        `INSERT INTO geri_bildirimler (org_id, user_id, rol, kategori, baslik, mesaj, sayfa_yolu, son_istek_id, durum, ziyaretci_ad, ziyaretci_firma, ziyaretci_iletisim, mesajlar)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`,
-        [...f.slice(0, 12), JSON.stringify(f[12])]
-      );
+      await client.query(`INSERT INTO geri_bildirimler (org_id, user_id, rol, kategori, baslik, mesaj, sayfa_yolu, son_istek_id, durum, ziyaretci_ad, ziyaretci_firma, ziyaretci_iletisim, mesajlar) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)`, [...f.slice(0, 12), JSON.stringify(f[12])]);
     }
-
     await client.query('COMMIT');
     settled = true;
     return {
@@ -282,11 +281,9 @@ export async function seedDemoEnvironment(options = {}) {
 
 async function runCli() {
   try {
-    const argv = process.argv.slice(2);
-    const json = argv.includes('--json');
+    const json = process.argv.slice(2).includes('--json');
     const fallbackEnv = fs.existsSync(DEFAULT_BACKEND_ENV) ? loadEnvFile(DEFAULT_BACKEND_ENV) : {};
-    const mergedEnv = { ...fallbackEnv, ...process.env };
-    const result = await seedDemoEnvironment({ env: mergedEnv });
+    const result = await seedDemoEnvironment({ env: { ...fallbackEnv, ...process.env } });
     if (json) console.log(JSON.stringify(result, null, 2));
     else console.log(`[seed-demo] PASS | today=${result.today} | orgs=${result.counts.orgs} | users=${result.counts.users} | vehicles=${result.counts.vehicles} | yakit=${result.counts.yakitlar} | bakim=${result.counts.bakimlar} | anomali=${result.counts.anomaliler}`);
   } catch (err) {
@@ -294,5 +291,4 @@ async function runCli() {
     process.exit(1);
   }
 }
-
 if (Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename) runCli();

@@ -2,6 +2,7 @@ const { BASE_SCHEMA_SQL } = require('./baseSchemaSql');
 const { HANDOVER_SCHEMA_SQL } = require('./handoverSchemaSql');
 const { V25_FORTRESS_SCHEMA_SQL } = require('./v25FortressSchemaSql');
 const { V251_SUPPORT_CHAT_SCHEMA_SQL } = require('./v251SupportChatSchemaSql');
+const { V013_EVRE1_SCHEMA_SQL } = require('./v013Evre1SchemaSql');
 
 const MIGRATIONS = [
   {
@@ -20,10 +21,10 @@ const MIGRATIONS = [
       WHERE sayac_tipi IS NULL OR sayac_tipi NOT IN ('KM', 'SMH');
       DO $$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_sayac_tipi') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_sayac_tipi' AND connamespace = current_schema()::regnamespace) THEN
           ALTER TABLE araclar ADD CONSTRAINT chk_araclar_sayac_tipi CHECK (sayac_tipi IN ('KM', 'SMH'));
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_parca_maliyet_pozitif') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_parca_maliyet_pozitif' AND connamespace = current_schema()::regnamespace) THEN
           ALTER TABLE parca_takip ADD CONSTRAINT chk_parca_maliyet_pozitif CHECK (maliyet >= 0);
         END IF;
       END$$;
@@ -110,10 +111,10 @@ const MIGRATIONS = [
         ADD COLUMN IF NOT EXISTS hedef_tuketim NUMERIC(6,2);
       DO $$
       BEGIN
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_depo_kapasitesi_pozitif') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_depo_kapasitesi_pozitif' AND connamespace = current_schema()::regnamespace) THEN
           ALTER TABLE araclar ADD CONSTRAINT chk_araclar_depo_kapasitesi_pozitif CHECK (depo_kapasitesi_l IS NULL OR depo_kapasitesi_l > 0);
         END IF;
-        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_hedef_tuketim_pozitif') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_araclar_hedef_tuketim_pozitif' AND connamespace = current_schema()::regnamespace) THEN
           ALTER TABLE araclar ADD CONSTRAINT chk_araclar_hedef_tuketim_pozitif CHECK (hedef_tuketim IS NULL OR hedef_tuketim > 0);
         END IF;
       END$$;
@@ -179,7 +180,8 @@ const MIGRATIONS = [
           SELECT c.conname, c.confdeltype
           FROM pg_constraint c
           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
-          WHERE c.conrelid = 'denetim_kayitlari'::regclass
+          WHERE c.conrelid = to_regclass(current_schema() || '.denetim_kayitlari')
+            AND c.connamespace = current_schema()::regnamespace
             AND c.contype = 'f'
             AND a.attname = 'org_id'
             AND array_length(c.conkey, 1) = 1
@@ -266,6 +268,10 @@ const MIGRATIONS = [
   {
     version: '012_v251_support_chat_and_leads',
     sql: V251_SUPPORT_CHAT_SCHEMA_SQL,
+  },
+  {
+    version: '013_evre1_integrity_and_meters',
+    sql: V013_EVRE1_SCHEMA_SQL,
   },
 ];
 

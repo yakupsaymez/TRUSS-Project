@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Panel, Tag, Money, Field } from '../../shell/ui.jsx';
 import { transitionWorkOrder, addCostItem } from '../../data/api.js';
+import { can } from '../../data/rbac.js';
 import { WO_LABEL, WO_FLOW, WO_LIVE, WO_TONE, PRIO_LABEL, CAT_LABEL, COST_LABEL, woTotal, assetLabel } from '../../data/derive.js';
 import { dayDiff, fmtDate, fmtStamp, nf, todayISO } from '../../data/format.js';
 
@@ -9,13 +10,16 @@ const NEXT = { ACIK: ['DEVAM_EDIYOR', 'BAŞLAT → DEVAM'], DEVAM_EDIYOR: ['TAMA
 
 /** Emir detayı: canlı durum makinesi ('acik' → 'serviste' → 'tamamlandi' / 'iptal') + completeWorkOrderTx bakım kaydı. */
 export default function WoDetail({ wo, asset }) {
-  const { role, toast, finance, openVehicle } = useDash();
+  const { role, user, toast, finance, openVehicle } = useDash();
   const [k, setK] = useState({ ad: '', tur: 'PARCA', miktar: '1', birim_fiyat: '' });
   const [busy, setBusy] = useState(false);
   const arch = asset?.durum === 'ARSIV';
   const live = WO_LIVE(wo);
-  const left = dayDiff(todayISO(), wo.termin);
+  const hasTermin = Boolean(wo.termin);
+  const left = hasTermin ? dayDiff(todayISO(), wo.termin) : null;
   const step = wo.durum === 'IPTAL' ? -1 : WO_FLOW.indexOf(wo.durum);
+  const canManageWo = can(role, 'is_emri.yonet');
+  const canCancelWo = !arch && live && (canManageWo || (role.rol === 'DRIVER' && wo.durum === 'ACIK' && user?.user_id != null && wo.acan_user_id === user.user_id));
 
   const move = async (to) => {
     if (busy) return;
@@ -55,12 +59,12 @@ export default function WoDetail({ wo, asset }) {
         </li>
       </ol>
       <div className="dx-flow__a">
-        {NEXT[wo.durum] && (
+        {canManageWo && !arch && NEXT[wo.durum] && (
           <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" disabled={busy} onClick={() => move(NEXT[wo.durum][0])}>
             {NEXT[wo.durum][1]}
           </button>
         )}
-        {live && (
+        {canCancelWo && (
           <button type="button" className="dx-btn dx-btn--ghost dx-btn--xs" disabled={busy} onClick={() => move('IPTAL')}>
             İPTAL ET
           </button>
@@ -96,8 +100,8 @@ export default function WoDetail({ wo, asset }) {
         </div>
         <div>
           <dt>Termin · UTC+3</dt>
-          <dd className={left < 0 && live ? 'is-sig' : ''}>
-            {fmtDate(wo.termin)} · {left < 0 ? `${-left} g gecikti` : `${left} g`}
+          <dd className={hasTermin && left < 0 && live ? 'is-sig' : ''}>
+            {hasTermin ? `${fmtDate(wo.termin)} · ${left < 0 ? `${-left} g gecikti` : `${left} g`}` : 'Planlanmadı'}
           </dd>
         </div>
         <div>
@@ -155,7 +159,7 @@ export default function WoDetail({ wo, asset }) {
             </tr>
           </tfoot>
         </table>
-        {live && (
+        {live && canManageWo && finance && !arch && (
           <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate>
             <Field label="kalem">
               <input value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Hidrolik hortum" />

@@ -67,7 +67,7 @@ describe('FORGE-E1 V1..V6: Security Fortress Torture Suite', () => {
     assert.equal(moveHttp.status, 403);
 
     await assert.rejects(
-      () => withTransaction((client) => updateBakimTx(client, { user_id: sys1.user_id, role: 'SYSTEM_ADMIN', org_id: null }, {
+      () => withTransaction((client) => updateBakimTx(client, { user_id: sys1.user_id, role: 'SYSTEM_ADMIN', org_id: org1.org_id }, {
         bakimId: bakim1Id, arac_id: a2Id, bakim_tipi: 'Yağ & Filtre Bakımı', tarih: '2026-01-15', km: 12000, maliyet: 1500,
       })),
       (err) => err.statusCode === 403 && err.code === 'CROSS_TENANT_FORBIDDEN'

@@ -123,8 +123,9 @@ export default function WorkOrders() {
           <ol className="dx-wolist">
             {rows.map((w) => {
               const a = byId.get(w.arac_id);
-              const left = dayDiff(S.today, w.termin);
-              const late = left < 0 && match('AKTIF', w);
+              const hasTermin = Boolean(w.termin);
+              const left = hasTermin ? dayDiff(S.today, w.termin) : null;
+              const late = hasTermin && left < 0 && match('AKTIF', w);
               return (
                 <li key={w.id}>
                   <button type="button" className={`dx-wo ${sel?.id === w.id && !composing ? 'is-on' : ''} ${late ? 'is-late' : ''} ${a?.durum === 'ARSIV' ? 'is-arch' : ''}`} onClick={() => (setSelId(w.id), done(null))}>
@@ -140,7 +141,7 @@ export default function WorkOrders() {
                     <span className="dx-wo__r">
                       <i className={`dx-prio is-${w.oncelik.toLowerCase()}`}>{PRIO_LABEL[w.oncelik]}</i>
                       <small className={late ? 'is-sig' : ''}>
-                        {fmtShort(w.termin)} · {late ? `${-left} g gecikti` : `${left} g`}
+                        {hasTermin ? `${fmtShort(w.termin)} · ${late ? `${-left} g gecikti` : `${left} g`}` : 'Planlanmadı'}
                       </small>
                       <Money v={woTotal(w)} compact />
                     </span>

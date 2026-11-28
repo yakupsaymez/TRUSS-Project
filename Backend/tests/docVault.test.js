@@ -204,7 +204,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
       method: 'POST', token: tokMgrA, body: { arac_id: aracArchived, bakim_tipi: 'Genel', tarih: '2026-11-26', km: 1050, maliyet: 500, belge_url: archPre.body.nesne_anahtari },
     });
     assert.equal(bRes.status, 201);
-    assert.equal((await requestJson(srv.baseUrl, `/api/araclar/${aracArchived}`, { method: 'DELETE', token: tokMgrA })).status, 200);
+    assert.equal((await requestJson(srv.baseUrl, `/api/araclar/${aracArchived}/arsiv`, { method: 'PATCH', token: tokMgrA, body: { arsiv_nedeni: 'Test' } })).status, 200);
 
     const archUp = await requestJson(srv.baseUrl, '/api/belgeler/yukleme-url', {
       method: 'POST', token: tokMgrA, body: { arac_id: aracArchived, varlik_tipi: 'bakim', orijinal_ad: 'x.pdf', mime_tipi: 'application/pdf', boyut_bayt: 10 },

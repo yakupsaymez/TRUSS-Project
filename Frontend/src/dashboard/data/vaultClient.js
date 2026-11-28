@@ -92,7 +92,7 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
       { varlik_tipi: varlikTipi, varlik_id: Number(varlikId) },
       { silent403: true }
     );
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.DOCUMENT);
     return okRes(201, 'BELGE_YUKLENDI', `${file.name} (${surucu.toUpperCase()}) yüklendi ve bağlandı`, {
       belge: bound.data?.belge,
       belge_id,
@@ -107,7 +107,7 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
 export async function deleteVaultDocument(belgeId) {
   try {
     const { data, status } = await api.delete(`/belgeler/${Number(belgeId)}`, { silent403: true });
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.DOCUMENT);
     return okRes(status || 200, 'BELGE_SILINDI', data?.message || 'Belge silindi.');
   } catch (err) {
     return errRes(err, 'VAULT_DELETE_FAILED');

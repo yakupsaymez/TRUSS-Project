@@ -1119,11 +1119,8 @@ async function seedKatalog() {
           ALTER COLUMN sanziman_tipi TYPE VARCHAR(50),
           ADD COLUMN IF NOT EXISTS calisma_saati_bakim INT;
 
-      CREATE INDEX IF NOT EXISTS idx_ref_kategori_marka_kat ON ref_kategori_marka (kategori_id);
       CREATE INDEX IF NOT EXISTS idx_ref_kategori_marka_marka ON ref_kategori_marka (marka_id);
-      CREATE INDEX IF NOT EXISTS idx_ref_modeller_marka ON ref_modeller (marka_id);
       CREATE INDEX IF NOT EXISTS idx_ref_modeller_kategori_marka ON ref_modeller (kategori_id, marka_id);
-      CREATE INDEX IF NOT EXISTS idx_ref_varyantlar_model ON ref_arac_varyantlari (model_id);
     `);
 
     // Eski slug kalıntısını yeni ağır vasıta slug'ına taşı
@@ -1248,10 +1245,7 @@ async function seedKatalog() {
       [modelMarkaIds, modelKategoriIds, modelNames, modelSiniflari]
     );
 
-    // 6/6 VARYANTLARI KATEGORİ VE ENDÜSTRİYEL PROFİLE GÖRE BULK INSERT YAP
-    // Önce eski uyumsuz varyantları temizle
-    await client.query('TRUNCATE TABLE ref_arac_varyantlari RESTART IDENTITY CASCADE');
-
+    // 6/6 VARYANTLARI KATEGORİ VE ENDÜSTRİYEL PROFİLE GÖRE GÜVENLİ İDEMPOTENT UPSERT İLE KAYDET
     const dbModelsRes = await client.query(`
       SELECT m.model_id, m.marka_id, m.ad AS model_ad, mk.ad AS marka_ad, k.slug AS kategori_slug
       FROM ref_modeller m
@@ -1310,7 +1304,8 @@ async function seedKatalog() {
          UNNEST($8::int[]),
          UNNEST($9::int[])
        ON CONFLICT (model_id, kasa_tipi, motor_adi, sanziman_tipi) DO UPDATE
-       SET onerilen_bakim_km = EXCLUDED.onerilen_bakim_km,
+       SET beygir_gucu_hp = EXCLUDED.beygir_gucu_hp,
+           onerilen_bakim_km = EXCLUDED.onerilen_bakim_km,
            triger_degisim_km = EXCLUDED.triger_degisim_km,
            calisma_saati_bakim = EXCLUDED.calisma_saati_bakim`,
       [vModelIds, vKasa, vMotor, vYakit, vSanziman, vHp, vBakimKm, vTrigerKm, vCalismaSaati]

@@ -10,7 +10,7 @@ const MAX_EXPORT_ROWS = 10000;
 const ALLOWED_PERIODS = new Set([90, 180, 365]);
 const ALLOWED_TIPS = new Set(['TUMU', 'YAKIT', 'BAKIM']);
 const ALLOWED_WO_DURUM = new Set([
-  'TUMU', 'acik', 'serviste', 'tamamlandi', 'iptal', 'talep', 'onaylandi', 'reddedildi',
+  'TUMU', 'acik', 'serviste', 'tamamlandi', 'iptal',
 ]);
 
 const toCols = (defs) => defs.map(([header, key, type]) => ({ header, key, type }));
@@ -69,27 +69,48 @@ const buildCsvPayload = (filename, columns, allRows) => {
   return { filename, csv: serializeCsv(columns, rows), count: rows.length, limit: MAX_EXPORT_ROWS, truncated };
 };
 
-const queryAylikTrend = async (actor) => {
+const queryAylikTrend = async (actor, { monthsCount = 6 } = {}) => {
+  const safeMonths = Math.min(24, Math.max(1, Number(monthsCount) || 6));
+  const lookback = safeMonths - 1;
   const { clause, params } = buildVehicleAccessFilter(actor, 1);
+  const lbIdx = params.length + 1;
   const query = `
     WITH months AS (
       SELECT TO_CHAR(date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - (n || ' months')::interval), 'YYYY-MM') AS ay
-      FROM generate_series(0, 5) AS n
+      FROM generate_series(0, $${lbIdx}::int) AS n
     ),
     yakit_aylik AS (
-      SELECT TO_CHAR(date_trunc('month', y.tarih), 'YYYY-MM') AS ay, SUM(y.tutar) AS toplam_yakit
+      SELECT TO_CHAR(date_trunc('month', y.tarih), 'YYYY-MM') AS ay,
+             ROUND(COALESCE(SUM(y.tutar), 0), 2)::numeric AS toplam_yakit,
+             ROUND(COALESCE(SUM(y.litre), 0), 2)::numeric AS toplam_litre,
+             ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_yakit,
+             ROUND(COALESCE(SUM(y.litre) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_litre,
+             ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_yakit,
+             ROUND(COALESCE(SUM(y.litre) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_litre
       FROM yakitlar y JOIN araclar a ON a.arac_id = y.arac_id
-      WHERE (${clause}) AND y.tarih >= date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '5 months') GROUP BY 1
+      WHERE (${clause}) AND y.tarih >= date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - ($${lbIdx} || ' months')::interval) GROUP BY 1
     ),
     bakim_aylik AS (
-      SELECT TO_CHAR(date_trunc('month', b.tarih), 'YYYY-MM') AS ay, SUM(b.maliyet) AS toplam_bakim
+      SELECT TO_CHAR(date_trunc('month', b.tarih), 'YYYY-MM') AS ay,
+             ROUND(COALESCE(SUM(b.maliyet), 0), 2)::numeric AS toplam_bakim,
+             ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_bakim,
+             ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_bakim
       FROM bakimlar b JOIN araclar a ON a.arac_id = b.arac_id
-      WHERE (${clause}) AND b.tarih >= date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - INTERVAL '5 months') GROUP BY 1
+      WHERE (${clause}) AND b.tarih >= date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - ($${lbIdx} || ' months')::interval) GROUP BY 1
     )
-    SELECT m.ay, COALESCE(y.toplam_yakit, 0)::numeric AS toplam_yakit, COALESCE(b.toplam_bakim, 0)::numeric AS toplam_bakim,
-           (COALESCE(y.toplam_yakit, 0) + COALESCE(b.toplam_bakim, 0))::numeric AS toplam_harcama
+    SELECT m.ay,
+           COALESCE(y.toplam_yakit, 0)::numeric AS toplam_yakit,
+           COALESCE(y.toplam_litre, 0)::numeric AS toplam_litre,
+           COALESCE(b.toplam_bakim, 0)::numeric AS toplam_bakim,
+           ROUND(COALESCE(y.toplam_yakit, 0) + COALESCE(b.toplam_bakim, 0), 2)::numeric AS toplam_harcama,
+           COALESCE(y.km_yakit, 0)::numeric AS km_yakit,
+           COALESCE(b.km_bakim, 0)::numeric AS km_bakim,
+           COALESCE(y.km_litre, 0)::numeric AS km_litre,
+           COALESCE(y.smh_yakit, 0)::numeric AS smh_yakit,
+           COALESCE(b.smh_bakim, 0)::numeric AS smh_bakim,
+           COALESCE(y.smh_litre, 0)::numeric AS smh_litre
     FROM months m LEFT JOIN yakit_aylik y ON y.ay = m.ay LEFT JOIN bakim_aylik b ON b.ay = m.ay ORDER BY m.ay ASC`;
-  return (await pool.query(query, params)).rows;
+  return (await pool.query(query, [...params, lookback])).rows;
 };
 
 const getGenelOzet = async (actor) => {
@@ -117,7 +138,7 @@ const getGenelOzet = async (actor) => {
   return (await pool.query(query, params)).rows[0];
 };
 
-const getAylikHarcamaTrendi = (actor) => queryAylikTrend(actor);
+const getAylikHarcamaTrendi = (actor, query = {}) => queryAylikTrend(actor, { monthsCount: query?.ay || 6 });
 
 const getAracMaliyetDagilimi = async (actor) => {
   const { clause, params } = buildVehicleAccessFilter(actor, 1);

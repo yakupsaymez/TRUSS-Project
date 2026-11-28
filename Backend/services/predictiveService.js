@@ -25,8 +25,9 @@ const fetchPredictiveCandidates = async (options = {}) => {
       GREATEST(
         COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
         COALESCE(bm.max_km, 0),
-        COALESCE(ym.max_km, 0)
-      ) AS guncel_km,
+        COALESCE(ym.max_km, 0),
+        COALESCE((SELECT MAX(sayac_degeri) FROM sayac_okumalari WHERE arac_id = a.arac_id), 0)
+      )::numeric(12,1) AS guncel_km,
       lb.son_bakim_km,
       lb.son_bakim_tarihi,
       rh.kayitlar AS recent_rows

@@ -1,8 +1,9 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useDash } from '../shell/context.js';
+import { useStore } from '../data/store.js';
 import { TcoToolbar, TcoReadout } from './TcoPanels.jsx';
 import { useSize, lin, niceTicks, px, clamp, localPoint, axisNum } from './geom.js';
-import { aggregateMonthly, assetMonthly } from '../data/derive.js';
+import { aggregateMonthly, mergeServerTrend, assetMonthly } from '../data/derive.js';
 import { monthLabel, nf } from '../data/format.js';
 
 /**
@@ -11,7 +12,8 @@ import { monthLabel, nf } from '../data/format.js';
  * kılcal nişangah tarayıcı (hover = canlı tarama, tık = kilit), Tüm Filo ↔ Tekil Araç kıyası.
  */
 export default function TcoSpectrum({ assets, months }) {
-  const { finance } = useDash();
+  const { finance, role } = useDash();
+  const aylikTrend = useStore((s) => s.aylikTrend);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const wrapRef = useRef(null);
   const { w } = useSize(wrapRef);
@@ -20,10 +22,23 @@ export default function TcoSpectrum({ assets, months }) {
   const [hover, setHover] = useState(null);
   const [pin, setPin] = useState(months.length - 1);
 
+  useEffect(() => {
+    if (!assets.length) return;
+    if (!assets.some((a) => a.sayac_turu === unit)) {
+      const alt = unit === 'KM' ? 'SMH' : 'KM';
+      if (assets.some((a) => a.sayac_turu === alt)) setUnit(alt);
+    }
+  }, [assets, unit]);
+
   const single = scope === 'FILO' ? null : assets.find((a) => a.id === scope) || null;
   const meter = single ? single.sayac_turu : unit;
   const pool = useMemo(() => assets.filter((a) => a.sayac_turu === meter), [assets, meter]);
-  const fleet = useMemo(() => aggregateMonthly(pool, months), [pool, months]);
+  const fleet = useMemo(() => {
+    const base = aggregateMonthly(pool, months);
+    return finance && role.rol !== 'DRIVER' && Array.isArray(aylikTrend) && aylikTrend.length > 0
+      ? mergeServerTrend(base, aylikTrend, meter)
+      : base;
+  }, [pool, months, finance, role.rol, aylikTrend, meter]);
   const series = useMemo(() => (single ? assetMonthly(single) : fleet), [single, fleet]);
   const fleetAvg = useMemo(
     () =>

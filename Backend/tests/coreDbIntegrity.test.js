@@ -184,6 +184,16 @@ describe('FORGE Core DB & API Integrity Tests', () => {
     );
     assert.equal(audit.rowCount, 1);
     assert.equal(audit.rows[0].org_id, org.org_id);
+    // Ters-topolojik alt kayıt temizliği sonrası organizations silindiğinde denetim_kayitlari.org_id NULL olur (ON DELETE SET NULL)
+    await pool.query('DELETE FROM yakit_anomalileri WHERE org_id = $1 OR arac_id = $2', [org.org_id, aracId]);
+    await pool.query('DELETE FROM sayac_okumalari WHERE org_id = $1 OR arac_id = $2', [org.org_id, aracId]);
+    await pool.query('DELETE FROM yakitlar WHERE arac_id = $1', [aracId]);
+    await pool.query('DELETE FROM bakimlar WHERE arac_id = $1', [aracId]);
+    await pool.query('DELETE FROM is_emirleri WHERE org_id = $1 OR arac_id = $2', [org.org_id, aracId]);
+    await pool.query('DELETE FROM parca_takip WHERE arac_id = $1', [aracId]);
+    await pool.query('DELETE FROM bildirim_olaylari WHERE org_id = $1 OR arac_id = $2', [org.org_id, aracId]);
+    await pool.query('DELETE FROM araclar WHERE org_id = $1', [org.org_id]);
+    await pool.query('DELETE FROM users WHERE org_id = $1', [org.org_id]);
     await pool.query('DELETE FROM organizations WHERE org_id = $1', [org.org_id]);
     const afterDel = await pool.query('SELECT org_id FROM denetim_kayitlari WHERE denetim_id = $1', [audit.rows[0].denetim_id]);
     assert.equal(afterDel.rowCount, 1);

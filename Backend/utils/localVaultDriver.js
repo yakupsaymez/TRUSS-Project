@@ -131,6 +131,30 @@ async function readLocalObject(key) {
   }
 }
 
+async function pruneOrphanLocalVaultFiles(keepKeys = []) {
+  const root = getVaultRoot();
+  if (!fs.existsSync(root)) return 0;
+  const keepAbs = new Set((keepKeys || []).map((k) => resolveSafeVaultPath(k)));
+  let removed = 0;
+  const walk = async (dir) => {
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(abs);
+        const rem = await fs.promises.readdir(abs);
+        if (rem.length === 0) await fs.promises.rmdir(abs).catch(() => null);
+      } else if (entry.isFile() && !keepAbs.has(abs)) {
+        await fs.promises.unlink(abs).catch(() => null);
+        removed += 1;
+      }
+    }
+  };
+  await walk(root);
+  return removed;
+}
+
 module.exports = {
   getVaultRoot,
   resolveSafeVaultPath,
@@ -141,4 +165,5 @@ module.exports = {
   assertLocalFileUploaded,
   writeLocalObject,
   readLocalObject,
+  pruneOrphanLocalVaultFiles,
 };

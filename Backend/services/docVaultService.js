@@ -129,14 +129,15 @@ const bindHandoverKeysTx = (c, _a, { muayeneId, aracId, orgId, keys }) =>
 
 const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varlikId }) => {
   assertActor(actor);
-  const preQ = await client.query('SELECT belge_id, org_id, arac_id, varlik_tipi, durum FROM belge_kasasi WHERE belge_id = $1', [belgeId]);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  const preQ = await client.query('SELECT belge_id, org_id, arac_id, varlik_tipi, durum FROM belge_kasasi WHERE belge_id = $1 AND org_id = $2', [belgeId, actor.org_id]);
   if (preQ.rowCount === 0) throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge kaydı bulunamadı.');
   const pre = preQ.rows[0];
   const arac = await assertVehicleAccess(client, actor, pre.arac_id);
-  await client.query('SELECT arac_id FROM araclar WHERE arac_id = $1 FOR UPDATE', [pre.arac_id]);
+  await client.query('SELECT arac_id FROM araclar WHERE arac_id = $1 AND org_id = $2 FOR UPDATE', [pre.arac_id, arac.org_id]);
   assertNotArchivedDoc(arac, 'bağlanamaz');
 
-  const parent = await lockParentEntity(client, varlikTipi, varlikId);
+  const parent = await lockParentEntity(client, varlikTipi, varlikId, { aracId: pre.arac_id, orgId: arac.org_id });
   if (varlikTipi === 'is_emri' && actor.role === 'DRIVER' && parent.durum !== 'acik') {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Şoförler yalnızca açık iş emirlerine belge bağlayabilir.');
   } else if (varlikTipi === 'zimmet' && !isMgr(actor) && Number(parent.sofor_user_id) !== Number(actor.user_id)) {
@@ -220,7 +221,7 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
   if (res.rowCount === 0 || res.rows[0].durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
   const bk = res.rows[0];
   if (bk.varlik_tipi === 'zimmet' && !isMgr(actor)) {
-    if (actor.org_id && Number(bk.arac_org_id) !== Number(actor.org_id)) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu belgeye erişim yetkiniz yoktur.');
+    if (!actor.org_id || Number(bk.arac_org_id) !== Number(actor.org_id)) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu belgeye erişim yetkiniz yoktur.');
     if (bk.durum !== 'aktif') throw new AppError(409, 'DOCUMENT_NOT_READY', 'Belge henüz bağlanmamış.');
     if (Number(bk.zm_sofor_user_id) !== Number(actor.user_id)) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu zimmet görseline erişim yetkiniz yoktur.');
   } else {
@@ -240,22 +241,23 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
 
 const deleteDocumentTx = async (client, actor, { belgeId }) => {
   assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const preQ = await client.query(
     'SELECT bk.belge_id, bk.org_id, bk.arac_id, bk.varlik_tipi, bk.varlik_id, bk.durum, bk.yukleyen_user_id, a.plaka, a.arsivlendi_mi FROM belge_kasasi bk INNER JOIN araclar a ON a.arac_id = bk.arac_id WHERE bk.belge_id = $1',
     [belgeId]
   );
   if (preQ.rowCount === 0 || preQ.rows[0].durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
   const pre = preQ.rows[0];
-  const sameOrg = !actor.org_id || Number(actor.org_id) === Number(pre.org_id);
+  const sameOrg = Number(actor.org_id) === Number(pre.org_id);
   const isOwnZimmetDraft = pre.varlik_tipi === 'zimmet' && pre.durum === 'yukleniyor' && Number(pre.yukleyen_user_id) === Number(actor.user_id) && sameOrg;
   if (pre.varlik_tipi === 'zimmet' && pre.durum === 'aktif' && !isMgr(actor)) {
     if (!sameOrg) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araca erişim yetkiniz yoktur.');
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
   }
   if (!isOwnZimmetDraft) await assertVehicleAccess(client, actor, pre.arac_id);
-  await client.query('SELECT arac_id FROM araclar WHERE arac_id = $1 FOR UPDATE', [pre.arac_id]);
+  await client.query('SELECT arac_id FROM araclar WHERE arac_id = $1 AND org_id = $2 FOR UPDATE', [pre.arac_id, pre.org_id]);
   assertNotArchivedDoc(pre, 'silinemez');
-  const parent = pre.varlik_id ? await lockParentEntity(client, pre.varlik_tipi, pre.varlik_id) : null;
+  const parent = pre.varlik_id ? await lockParentEntity(client, pre.varlik_tipi, pre.varlik_id, { aracId: pre.arac_id, orgId: pre.org_id }) : null;
   const bk = (await client.query('SELECT * FROM belge_kasasi WHERE belge_id = $1 FOR UPDATE', [belgeId])).rows[0];
   if (bk.durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
 

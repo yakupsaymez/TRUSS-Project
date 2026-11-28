@@ -233,7 +233,7 @@ describe('FORGE-C0 Production Shield & Bootstrap Tests', () => {
       assert.equal(r2.applied.length, 0);
       assert.equal(r2.skipped.length, MIGRATIONS.length);
       const tblRes = await pool.query(`SELECT COUNT(*)::int AS c FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, [tmpSchema]);
-      assert.equal(tblRes.rows[0].c, 20);
+      assert.equal(tblRes.rows[0].c, 21);
       const fkRes = await pool.query(`SELECT c.conname, c.confdeltype::text AS dt FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = $1 AND c.conname IN ('fk_araclar_kullanici', 'fk_denetim_kayitlari_org') ORDER BY c.conname`, [tmpSchema]);
       assert.deepEqual(fkRes.rows, [{ conname: 'fk_araclar_kullanici', dt: 'n' }, { conname: 'fk_denetim_kayitlari_org', dt: 'n' }]);
       const idxRes = await pool.query(`SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND indexname IN ('uq_is_emirleri_bakim', 'idx_belge_kasasi_org_durum', 'idx_belge_kasasi_varlik', 'idx_belge_kasasi_arac')`, [tmpSchema]);

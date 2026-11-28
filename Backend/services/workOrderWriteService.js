@@ -1,7 +1,7 @@
 const pool = require('../db');
 const AppError = require('../utils/AppError');
 const { tarihStr, ileriTarihMi } = require('../utils/dateUtils');
-const { araclariKilitle, assertNotArchived, assertOdometerChronology } = require('../utils/odometerGuard');
+const { araclariKilitle, assertNotArchived, normalizeMeterValue } = require('../utils/odometerGuard');
 const { createBakimTx } = require('./bakimWriteService');
 const { dispatchNotificationToUser } = require('./notificationService');
 const { bindWorkOrderKeysTx } = require('./docVaultService');
@@ -21,7 +21,7 @@ const maskWorkOrderRow = (row, canFinance) => (canFinance ? row : { ...row, tahm
 
 const assertActor = (actor, requireMgr = false) => {
   if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (actor.role === 'FLEET_MANAGER' && !actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if (requireMgr && !isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
 };
 
@@ -44,7 +44,7 @@ const findPreLock = async (client, actor, id) => {
     [id]
   );
   const f = r.rows[0];
-  if (!f || (actor.org_id && Number(f.org_id) !== Number(actor.org_id))) throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
+  if (!f || Number(f.org_id) !== Number(actor.org_id)) throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
   return f;
 };
 
@@ -84,7 +84,7 @@ const createWorkOrderTx = async (client, actor, input, options = {}) => {
     const aracQ = await client.query('SELECT arac_id, org_id, plaka, sayac_tipi, arsivlendi_mi FROM araclar WHERE arac_id = $1', [aracId]);
     arac = aracQ.rows[0];
   }
-  if (!arac || (actor.org_id && Number(arac.org_id) !== Number(actor.org_id))) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
+  if (!arac || Number(arac.org_id) !== Number(actor.org_id)) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
   if (!arac.org_id) throw new AppError(409, 'VEHICLE_ORG_MISSING', 'Aracın organizasyon bilgisi eksik.');
   if (!options.lockedArac && actor.role === 'DRIVER') await assertDriverAssigned(client, aracId, actor.user_id);
 
@@ -166,17 +166,20 @@ const completeWorkOrderTx = async (client, actor, input) => {
   const found = await findPreLock(client, actor, id);
   const { arac, wo } = await lockVehicleAndWo(client, id, found.arac_id, 'tamamlanamaz');
 
-  const isHour = arac.sayac_tipi === 'SMH' || arac.sayac_tipi === 'SAAT';
-  if (!isHour && !Number.isInteger(sayac)) throw new AppError(400, 'INVALID_ODOMETER', 'KM sayaçlı araçlarda sayaç değeri tam sayı olmalıdır.');
-  if (isHour && !Number.isInteger(sayac)) {
-    await assertOdometerChronology(client, { aracId: wo.arac_id, tarih: gun, deger: sayac, sayacTipi: arac.sayac_tipi });
-  }
-
-  const decimalNote = isHour && !Number.isInteger(sayac) ? `[Sayaç: ${sayac} saat]` : '';
-  const notlar = [cleanStr(input.notlar), decimalNote].filter(Boolean).join(' ') || null;
+  const normSayac = normalizeMeterValue(sayac, arac.sayac_tipi);
+  const notlar = cleanStr(input.notlar) || null;
   const bakimTipi = cleanStr(input.islem_tipi, 150) || (wo.kategori === 'periyodik_bakim' ? 'Periyodik Bakım' : wo.baslik.slice(0, 150));
   const canFinance = hasFinanceAccess(actor);
-  const tutar = canFinance ? Number(input.tutar) : (wo.gerceklesen_maliyet ?? 0);
+  const preservedCost = Number(wo.gerceklesen_maliyet ?? wo.tahmini_maliyet ?? 0);
+  let tutar;
+  if (canFinance) {
+    if (input.tutar === undefined || input.tutar === null || !Number.isFinite(Number(input.tutar)) || Number(input.tutar) < 0) {
+      throw new AppError(400, 'INVALID_AMOUNT', 'Geçerli bir tutar belirtilmelidir.');
+    }
+    tutar = Number(input.tutar);
+  } else {
+    tutar = preservedCost;
+  }
 
   await bindWorkOrderKeysTx(client, actor, {
     isEmriId: id,
@@ -186,16 +189,16 @@ const completeWorkOrderTx = async (client, actor, input) => {
   });
 
   const { row: bakim } = await createBakimTx(client, actor, {
-    arac_id: wo.arac_id, bakim_tipi: bakimTipi, tarih: gun, km: Math.round(sayac),
+    arac_id: wo.arac_id, bakim_tipi: bakimTipi, tarih: gun, km: normSayac,
     maliyet: tutar, fatura_no: input.fatura_no, belge_url: input.belge_url, notlar, sifirla_parcalar: input.sifirla_parcalar,
-  });
+  }, { trustedMaliyet: tutar, meterKaynak: 'IS_EMRI' });
 
   const upd = await client.query(
     `UPDATE is_emirleri
      SET durum='tamamlandi', olusulan_bakim_id=$2, gerceklesen_maliyet=$3, servis_adi=COALESCE($4, servis_adi),
          onaylayan_user_id=$5, kapanis_tarihi=NOW(), guncelleme_tarihi=NOW()
      WHERE is_emri_id=$1 RETURNING ${WORKORDER_COLS}`,
-    [id, bakim.bakim_id, canFinance ? tutar : wo.gerceklesen_maliyet, cleanStr(input.servis_adi, 120), actor.user_id]
+    [id, bakim.bakim_id, tutar, cleanStr(input.servis_adi, 120), actor.user_id]
   );
   const row = upd.rows[0];
   return {

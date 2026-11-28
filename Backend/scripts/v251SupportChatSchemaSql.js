@@ -13,7 +13,8 @@ const V251_SUPPORT_CHAT_SCHEMA_SQL = `
     FOR r IN
       SELECT c.conname
       FROM pg_constraint c
-      WHERE c.conrelid = 'geri_bildirimler'::regclass
+      WHERE c.conrelid = to_regclass(current_schema() || '.geri_bildirimler')
+        AND c.connamespace = current_schema()::regnamespace
         AND c.contype = 'c'
         AND pg_get_constraintdef(c.oid) ~* '\\mkategori\\M'
     LOOP

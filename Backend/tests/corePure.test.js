@@ -90,12 +90,13 @@ describe('FORGE Core Pure Tests (0-DB)', () => {
 
   it('rbacMiddleware: buildVehicleAccessFilter rolleri + requirePermission 0 ek DB sorgusu', async () => {
     assert.deepEqual(buildVehicleAccessFilter({ role: 'SYSTEM_ADMIN', org_id: 5 }, 2), { clause: 'a.org_id = $2', params: [5] });
-    assert.deepEqual(buildVehicleAccessFilter({ role: 'SYSTEM_ADMIN', org_id: null }), { clause: '1=1', params: [] });
+    assert.deepEqual(buildVehicleAccessFilter({ role: 'SYSTEM_ADMIN', org_id: null }), { clause: '1=0', params: [] });
     assert.deepEqual(buildVehicleAccessFilter({ role: 'FLEET_MANAGER', org_id: 7, user_id: 9 }), { clause: 'a.org_id = $1', params: [7] });
-    assert.deepEqual(buildVehicleAccessFilter({ role: 'FLEET_MANAGER', org_id: null, user_id: 9 }), { clause: 'a.kullanici_id = $1', params: [9] });
-    const driverFilter = buildVehicleAccessFilter({ role: 'DRIVER', user_id: 12 }, 3);
-    assert.match(driverFilter.clause, /asa\.sofor_user_id = \$3/);
-    assert.deepEqual(driverFilter.params, [12]);
+    assert.deepEqual(buildVehicleAccessFilter({ role: 'FLEET_MANAGER', org_id: null, user_id: 9 }), { clause: '1=0', params: [] });
+    assert.deepEqual(buildVehicleAccessFilter({ role: 'DRIVER', user_id: 12 }, 3), { clause: '1=0', params: [] });
+    const driverFilter = buildVehicleAccessFilter({ role: 'DRIVER', org_id: 4, user_id: 12 }, 3);
+    assert.match(driverFilter.clause, /a\.org_id = \$3[\s\S]*asa\.sofor_user_id = \$4/);
+    assert.deepEqual(driverFilter.params, [4, 12]);
 
     const origQuery = pool.query;
     let queryCalls = 0;

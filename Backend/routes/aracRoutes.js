@@ -8,6 +8,7 @@ const {
   updateArac,
 } = require('./arac/aracHandlers');
 const { deleteArac, archiveArac, restoreArac } = require('./arac/aracArchiveHandlers');
+const { createAracSayacOkuma, getAracSayacGecmisi } = require('../controllers/aracSayacController');
 
 const router = express.Router();
 
@@ -16,6 +17,10 @@ router.post('/ekle', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAG
 
 // ARAÇLARI LİSTELE (RBAC Filtreli: SYSTEM_ADMIN, FLEET_MANAGER, DRIVER)
 router.get('/', authMiddleware, listAraclar);
+
+// ARAÇ SAYAÇ OKUMASI & SAYAÇ TARİHÇESİ (SYSTEM_ADMIN, FLEET_MANAGER ve aktif zimmetli DRIVER)
+router.post('/:id/sayac', authMiddleware, createAracSayacOkuma);
+router.get('/:id/sayac-gecmisi', authMiddleware, getAracSayacGecmisi);
 
 // ARAÇ CANLI KONUM / SÜRÜCÜ CHECK-IN GÜNCELLE (SYSTEM_ADMIN, FLEET_MANAGER ve zimmetli DRIVER)
 router.put('/:id/konum', authMiddleware, updateAracKonum);

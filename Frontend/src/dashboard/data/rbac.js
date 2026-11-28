@@ -31,20 +31,41 @@ export const PERM_CATALOG = [
 
 const PERMS = {
   SYSTEM_ADMIN: ['*'],
-  FLEET_MANAGER: ['arac.oku', 'arac.yaz', 'zimmet.devret', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar', 'talep.ac', 'ekip.oku'],
+  FLEET_MANAGER: [
+    'arac.oku', 'arac.yaz', 'zimmet.devret', 'arac.arsiv', 'sayac.yaz', 'belge.imzala',
+    'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar',
+    'talep.ac', 'ekip.oku', 'ekip.yonet',
+  ],
   DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
 };
 
-export const can = (role, perm) => {
-  const p = PERMS[role.rol] || [];
-  return p.includes('*') || p.includes(perm);
+const PERM_FLAG_GUARD = {
+  'arac.yaz': 'envanter',
+  'arac.arsiv': 'envanter',
+  'zimmet.devret': 'zimmet',
+  'ekip.yonet': 'ekip',
 };
 
-/** Simülatör oturumu: kanonik rol + bağımsız hasFinanceAccess bayrağı. */
-export function makeRole(rol, finans) {
+export const can = (role, perm) => {
+  if (!role?.rol) return false;
+  if (role.rol === 'SYSTEM_ADMIN') return true;
+  const p = PERMS[role.rol] || [];
+  if (!p.includes('*') && !p.includes(perm)) return false;
+  const flagKey = PERM_FLAG_GUARD[perm];
+  if (flagKey && role.yetkiler && typeof role.yetkiler === 'object') {
+    if (role.yetkiler[flagKey] === false) return false;
+  }
+  if (perm === 'hareket.ice_aktar' && role.yetkiler && typeof role.yetkiler === 'object') {
+    if (role.yetkiler.yakit === false && role.yetkiler.bakim === false) return false;
+  }
+  return true;
+};
+
+/** Canlı oturum: kanonik rol + bağımsız hasFinanceAccess bayrağı + granüler yetkiler. */
+export function makeRole(rol, finans, yetkiler = null) {
   const base = ROLES.find((r) => r.rol === rol) || ROLES[1];
   const f = !!finans;
-  return { ...base, id: base.rol, finans: f, hasFinanceAccess: f };
+  return { ...base, id: base.rol, finans: f, hasFinanceAccess: f, yetkiler: yetkiler && typeof yetkiler === 'object' ? yetkiler : null };
 }
 
 /** DRIVER yalnız kendisine zimmetli varlıkları görür. */

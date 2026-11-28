@@ -14,7 +14,7 @@ const yakitBaseFields = {
   tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
   litre: Joi.number().greater(0).max(99999999.99).required(),
   tutar: Joi.number().greater(0).max(9999999999.99).required(),
-  km: Joi.number().integer().min(0).max(2147483647).allow(null, '').optional(),
+  km: Joi.number().precision(1).min(0).max(99999999999.9).allow(null, '').optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
   belge_url: belgeUrlJoiField,
@@ -22,7 +22,11 @@ const yakitBaseFields = {
 
 const yakitCreateSchema = Joi.object({ ...yakitBaseFields, arac_id: Joi.number().integer().positive().required() });
 
-const yakitUpdateSchema = Joi.object({ ...yakitBaseFields, arac_id: Joi.number().integer().positive().allow(null, '').optional() });
+const yakitUpdateSchema = Joi.object({
+  ...yakitBaseFields,
+  tutar: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
+  arac_id: Joi.number().integer().positive().allow(null, '').optional(),
+});
 
 const sendJoiError = (res, error) => {
   const detail = error.details[0];
@@ -32,8 +36,11 @@ const sendJoiError = (res, error) => {
   return res.status(400).json({ message: detail.message });
 };
 
+const maskYakitRow = (user, r) =>
+  hasFinanceAccess(user) ? r : { ...r, tutar: null, fatura_no: null, belge_url: null };
+
 const maskYakitRows = (user, rows) =>
-  hasFinanceAccess(user) ? rows : rows.map((r) => ({ ...r, tutar: null, belge_url: null }));
+  hasFinanceAccess(user) ? rows : rows.map((r) => maskYakitRow(user, r));
 
 const handleWriteError = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
@@ -50,20 +57,65 @@ const evaluateAnomaliesSafe = async (anomalyCtx) => {
   }
 };
 
-// KULLANICININ ERİŞEBİLDİĞİ TÜM YAKIT KAYITLARINI LİSTELE (RBAC Filtreli)
+const { tarihStr } = require('../utils/dateUtils');
+
+const yakitListQuerySchema = Joi.object({
+  limit: Joi.number().integer().min(1).max(1000).default(250),
+  offset: Joi.number().integer().min(0).default(0),
+  arac_id: Joi.number().integer().positive().optional(),
+  baslangic: Joi.string().trim().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  bitis: Joi.string().trim().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  with_meta: Joi.alternatives().try(Joi.boolean(), Joi.string().valid('0', '1', 'true', 'false')).optional(),
+});
+
+// KULLANICININ ERİŞEBİLDİĞİ TÜM YAKIT KAYITLARINI LİSTELE (RBAC + Sayfalama + Tarih/Araç Filtreli)
 const getAllYakitlar = async (req, res) => {
+  const { error, value } = yakitListQuerySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
+  if (error) return res.status(400).json({ code: 'INVALID_QUERY_PARAMS', message: error.details[0].message });
+
+  const start = value.baslangic ? tarihStr(value.baslangic) : null;
+  const end = value.bitis ? tarihStr(value.bitis) : null;
+  if ((value.baslangic && !start) || (value.bitis && !end)) {
+    return res.status(400).json({ code: 'INVALID_DATE', message: 'Geçersiz tarih filtresi (YYYY-MM-DD beklenir).' });
+  }
+  if (start && end && start > end) {
+    return res.status(422).json({ code: 'INVALID_DATE_RANGE', message: 'Başlangıç tarihi bitiş tarihinden büyük olamaz.' });
+  }
+
   try {
-    const { clause, params } = buildVehicleAccessFilter(req.user);
-    const result = await pool.query(
-      `SELECT y.*, ou.ad_soyad AS olusturan_ad, a.plaka, a.marka, a.model, a.sayac_tipi
-       FROM yakitlar y
-       INNER JOIN araclar a ON a.arac_id = y.arac_id
-       LEFT JOIN users ou ON ou.user_id = y.olusturan_user_id
-       WHERE ${clause}
-       ORDER BY y.tarih DESC, y.yakit_id DESC`,
-      params
-    );
-    return res.status(200).json({ message: 'Yakit kayitlari listelendi', yakitlar: maskYakitRows(req.user, result.rows) });
+    const access = buildVehicleAccessFilter(req.user, 1);
+    const params = [...access.params];
+    const conds = [`(${access.clause})`];
+    if (value.arac_id) { params.push(value.arac_id); conds.push(`y.arac_id = $${params.length}`); }
+    if (start) { params.push(start); conds.push(`y.tarih >= $${params.length}::date`); }
+    if (end) { params.push(end); conds.push(`y.tarih <= $${params.length}::date`); }
+    const whereSql = conds.join(' AND ');
+
+    const [countRes, result] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int AS toplam FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE ${whereSql}`,
+        params
+      ),
+      pool.query(
+        `SELECT y.*, ou.ad_soyad AS olusturan_ad, a.plaka, a.marka, a.model, a.sayac_tipi
+         FROM yakitlar y
+         INNER JOIN araclar a ON a.arac_id = y.arac_id
+         LEFT JOIN users ou ON ou.user_id = y.olusturan_user_id
+         WHERE ${whereSql}
+         ORDER BY y.tarih DESC, y.yakit_id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, value.limit, value.offset]
+      ),
+    ]);
+
+    const toplam = Number(countRes.rows[0]?.toplam || 0);
+    const kayitlar = maskYakitRows(req.user, result.rows);
+    res.setHeader('X-Total-Count', String(toplam));
+    const withMeta = value.with_meta === true || value.with_meta === '1' || String(value.with_meta).toLowerCase() === 'true';
+    if (withMeta) {
+      return res.status(200).json({ kayitlar, yakitlar: kayitlar, toplam, limit: value.limit, offset: value.offset });
+    }
+    return res.status(200).json(kayitlar);
   } catch (err) {
     console.error('Yakıt listeleme hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatasi' });
@@ -111,7 +163,7 @@ const createYakit = async (req, res) => {
   try {
     const out = await withTransaction((client) => createYakitTx(client, req.user, value));
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
-    return res.status(201).json({ message: 'Yakit kaydi eklendi', yakit: out.row, anomaliler });
+    return res.status(201).json({ message: 'Yakit kaydi eklendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
   } catch (err) {
     return handleWriteError(res, err, 'Yakıt ekleme');
   }
@@ -129,7 +181,7 @@ const updateYakit = async (req, res) => {
   try {
     const out = await withTransaction((client) => updateYakitTx(client, req.user, { ...value, yakitId }));
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
-    return res.status(200).json({ message: 'Yakit kaydi guncellendi', yakit: out.row, anomaliler });
+    return res.status(200).json({ message: 'Yakit kaydi guncellendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
   } catch (err) {
     return handleWriteError(res, err, 'Yakıt güncelleme');
   }

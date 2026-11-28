@@ -3,8 +3,9 @@ import { useDash } from '../../shell/context.js';
 import { Money, Field, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
 import { consUnit, zLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
-import { dayDiff, fmtDate, nf, parseNum, todayISO, addDays } from '../../data/format.js';
-import { postMeterReading, validateMeter, METER_LIMIT } from '../../data/api.js';
+import { dayDiff, fmtDate, nf, todayISO, addDays } from '../../data/format.js';
+import { postMeterReading, validateMeter, fetchVehicleMeterHistory, METER_LIMIT } from '../../data/api.js';
+import { parseMeterValue } from '../../lib/parseMeter.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
 
 /** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç + canlı bakım/iş emri/zimmet + yakıt defteri (finans maskeli). */
@@ -13,14 +14,28 @@ export function MeterTab({ a }) {
   const isEmirleri = useStore((s) => s.is_emirleri);
   const zimmetDevirleri = useStore((s) => s.zimmet_devirleri);
   const today = todayISO();
-  const last = a.okumalar[a.okumalar.length - 1] || { tarih: today, deger: a.guncel_sayac };
+  const [liveReadings, setLiveReadings] = useState(null);
+  const readings = liveReadings ?? a.okumalar ?? [];
+  const last = readings[readings.length - 1] || { tarih: today, deger: a.guncel_sayac };
   const [f, setF] = useState({ tarih: today, deger: '' });
   const [out, setOut] = useState(null);
   const [busy, setBusy] = useState(false);
   const lim = METER_LIMIT[a.sayac_turu];
-  const days = Math.max(1, dayDiff(last.tarih, f.tarih || today));
-  const dry = f.deger !== '' ? validateMeter(a, f) : null;
-  const preview = dry && Number.isFinite(parseNum(f.deger)) ? { tarih: f.tarih, v: parseNum(f.deger), ok: dry.ok } : null;
+  const parsedDraft = f.deger !== '' ? parseMeterValue(f.deger, a.sayac_turu) : null;
+  const dry = f.deger !== '' ? validateMeter(a, f, readings) : null;
+  const preview = dry && parsedDraft !== null && Number.isFinite(parsedDraft) ? { tarih: f.tarih, v: parsedDraft, ok: dry.ok } : null;
+
+  useEffect(() => {
+    setLiveReadings(null);
+    setOut(null);
+    const ctrl = new AbortController();
+    if (a.arac_id) {
+      fetchVehicleMeterHistory(a.arac_id, ctrl.signal)
+        .then((pts) => { if (!ctrl.signal.aborted) setLiveReadings(pts); })
+        .catch(() => null);
+    }
+    return () => ctrl.abort();
+  }, [a.arac_id, a.guncel_sayac]);
 
   const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).slice(0, 6);
   const assetBakims = (a.bakim_gecmisi || []).slice().reverse().slice(0, 6);
@@ -30,15 +45,14 @@ export function MeterTab({ a }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    const r = await postMeterReading(role, a.id, f);
+    const r = await postMeterReading(role, a.id, f, readings);
     setBusy(false);
     setOut(r);
     toast(r);
-    if (r.ok) setF({ tarih: today, deger: '' });
-  };
-  const preset = (v, t = today) => {
-    setOut(null);
-    setF({ tarih: t, deger: String(Math.round(v)) });
+    if (r.ok) {
+      setF({ tarih: today, deger: '' });
+      fetchVehicleMeterHistory(a.arac_id).then(setLiveReadings).catch(() => null);
+    }
   };
 
   return (
@@ -47,35 +61,23 @@ export function MeterTab({ a }) {
         <h3 className="dx-h3">
           <span>KRONOLOJİ</span> Doğrulanmış okumalar · reddedilen denemeler · izinli pencere
         </h3>
-        <MeterChrono asset={a} preview={preview} />
+        <MeterChrono asset={a} preview={preview} readings={readings} />
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>SAYAÇ</span> Kronolojik sayaç doğrulama · PUT /api/araclar/{a.arac_id}
+          <span>SAYAÇ</span> Kronolojik sayaç doğrulama · POST /api/araclar/{a.arac_id}/sayac
         </h3>
         <form className="dx-mform" onSubmit={submit} noValidate>
           <Field label="okuma_tarihi (UTC+3)">
-            <input type="date" value={f.tarih} max={addDays(today, 30)} onChange={(e) => setF((x) => ({ ...x, tarih: e.target.value }))} />
+            <input type="date" name="okuma_tarihi" value={f.tarih} max={today} onChange={(e) => setF((x) => ({ ...x, tarih: e.target.value }))} />
           </Field>
           <Field label={`deger (${a.sayac_turu})`}>
-            <input inputMode="decimal" value={f.deger} placeholder={`> ${nf(last.deger)}`} onChange={(e) => setF((x) => ({ ...x, deger: e.target.value }))} />
+            <input name="sayac_degeri" inputMode="decimal" value={f.deger} placeholder={`> ${nf(last.deger)}`} onChange={(e) => setF((x) => ({ ...x, deger: e.target.value }))} />
           </Field>
           <button type="submit" className="dx-btn dx-btn--solid" disabled={busy || !f.deger}>
             DOĞRULA + YAZ ↵
           </button>
         </form>
-        <div className="dx-presets">
-          <span>Hızlı test:</span>
-          <button type="button" className="dx-chip" onClick={() => preset(last.deger + a.gunluk_ort * days)}>
-            Geçerli artış
-          </button>
-          <button type="button" className="dx-chip" onClick={() => preset(last.deger - (a.sayac_turu === 'KM' ? 1200 : 40))}>
-            Geri akma
-          </button>
-          <button type="button" className="dx-chip" onClick={() => preset(last.deger + lim * days * 2.4)}>
-            Fiziksel sınır aşımı
-          </button>
-        </div>
         <p className={`dx-verdict ${out || dry ? ((out || dry).ok ? 'is-ok' : 'is-err') : ''}`} aria-live="polite">
           {out ? (
             <>
@@ -232,7 +234,7 @@ export function FuelTab({ a, focus }) {
           {!rows.length && (
             <tr>
               <td colSpan={5} className="dx-empty">
-                Son 90 günde dolum yok.
+                Kayıtlı yakıt dolumu bulunmuyor.
               </td>
             </tr>
           )}

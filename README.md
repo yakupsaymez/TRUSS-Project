@@ -1,73 +1,34 @@
-# TRUSS — Filo Yönetim Sistemi
+# TRUSS — Kurumsal Filo, İş Makinesi & Varlık Komuta Platformu
 
-Araç filonuzu tek ekrandan yönetin. TRUSS; yakıt takibi, bakım planlaması ve gerçek zamanlı bildirimlerle kurumsal filo operasyonlarını kolaylaştıran modern bir web uygulamasıdır.
-
-## Özellikler
-
-- **Yönetim Merkezi** — Tüm araçların anlık durumu, yakıt tüketimi ve bakım özeti tek panelde
-- **Araç Takibi** — Araç ekleme, düzenleme, yakıt girişi ve bakım geçmişi
-- **Bakım Planlama** — Periyodik bakım hatırlatmaları ve servis takibi
-- **Bildirim Sistemi** — E-posta ve SMS ile otomatik hatırlatmalar
-- **Raporlama** — PDF çıktı desteğiyle yakıt ve bakım raporları
-- **Karanlık Tema** — Shadcn tabanlı, tamamen özelleştirilebilir arayüz
+**TRUSS**, çoklu-kiracı (multi-tenant) izolasyonu, `KM`/`SMH` çift sayaç kronolojisi, dijital zimmet muayenesi, imzalı belge kasası ve SQL `NUMERIC` TCO analitiği sunan B2B kurumsal filo ve iş makinesi yönetim platformudur.
 
 ## Teknoloji Yığını
 
 | Katman | Teknoloji |
-|---|---|
-| Frontend | React 19, Vite, Tailwind CSS, Shadcn UI |
-| State | Zustand |
-| Routing | React Router v7 |
-| Grafik | Recharts |
-| Form | Zod |
-| Backend | Node.js, Express |
-| Veritabanı | PostgreSQL |
-| Auth | JWT |
-| Bildirim | Nodemailer (SMTP) |
+| :--- | :--- |
+| **Frontend (`Frontend/`)** | React 19, Vite 7, Tailwind CSS v4 (V3 Sodyum-Çelik Tek Tema), React Router v7, Zustand, Three.js / GSAP / Lenis (izole vitrin) |
+| **Backend (`Backend/`)** | Node.js, Express 5, PostgreSQL 16 (`pg` + parametreli SQL), Joi, JWT (`token_version` denetimli), `bcrypt`, `nodemailer`, `node-cron` |
+| **Kalite & Mühürler** | `HOMEPAGE_SEAL` (`29/29 SHA-256`), `COMMAND_THEME_SEAL` (`18/18 SHA-256`), `<= 300` satır dosya tavanı |
 
-## Kurulum
-
-### Gereksinimler
-
-- Node.js 18+
-- PostgreSQL 14+
-
-### Backend
+## Hızlı Başlangıç
 
 ```bash
-cd Backend
-cp .env.example .env
-# .env dosyasını kendi bilgilerinizle düzenleyin
-npm install
-npm run dev
+# 1. Ortam yapılandırması ve migrasyon
+cp Backend/.env.example Backend/.env
+npm run db:migrate
+npm run seed:demo
+
+# 2. Backend (varsayılan port: 5001)
+npm --prefix Backend run dev
+
+# 3. Frontend (varsayılan port: 5173)
+npm --prefix Frontend run dev
 ```
 
-### Frontend
+## Doğrulama Komutları
 
 ```bash
-cd Frontend
-npm install
-npm run dev
+npm run gate
+npm run context:audit -- --strict
+npm run test:core
 ```
-
-Uygulama varsayılan olarak `http://localhost:5173` adresinde çalışır.
-
-## Proje Yapısı
-
-```
-TRUSS/
-├── Backend/
-│   ├── routes/          # API rotaları
-│   ├── services/        # E-posta, SMS, bildirim servisleri
-│   ├── db.js            # Veritabanı bağlantısı
-│   └── server.js        # Express sunucusu
-└── Frontend/
-    └── src/
-        ├── components/  # Shadcn UI bileşenleri
-        ├── pages/       # Sayfa bileşenleri
-        └── store/       # Zustand store
-```
-
-## Lisans
-
-MIT

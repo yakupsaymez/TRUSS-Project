@@ -124,19 +124,15 @@ const updateUserRole = async (req, res) => {
     const lockedTarget = lockRes.rows[0];
     const eskiRol = lockedTarget.role;
     if (eskiRol === 'SYSTEM_ADMIN' && lockedTarget.aktif_mi !== false && value.role !== 'SYSTEM_ADMIN') {
-      const adminLocks = lockedTarget.org_id
-        ? await client.query(
-            `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
-            [lockedTarget.org_id]
-          )
-        : await client.query(
-            `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE ORDER BY user_id ASC FOR UPDATE`
-          );
+      const adminLocks = await client.query(
+        `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
+        [ctx.orgId]
+      );
       if (adminLocks.rowCount <= 1) {
         await client.query('ROLLBACK');
         return res.status(409).json({
           code: 'LAST_SYSTEM_ADMIN',
-          message: 'Organizasyondaki veya sistemdeki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.',
+          message: 'Organizasyondaki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.',
         });
       }
     }
@@ -162,7 +158,7 @@ const updateUserRole = async (req, res) => {
     let kapatilanZimmetSayisi = 0;
     if (eskiRol === 'DRIVER' && value.role !== 'DRIVER') {
       const zimmetRes = await client.query(
-        `UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = NOW()
+        `UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp())
          WHERE sofor_user_id = $1 AND aktif = TRUE`,
         [targetId]
       );

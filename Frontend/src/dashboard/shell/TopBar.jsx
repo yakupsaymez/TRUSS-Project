@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import Mark from '../../components/Mark.jsx';
 import { useDash } from './context.js';
-import { ROLES } from '../data/rbac.js';
 import { useStore } from '../data/store.js';
 import { clockTR, fmtDate } from '../data/format.js';
 
@@ -16,35 +15,6 @@ function Clock() {
       <b>{t.time}</b>
       <small>{fmtDate(t.date)} · UTC+3</small>
     </span>
-  );
-}
-
-/** Oturum rol ve hasFinanceAccess göstergesi (canlı oturumda sunucu yetkisine kilitlidir). */
-export function RoleSim({ wide = false }) {
-  const { roleId, setRoleId, finance, setFinance } = useDash();
-  return (
-    <div className={`dx-sim ${wide ? 'is-wide' : ''}`}>
-      <span className="dx-sim__l">
-        OTURUM · RBAC
-        <br />
-        YETKİ KİLİDİ
-      </span>
-      <div className="dx-sim__track" role="radiogroup" aria-label="Aktif rol">
-        {ROLES.map((r) => (
-          <button key={r.rol} type="button" role="radio" aria-checked={roleId === r.rol} className={`dx-sim__b ${roleId === r.rol ? 'is-on' : ''}`} onClick={() => setRoleId(r.rol)}>
-            <b>{wide ? r.etiket : r.kisa}</b>
-            <small>{r.alt}</small>
-          </button>
-        ))}
-      </div>
-      <button type="button" role="switch" aria-checked={finance} className={`dx-sim__fin ${finance ? 'is-on' : 'is-lock'}`} onClick={() => setFinance(!finance)} title="hasFinanceAccess">
-        <i aria-hidden="true" />
-        <span>
-          <b>finans</b>
-          <small>{finance ? 'hasFinanceAccess' : 'KİLİTLİ'}</small>
-        </span>
-      </button>
-    </div>
   );
 }
 
@@ -73,7 +43,6 @@ export default function TopBar() {
           <em>{view.idx}</em> {view.ad}
         </b>
       </div>
-      <RoleSim />
       <div className="dx-top__r">
         <span className={`dx-fin ${finance ? '' : 'is-lock'}`} title={`hasFinanceAccess = ${finance}`}>
           <i aria-hidden="true" />

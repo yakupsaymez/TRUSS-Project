@@ -19,8 +19,10 @@ const PARCA_SELECT_COLUMNS = `
   GREATEST(
     COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
     COALESCE((SELECT MAX(km) FROM bakimlar WHERE arac_id = a.arac_id), 0),
-    COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0)
-  ) AS guncel_km
+    COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0),
+    COALESCE((SELECT MAX(sayac_degeri) FROM zimmet_muayeneleri WHERE arac_id = a.arac_id), 0),
+    COALESCE((SELECT MAX(sayac_degeri) FROM sayac_okumalari WHERE arac_id = a.arac_id), 0)
+  )::numeric(12,1) AS guncel_km
 `;
 
 const maskParcaRows = (actor, rows) =>

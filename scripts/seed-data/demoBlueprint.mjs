@@ -43,7 +43,7 @@ export const DEMO_USERS = [
   { key: 'DRV_SMH_A', orgKey: 'ORG_A', ad_soyad: 'Hakan Demir', email: 'hakan.demir@trussdemo.com.tr', telefon: '+90 532 410 10 05', role: 'DRIVER', yetkiler: DRV_PERMS, aktif_mi: true },
   { key: 'DRV_IDLE_A', orgKey: 'ORG_A', ad_soyad: 'Gökhan Ateş', email: 'gokhan.ates@trussdemo.com.tr', telefon: '+90 532 410 10 06', role: 'DRIVER', yetkiler: DRV_PERMS, aktif_mi: true },
   { key: 'DRV_DISABLED_A', orgKey: 'ORG_A', ad_soyad: 'Burak Şahin', email: 'burak.sahin@trussdemo.com.tr', telefon: '+90 532 410 10 07', role: 'DRIVER', yetkiler: { yakit: false, bakim: false, finans: false }, aktif_mi: false },
-  { key: 'FM_B', orgKey: 'ORG_B', ad_soyad: 'Kemal Özkan', email: 'kemal.ozkan@orgb-demo.com.tr', telefon: '+90 533 620 20 01', role: 'FLEET_MANAGER', yetkiler: FULL_PERMS, aktif_mi: true },
+  { key: 'FM_B', orgKey: 'ORG_B', ad_soyad: 'Kemal Özkan', email: 'kemal.ozkan@orgb-demo.com.tr', telefon: '+90 533 620 20 01', role: 'SYSTEM_ADMIN', yetkiler: FULL_PERMS, aktif_mi: true },
   { key: 'DRV_B', orgKey: 'ORG_B', ad_soyad: 'Tarık Acar', email: 'tarik.acar@orgb-demo.com.tr', telefon: '+90 533 620 20 02', role: 'DRIVER', yetkiler: DRV_PERMS, aktif_mi: true },
 ];
 
@@ -57,7 +57,7 @@ export function buildDemoVehicles(today) {
     { key: 'A_KMY_1', orgKey: 'ORG_A', ownerKey: 'FM_NOFIN_A', plaka: '27 TRS 505', kategori: 'Ağır Kamyon', marka: 'MAN', model: 'TGS 41.430', yil: 2024, sayac_tipi: 'KM', guncel_km: 96400, guncel_calisma_saati: 0, onerilen_bakim_km: 45000, triger_degisim_km: 250000, calisma_saati_bakim: null, depo_kapasitesi_l: 480, hedef_tuketim: 36.0, muayene_tarihi: d(180), sigorta_tarihi: d(19), kasko_tarihi: d(210), son_enlem: 37.1485, son_boylam: 37.3324, son_konum_adi: 'Gaziantep OSB Sahası', arsivlendi_mi: false },
     { key: 'A_EKS_1', orgKey: 'ORG_A', ownerKey: 'FM_FIN_A', plaka: '06 TRS 601', kategori: 'İş Makinesi · Ekskavatör', marka: 'CAT', model: '336 Next Gen', yil: 2023, sayac_tipi: 'SMH', guncel_km: 0, guncel_calisma_saati: 6420, onerilen_bakim_km: null, triger_degisim_km: null, calisma_saati_bakim: 250, depo_kapasitesi_l: 600, hedef_tuketim: 18.5, muayene_tarihi: d(6), sigorta_tarihi: null, kasko_tarihi: d(145), son_enlem: 40.2052, son_boylam: 32.6891, son_konum_adi: 'Ankara Kazan Şantiyesi', arsivlendi_mi: false, spike: true },
     { key: 'A_LDR_1', orgKey: 'ORG_A', ownerKey: 'FM_FIN_A', plaka: '55 TRS 602', kategori: 'İş Makinesi · Loder', marka: 'Volvo', model: 'L120H', yil: 2024, sayac_tipi: 'SMH', guncel_km: 0, guncel_calisma_saati: 4180, onerilen_bakim_km: null, triger_degisim_km: null, calisma_saati_bakim: 250, depo_kapasitesi_l: 380, hedef_tuketim: 13.4, muayene_tarihi: d(115), sigorta_tarihi: null, kasko_tarihi: d(27), son_enlem: 41.2928, son_boylam: 36.3313, son_konum_adi: 'Samsun Liman Sahası', arsivlendi_mi: false },
-    { key: 'A_VNC_0', orgKey: 'ORG_A', ownerKey: 'FM_FIN_A', plaka: '41 TRS 603', kategori: 'İş Makinesi · Mobil Vinç', marka: 'Liebherr', model: 'LTM 1090-4.2', yil: 2022, sayac_tipi: 'SMH', guncel_km: 0, guncel_calisma_saati: 2890, onerilen_bakim_km: null, triger_degisim_km: null, calisma_saati_bakim: 250, depo_kapasitesi_l: 450, hedef_tuketim: 10.2, muayene_tarihi: d(90), sigorta_tarihi: d(120), kasko_tarihi: d(90), son_enlem: 0, son_boylam: 0, son_konum_adi: 'GPS İlk-Kilit Hatası (0,0)', arsivlendi_mi: false },
+    { key: 'A_VNC_0', orgKey: 'ORG_A', ownerKey: 'FM_FIN_A', plaka: '41 TRS 603', kategori: 'İş Makinesi · Mobil Vinç', marka: 'Liebherr', model: 'LTM 1090-4.2', yil: 2022, sayac_tipi: 'SMH', guncel_km: 0, guncel_calisma_saati: 2890, onerilen_bakim_km: null, triger_degisim_km: null, calisma_saati_bakim: 250, depo_kapasitesi_l: 450, hedef_tuketim: 10.2, muayene_tarihi: d(90), sigorta_tarihi: d(120), kasko_tarihi: d(90), son_enlem: null, son_boylam: null, son_konum_adi: 'GPS İlk-Kilit Hatası (0,0)', arsivlendi_mi: false },
     { key: 'A_EKS_NULL', orgKey: 'ORG_A', ownerKey: 'FM_NOFIN_A', plaka: '34 TRS 701', kategori: 'İş Makinesi · Ekskavatör', marka: 'Hidromek', model: 'HMK 370 LC HD', yil: 2023, sayac_tipi: 'SMH', guncel_km: 0, guncel_calisma_saati: 5120, onerilen_bakim_km: null, triger_degisim_km: null, calisma_saati_bakim: 250, depo_kapasitesi_l: 520, hedef_tuketim: 17.8, muayene_tarihi: d(-3), sigorta_tarihi: null, kasko_tarihi: d(80), son_enlem: null, son_boylam: null, son_konum_adi: null, arsivlendi_mi: false },
     { key: 'A_ARCH_1', orgKey: 'ORG_A', ownerKey: 'FM_FIN_A', plaka: '34 TRS 999', kategori: 'Çekici', marka: 'Iveco', model: 'Stralis AS440', yil: 2018, sayac_tipi: 'KM', guncel_km: 488000, guncel_calisma_saati: 0, onerilen_bakim_km: 60000, triger_degisim_km: 300000, calisma_saati_bakim: null, depo_kapasitesi_l: 800, hedef_tuketim: 33.0, muayene_tarihi: d(-95), sigorta_tarihi: d(-60), kasko_tarihi: null, son_enlem: 40.7992, son_boylam: 29.4255, son_konum_adi: 'Gebze Lojistik Üssü', arsivlendi_mi: true, arsiv_nedeni: 'Ekonomik ömür sonu — filo yenileme devri' },
     { key: 'B_TRK_1', orgKey: 'ORG_B', ownerKey: 'FM_B', plaka: '16 ORB 801', kategori: 'Çekici', marka: 'Renault Trucks', model: 'T 480 High', yil: 2024, sayac_tipi: 'KM', guncel_km: 152000, guncel_calisma_saati: 0, onerilen_bakim_km: 60000, triger_degisim_km: 300000, calisma_saati_bakim: null, depo_kapasitesi_l: 800, hedef_tuketim: 31.2, muayene_tarihi: d(120), sigorta_tarihi: d(95), kasko_tarihi: d(150), son_enlem: 40.2215, son_boylam: 28.9432, son_konum_adi: 'Bursa Nilüfer Lojistik', arsivlendi_mi: false },
@@ -140,8 +140,10 @@ export async function seedDemoVaultAndNotifications(client, { orgIds, userIds, a
     { orgId: orgIds.ORG_A, aracId: aracIds.A_TRK_1, varlik_tipi: 'zimmet', varlik_id: muayeneIds[0], uuid: '00000000-0000-4000-8000-000000000103', ext: 'jpg', ad: 'gebze-teslim-muayene-on-gorunum.jpg', mime: 'image/jpeg', buf: jpgBytes, userId: userIds.DRV_KM_A },
     { orgId: orgIds.ORG_B, aracId: aracIds.B_TRK_1, varlik_tipi: 'is_emri', varlik_id: woIds[5], uuid: '00000000-0000-4000-8000-000000000201', ext: 'pdf', ad: 'orgb-bursa-servis-raporu.pdf', mime: 'application/pdf', buf: pdfBytes, userId: userIds.FM_B },
   ];
+  const vaultKeys = [];
   for (const d of docs) {
     const key = `org_${d.orgId}/${d.varlik_tipi}/${ym}/${d.uuid}.${d.ext}`;
+    vaultKeys.push(key);
     await client.query(
       `INSERT INTO belge_kasasi (org_id, arac_id, varlik_tipi, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, durum, yukleyen_user_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'aktif',$9)`,
@@ -166,5 +168,5 @@ export async function seedDemoVaultAndNotifications(client, { orgIds, userIds, a
       n
     );
   }
-  return { belgeler: docs.length, bildirimler: notifs.length };
+  return { belgeler: docs.length, bildirimler: notifs.length, vaultKeys };
 }

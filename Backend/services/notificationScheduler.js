@@ -49,15 +49,9 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date() } = {}) => {
 
     for (const alert of alerts) {
       dispatched += await dispatchToMany(recipients, {
-        org_id: arac.org_id,
-        arac_id: arac.arac_id,
-        kategori: 'belge',
-        seviye: alert.seviye,
-        referans_anahtar: alert.referans_anahtar,
-        baslik: alert.baslik,
-        mesaj: alert.mesaj,
-        link_url: '/app/takvim',
-        meta_json: alert.meta,
+        org_id: arac.org_id, arac_id: arac.arac_id, kategori: 'belge', seviye: alert.seviye,
+        referans_anahtar: alert.referans_anahtar, baslik: alert.baslik, mesaj: alert.mesaj,
+        link_url: '/app/takvim', meta_json: alert.meta,
       }, { skipEmail });
     }
   }
@@ -72,8 +66,9 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date() } = {}) => {
            GREATEST(
              COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
              COALESCE((SELECT MAX(y.km) FROM yakitlar y WHERE y.arac_id = a.arac_id), 0),
-             COALESCE((SELECT MAX(b.km) FROM bakimlar b WHERE b.arac_id = a.arac_id), 0)
-           ) AS guncel_km
+             COALESCE((SELECT MAX(b.km) FROM bakimlar b WHERE b.arac_id = a.arac_id), 0),
+             COALESCE((SELECT MAX(so.sayac_degeri) FROM sayac_okumalari so WHERE so.arac_id = a.arac_id), 0)
+           )::numeric(12,1) AS guncel_km
     FROM parca_takip p
     INNER JOIN araclar a ON a.arac_id = p.arac_id
     WHERE a.arsivlendi_mi = FALSE
@@ -94,15 +89,9 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date() } = {}) => {
 
     for (const alert of alerts) {
       dispatched += await dispatchToMany(recipients, {
-        org_id: item.org_id,
-        arac_id: item.arac_id,
-        kategori: 'parca',
-        seviye: alert.seviye,
-        referans_anahtar: alert.referans_anahtar,
-        baslik: alert.baslik,
-        mesaj: alert.mesaj,
-        link_url: '/app/parcalar',
-        meta_json: alert.meta,
+        org_id: item.org_id, arac_id: item.arac_id, kategori: 'parca', seviye: alert.seviye,
+        referans_anahtar: alert.referans_anahtar, baslik: alert.baslik, mesaj: alert.mesaj,
+        link_url: '/app/parcalar', meta_json: alert.meta,
       }, { skipEmail });
     }
   }
@@ -219,19 +208,28 @@ const runWeeklySummaryCheck = async (options = {}) => {
         if (!recipients.length) continue;
 
         const spendRes = await pool.query(
-          `SELECT
-             COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $2::date AND y.tarih <= $3::date), 0)::numeric AS hafta_yakit,
-             COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $2::date AND b.tarih <= $3::date), 0)::numeric AS hafta_bakim,
-             COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $4::date AND y.tarih <= $3::date), 0)::numeric AS ay_yakit,
-             COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $4::date AND b.tarih <= $3::date), 0)::numeric AS ay_bakim`,
-          [org.org_id, haftaBaslangic, bugun, ayBaslangic]
+          `WITH harcama AS (
+             SELECT
+               COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $2::date AND y.tarih <= $3::date), 0)::numeric AS hafta_yakit,
+               COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $2::date AND b.tarih <= $3::date), 0)::numeric AS hafta_bakim,
+               COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $4::date AND y.tarih <= $3::date), 0)::numeric AS ay_yakit,
+               COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $4::date AND b.tarih <= $3::date), 0)::numeric AS ay_bakim,
+               (COALESCE($5::numeric, 50000) + COALESCE($6::numeric, 25000))::numeric AS toplam_butce
+           )
+           SELECT ROUND(hafta_yakit + hafta_bakim, 2)::numeric AS hafta_toplam,
+                  ROUND(ay_yakit + ay_bakim, 2)::numeric AS ay_toplam,
+                  ROUND(toplam_butce, 2)::numeric AS toplam_butce,
+                  CASE WHEN toplam_butce > 0 THEN ROUND(((ay_yakit + ay_bakim) / toplam_butce) * 100)::int
+                       WHEN (ay_yakit + ay_bakim) > 0 THEN 101 ELSE 0 END AS kullanim_yuzdesi
+           FROM harcama`,
+          [org.org_id, haftaBaslangic, bugun, ayBaslangic, org.aylik_yakit_butcesi ?? 50000, org.aylik_bakim_butcesi ?? 25000]
         );
 
         const s = spendRes.rows[0] || {};
-        const haftaToplam = Number(s.hafta_yakit || 0) + Number(s.hafta_bakim || 0);
-        const ayToplam = Number(s.ay_yakit || 0) + Number(s.ay_bakim || 0);
-        const toplamButce = Number(org.aylik_yakit_butcesi ?? 50000) + Number(org.aylik_bakim_butcesi ?? 25000);
-        const kullanimYuzdesi = toplamButce > 0 ? Math.round((ayToplam / toplamButce) * 100) : (ayToplam > 0 ? 101 : 0);
+        const haftaToplam = Number(s.hafta_toplam || 0);
+        const ayToplam = Number(s.ay_toplam || 0);
+        const toplamButce = Number(s.toplam_butce || 0);
+        const kullanimYuzdesi = Number(s.kullanim_yuzdesi || 0);
         const seviye = ayToplam > toplamButce ? 'kritik' : (kullanimYuzdesi >= 80 ? 'uyari' : 'bilgi');
 
         dispatched += await dispatchToMany(recipients, {

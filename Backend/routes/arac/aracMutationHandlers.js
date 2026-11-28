@@ -1,8 +1,10 @@
 const pool = require('../../db');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { tarihStr } = require('../../utils/dateUtils');
+const AppError = require('../../utils/AppError');
 const { arsivliAracEngelle } = require('../../utils/odometerGuard');
-const { aracSchema, cozumleVaryantBilgileri, dogrulaKategoriId } = require('./aracHelpers');
+const { assertVehicleScalarNotRolledBackTx } = require('../../services/meterSyncService');
+const { normalizePlakaTR, aracSchema, cozumleVaryantBilgileri, dogrulaKategoriId } = require('./aracHelpers');
 
 // PUT /api/araclar/:arac_id — ARAÇ GÜNCELLE (Sadece SYSTEM_ADMIN ve FLEET_MANAGER)
 const updateArac = async (req, res) => {
@@ -122,36 +124,24 @@ const updateArac = async (req, res) => {
       varyantBilgi.trigerDegisimKm = null;
     }
 
-    const yeniGuncelKm =
+    const hamKm =
       guncel_km !== undefined && guncel_km !== '' && guncel_km !== null
         ? Number(guncel_km)
-        : mevcut.guncel_km || 0;
-    const yeniGuncelSaat =
+        : Number(mevcut.guncel_km || 0);
+    const hamSaat =
       guncel_calisma_saati !== undefined && guncel_calisma_saati !== '' && guncel_calisma_saati !== null
         ? Number(guncel_calisma_saati)
-        : mevcut.guncel_calisma_saati || 0;
+        : Number(mevcut.guncel_calisma_saati || 0);
 
-    // Odometer Rollback Engeli: Mevcut en yüksek yakıt/bakım kaydının altına düşülemez
-    const maxSayacRes = await client.query(
-      `SELECT GREATEST(
-         COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = $1), 0),
-         COALESCE((SELECT MAX(km) FROM bakimlar WHERE arac_id = $1), 0)
-       )::int AS max_kayitli_sayac`,
-      [aracId]
+    // PG-BUG-10: Aktif sayacı 4 tarihçe tablosu + mevcut araç skalerine karşı doğrula; karşı sayacı asla 0 ile ezme
+    const dogrulanmisAktifSayac = await assertVehicleScalarNotRolledBackTx(
+      client,
+      mevcut,
+      sayacTipi === 'SMH' ? hamSaat : hamKm,
+      sayacTipi
     );
-    const maxKayitliSayac = Number(maxSayacRes.rows[0]?.max_kayitli_sayac || 0);
-    const hedefSayacDegeri = sayacTipi === 'SMH' ? yeniGuncelSaat : yeniGuncelKm;
-
-    if (hedefSayacDegeri < maxKayitliSayac) {
-      await client.query('ROLLBACK');
-      const birim = sayacTipi === 'SMH' ? 'saat' : 'km';
-      return res.status(422).json({
-        message: `Sayaç geri sarılamaz (Odometer Rollback engeli). Girilen değer (${hedefSayacDegeri} ${birim}), mevcut en yüksek yakıt/bakım kaydından (${maxKayitliSayac} ${birim}) düşük olamaz.`,
-        max_kayitli_sayac: maxKayitliSayac,
-        sayac_tipi: sayacTipi,
-        birim,
-      });
-    }
+    const yeniGuncelKm = sayacTipi === 'KM' ? dogrulanmisAktifSayac : Number(mevcut.guncel_km || 0);
+    const yeniGuncelSaat = sayacTipi === 'SMH' ? dogrulanmisAktifSayac : Number(mevcut.guncel_calisma_saati || 0);
 
     const nextDepoKapasitesi =
       depo_kapasitesi_l !== undefined
@@ -191,11 +181,11 @@ const updateArac = async (req, res) => {
     `;
 
     const result = await client.query(updateQuery, [
-      plaka,
+      normalizePlakaTR(plaka),
       nextKategoriId,
       kategori || mevcut.kategori || 'Otomobil',
-      marka,
-      model,
+      marka.trim(),
+      model.trim(),
       yil,
       yeniGuncelKm,
       yeniGuncelSaat,
@@ -216,10 +206,11 @@ const updateArac = async (req, res) => {
     res.status(200).json({ message: 'Araç güncellendi', arac: result.rows[0] });
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
+    if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
     console.error('Araç Güncelleme Hatası:', err);
     if (err.status === 400) return res.status(400).json({ code: err.code, message: err.message });
     if (err.code === '23503') return res.status(400).json({ message: 'Geçersiz kategori veya varyant kimliği.' });
-    if (err.code === '23505') return res.status(409).json({ message: 'Bu plaka zaten kayıtlı.' });
+    if (err.code === '23505') return res.status(409).json({ code: 'PLATE_ALREADY_EXISTS', message: 'Bu plaka zaten kayıtlı.' });
     res.status(500).json({ message: 'Sunucu hatası' });
   } finally {
     if (client) client.release();

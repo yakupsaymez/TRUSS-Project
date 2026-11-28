@@ -1,7 +1,8 @@
 const AppError = require('../utils/AppError');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { tarihStr, ileriTarihMi } = require('../utils/dateUtils');
-const { assertNotArchived, assertOdometerChronology, aracSayaciniSenkronizeEt } = require('../utils/odometerGuard');
+const { assertNotArchived, assertOdometerChronology, normalizeMeterValue } = require('../utils/odometerGuard');
+const { syncVehicleMeterTx } = require('./meterSyncService');
 const { bindHandoverKeysTx } = require('./docVaultService');
 const { createWorkOrderTx } = require('./workOrderWriteService');
 
@@ -21,19 +22,18 @@ const cleanStr = (v, max) => { const s = String(v || '').trim(); return s ? (max
 
 const assertActor = (actor, requireMgr = false) => {
   if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (actor.role === 'FLEET_MANAGER' && !actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if (requireMgr && !isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
 };
 
 const lockOrgVehicle = async (client, actor, aracId) => {
-  if (!actor.org_id) throw new AppError(404, 'ORG_NOT_FOUND', 'Yönetici organizasyonu bulunamadı.');
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const res = await client.query(
     `SELECT a.arac_id, a.org_id, a.plaka, a.marka, a.model, a.sayac_tipi, a.arsivlendi_mi
      FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause}) AND a.org_id = $${2 + params.length}
+     WHERE a.arac_id = $1 AND (${clause})
      FOR UPDATE OF a`,
-    [aracId, ...params, actor.org_id]
+    [aracId, ...params]
   );
   if (res.rowCount === 0) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araç filonuza ait değil veya yetkiniz yok.');
   return res.rows[0];
@@ -51,11 +51,15 @@ const assignVehicleTx = async (client, actor, input) => {
     atanmaTarihi = gun;
   }
 
+  // Kanonik kilit sırası: users -> araclar -> arac_sofor_atamalari
+  const drv = await client.query('SELECT user_id, ad_soyad, role, aktif_mi FROM users WHERE user_id = $1 AND org_id = $2 FOR UPDATE', [soforId, actor.org_id]);
+  if (drv.rowCount === 0) {
+    // Önce araç erişimini doğrula ki yabancı araca 403 davranışı korunsun
+    await lockOrgVehicle(client, actor, aracId);
+    throw new AppError(404, 'DRIVER_NOT_FOUND', 'Şoför filonuzda bulunamadı.');
+  }
   const arac = await lockOrgVehicle(client, actor, aracId);
   if (arac.arsivlendi_mi) throw new AppError(409, 'VEHICLE_ARCHIVED', 'Arşivlenmiş araca şoför zimmetlenemez.');
-
-  const drv = await client.query('SELECT user_id, ad_soyad, role, aktif_mi FROM users WHERE user_id = $1 AND org_id = $2 FOR UPDATE', [soforId, arac.org_id]);
-  if (drv.rowCount === 0) throw new AppError(404, 'DRIVER_NOT_FOUND', 'Şoför filonuzda bulunamadı.');
   if (drv.rows[0].role !== 'DRIVER') throw new AppError(422, 'ASSIGNEE_NOT_DRIVER', 'Araç yalnızca Şoför rolündeki kullanıcılara zimmetlenebilir.');
   if (drv.rows[0].aktif_mi === false) throw new AppError(409, 'DRIVER_INACTIVE', 'Pasif durumdaki şoföre araç zimmetlenemez.');
 
@@ -67,10 +71,10 @@ const assignVehicleTx = async (client, actor, input) => {
     throw new AppError(409, 'DRIVER_ALREADY_ASSIGNED', 'Bu şoförün başka bir araçta aktif zimmeti bulunmaktadır.');
   }
 
-  await client.query('UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = NOW() WHERE arac_id = $1 AND aktif = TRUE', [aracId]);
+  await client.query('UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE arac_id = $1 AND aktif = TRUE', [aracId]);
   const ins = await client.query(
     `INSERT INTO arac_sofor_atamalari (arac_id, sofor_user_id, aktif, atanma_tarihi)
-     VALUES ($1, $2, TRUE, COALESCE($3::timestamptz, NOW()))
+     VALUES ($1, $2, TRUE, COALESCE(($3::date AT TIME ZONE 'Europe/Istanbul'), NOW()))
      RETURNING *`,
     [aracId, soforId, atanmaTarihi]
   );
@@ -108,7 +112,7 @@ const unassignVehicleTx = async (client, actor, input) => {
   const arac = await lockOrgVehicle(client, actor, aracId);
 
   const upd = await client.query(
-    'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = NOW() WHERE arac_id = $1 AND aktif = TRUE RETURNING *',
+    'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE arac_id = $1 AND aktif = TRUE RETURNING *',
     [aracId]
   );
   if (upd.rowCount === 0) throw new AppError(404, 'ACTIVE_ASSIGNMENT_NOT_FOUND', 'Bu araçta aktif zimmet bulunamadı.');
@@ -147,25 +151,24 @@ const recordHandoverInspectionTx = async (client, actor, input) => {
     [atamaId]
   );
   const pre = preQ.rows[0];
-  if (!pre || (actor.org_id && Number(pre.org_id) !== Number(actor.org_id))) {
+  if (!pre || Number(pre.org_id) !== Number(actor.org_id)) {
     throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
   }
-  if (!pre.org_id) throw new AppError(409, 'VEHICLE_ORG_MISSING', 'Aracın organizasyon bilgisi eksik.');
 
   // Deadlock koruması: önce araç satırı, sonra zimmet satırı kilitlenir
   const aracQ = await client.query(
-    'SELECT arac_id, org_id, plaka, sayac_tipi, guncel_km, guncel_calisma_saati, arsivlendi_mi FROM araclar WHERE arac_id = $1 FOR UPDATE',
-    [pre.arac_id]
+    'SELECT arac_id, org_id, plaka, sayac_tipi, guncel_km, guncel_calisma_saati, arsivlendi_mi FROM araclar WHERE arac_id = $1 AND org_id = $2 FOR UPDATE',
+    [pre.arac_id, actor.org_id]
   );
   const arac = aracQ.rows[0];
-  if (!arac || (actor.org_id && Number(arac.org_id) !== Number(actor.org_id))) {
+  if (!arac) {
     throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
   }
   assertNotArchived(arac, 'zimmet muayenesi', 'eklenemez');
 
   const atamaQ = await client.query(
-    'SELECT atama_id, arac_id, sofor_user_id, aktif FROM arac_sofor_atamalari WHERE atama_id = $1 FOR UPDATE',
-    [atamaId]
+    'SELECT atama_id, arac_id, sofor_user_id, aktif FROM arac_sofor_atamalari WHERE atama_id = $1 AND arac_id = $2 FOR UPDATE',
+    [atamaId, arac.arac_id]
   );
   const atama = atamaQ.rows[0];
   if (!atama) throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
@@ -174,11 +177,8 @@ const recordHandoverInspectionTx = async (client, actor, input) => {
     throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Yalnızca aktif kendi zimmetiniz için muayene kaydedebilirsiniz.');
   }
 
-  const isHour = arac.sayac_tipi === 'SMH' || arac.sayac_tipi === 'SAAT';
-  if (!isHour && !Number.isInteger(sayac)) {
-    throw new AppError(400, 'INVALID_ODOMETER', 'KM sayaçlı araçlarda sayaç değeri tam sayı olmalıdır.');
-  }
-  await assertOdometerChronology(client, { aracId: arac.arac_id, tarih: gun, deger: sayac, sayacTipi: arac.sayac_tipi });
+  const normSayac = normalizeMeterValue(sayac, arac.sayac_tipi);
+  await assertOdometerChronology(client, { aracId: arac.arac_id, tarih: gun, deger: normSayac, sayacTipi: arac.sayac_tipi });
 
   const dup = await client.query('SELECT 1 FROM zimmet_muayeneleri WHERE atama_id = $1 AND muayene_tipi = $2', [atamaId, muayeneTipi]);
   if (dup.rowCount > 0) {
@@ -188,7 +188,7 @@ const recordHandoverInspectionTx = async (client, actor, input) => {
   let closedAssignment = null;
   if (input.kapat_zimmet === true && atama.aktif) {
     const cl = await client.query(
-      'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = NOW() WHERE atama_id = $1 AND aktif = TRUE RETURNING *',
+      'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE atama_id = $1 AND aktif = TRUE RETURNING *',
       [atamaId]
     );
     closedAssignment = cl.rows[0] || null;
@@ -221,7 +221,7 @@ const recordHandoverInspectionTx = async (client, actor, input) => {
        RETURNING *, muayene_tarihi::text AS muayene_tarihi`,
       [
         arac.org_id, atamaId, arac.arac_id, atama.sofor_user_id, actor.user_id,
-        muayeneTipi, gun, sayac, genelSonuc,
+        muayeneTipi, gun, normSayac, genelSonuc,
         checklist.lastik_durumu, checklist.fren_durumu, checklist.aydinlatma_durumu, checklist.sivi_sizinti_durumu,
         checklist.kaporta_cam_durumu, checklist.guvenlik_ekipman_durumu, checklist.evrak_ruhsat_durumu, checklist.kabin_temizlik_durumu,
         notlar,
@@ -260,7 +260,9 @@ const recordHandoverInspectionTx = async (client, actor, input) => {
     row.olusmus_is_emri_id = woOut.row.is_emri_id;
   }
 
-  await aracSayaciniSenkronizeEt(client, { aracId: arac.arac_id });
+  await syncVehicleMeterTx(client, actor, {
+    aracId: arac.arac_id, sayacDegeri: normSayac, okumaTarihi: gun, kaynak: 'MUAYENE', notlar, lockedArac: arac,
+  });
 
   return {
     row,

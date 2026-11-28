@@ -2,14 +2,14 @@ const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { ileriTarihMi, tarihStr } = require('../utils/dateUtils');
 const AppError = require('../utils/AppError');
 const {
-  araclariKilitle,
   assertNotArchived,
   assertOdometerChronology,
-  syncVehicleOdometer,
   aracSayaciniSenkronizeEt,
   sayacBirimi,
+  normalizeMeterValue,
 } = require('../utils/odometerGuard');
-const { bindSingleDocumentTx, softDeleteEntityDocumentsTx } = require('./docVaultService');
+const { syncVehicleMeterTx, purgeShadowMeterReadingTx } = require('./meterSyncService');
+const { bindSingleDocumentTx, softDeleteEntityDocumentsTx, hasFinanceAccess } = require('./docVaultService');
 
 const extractFaturaFromNotlar = (rawNotlar) => {
   if (!rawNotlar) return null;
@@ -44,54 +44,36 @@ const createYakitTx = async (client, actor, input) => {
   const olusturanUserId = actor?.user_id || null;
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
-  const ownership = await client.query(
-    `SELECT a.arac_id, a.org_id FROM araclar a WHERE a.arac_id = $1 AND (${clause})`,
+  const lockRes = await client.query(
+    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+     FROM araclar a
+     WHERE a.arac_id = $1 AND (${clause})
+     FOR UPDATE OF a`,
     [aracId, ...params]
   );
-  if (ownership.rowCount === 0) {
+  if (lockRes.rowCount === 0) {
     throw new AppError(403, null, 'Bu aracı duzenlemek icin yetkiniz yoktur.');
   }
-
-  const [hedefArac] = await araclariKilitle(client, [aracId]);
-  if (!hedefArac) {
-    throw new AppError(403, null, 'Bu aracı duzenlemek icin yetkiniz yoktur.');
-  }
+  const hedefArac = lockRes.rows[0];
   assertNotArchived(hedefArac, 'yakıt kaydı');
+  const normKm = sayisalKm !== null ? normalizeMeterValue(sayisalKm, hedefArac.sayac_tipi) : null;
   await assertOdometerChronology(client, {
     aracId,
     tarih: gun,
-    deger: sayisalKm,
+    deger: normKm,
     sayacTipi: hedefArac.sayac_tipi,
   });
 
   const inserted = await client.query(
     `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, belge_url, olusturan_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     RETURNING *`,
-    [
-      aracId,
-      yakit_tipi || null,
-      gun,
-      litre,
-      tutar,
-      sayisalKm,
-      notlarDegeri,
-      faturaNo,
-      belgeUrl,
-      olusturanUserId,
-    ]
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [aracId, yakit_tipi || null, gun, litre, tutar, normKm, notlarDegeri, faturaNo, belgeUrl, olusturanUserId]
   );
-
   const row = inserted.rows[0];
-  await bindSingleDocumentTx(client, actor, {
-    aracId,
-    orgId: ownership.rows[0].org_id,
-    varlikTipi: 'yakit',
-    varlikId: row.yakit_id,
-    nextKey: belgeUrl,
-    prevKey: null,
-  });
-  await syncVehicleOdometer(client, { aracId, sayacTipi: hedefArac.sayac_tipi, km: sayisalKm });
+  await bindSingleDocumentTx(client, actor, { aracId, orgId: hedefArac.org_id, varlikTipi: 'yakit', varlikId: row.yakit_id, nextKey: belgeUrl, prevKey: null });
+  if (normKm !== null) {
+    await syncVehicleMeterTx(client, actor, { aracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'YAKIT', notlar: notlarDegeri, lockedArac: hedefArac });
+  }
   return { row, anomalyCtx: { yakitId: row.yakit_id, mode: 'create' }, auditCtx: null };
 };
 
@@ -101,51 +83,66 @@ const updateYakitTx = async (client, actor, input) => {
   const gun = validateCalendarDate(tarih);
   const sayisalKm = km !== undefined && km !== '' && km !== null ? Number(km) : null;
 
+  // İki Adımlı Kilit İdiyomu: 1) Kilitsiz ön-okuma -> 2) Sıralı araclar FOR UPDATE -> 3) yakitlar FOR UPDATE
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
-  const existingQ = await client.query(
-    `SELECT y.yakit_id, y.arac_id, y.km, y.fatura_no, y.belge_url, a.org_id AS kaynak_org_id
+  const preQ = await client.query(
+    `SELECT y.yakit_id, y.arac_id, a.org_id AS kaynak_org_id
      FROM yakitlar y
      INNER JOIN araclar a ON y.arac_id = a.arac_id
-     WHERE y.yakit_id = $1 AND (${clause})
-     FOR UPDATE OF y`,
+     WHERE y.yakit_id = $1 AND (${clause})`,
     [yakitId, ...params]
   );
-  if (existingQ.rowCount === 0) {
+  if (preQ.rowCount === 0) {
     throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
   }
 
-  const existing = existingQ.rows[0];
-  const kaynakAracId = Number(existing.arac_id);
-  const eskiKm = existing.km;
-  const mevcutFaturaNo = existing.fatura_no || null;
-  const mevcutBelgeUrl = existing.belge_url || null;
+  const pre = preQ.rows[0];
+  const kaynakAracId = Number(pre.arac_id);
   const hedefAracId = Number(arac_id || kaynakAracId);
   if (!Number.isInteger(hedefAracId) || hedefAracId <= 0) {
     throw new AppError(400, null, 'Geçersiz araç kimliği.');
   }
 
-  const hedefCheck = await client.query(
-    `SELECT a.arac_id, a.org_id FROM araclar a WHERE a.arac_id = $1 AND (${clause})`,
-    [hedefAracId, ...params]
+  const lockIds = [...new Set([kaynakAracId, hedefAracId])].sort((a, b) => a - b);
+  const kilitRes = await client.query(
+    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+     FROM araclar a
+     WHERE a.arac_id = ANY($1::int[]) AND (${clause})
+     ORDER BY a.arac_id ASC
+     FOR UPDATE OF a`,
+    [lockIds, ...params]
   );
-  if (hedefCheck.rowCount === 0) {
-    throw new AppError(403, null, 'Hedef araca erişim yetkiniz yoktur.');
-  }
-  const kaynakOrg = existing.kaynak_org_id;
-  const hedefOrg = hedefCheck.rows[0].org_id;
-  if (kaynakAracId !== hedefAracId && (kaynakOrg == null || hedefOrg == null || Number(kaynakOrg) !== Number(hedefOrg))) {
-    throw new AppError(403, 'CROSS_TENANT_FORBIDDEN', 'Kayıt farklı bir organizasyonun aracına taşınamaz.');
-  }
-
-  const kilitler = await araclariKilitle(client, [kaynakAracId, hedefAracId]);
-  const hedefArac = kilitler.find((a) => Number(a.arac_id) === hedefAracId);
+  const kilitler = kilitRes.rows;
   const kaynakArac = kilitler.find((a) => Number(a.arac_id) === kaynakAracId);
+  const hedefArac = kilitler.find((a) => Number(a.arac_id) === hedefAracId);
+  if (!kaynakArac) {
+    throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
+  }
   if (!hedefArac) {
-    throw new AppError(403, null, 'Hedef araca erişim yetkiniz yoktur.');
+    const crossQ = await client.query('SELECT org_id FROM araclar WHERE arac_id = $1', [hedefAracId]);
+    if (crossQ.rowCount > 0 && Number(crossQ.rows[0].org_id) !== Number(kaynakArac.org_id)) {
+      throw new AppError(403, 'CROSS_TENANT_FORBIDDEN', 'Kayıt farklı bir organizasyonun aracına taşınamaz.');
+    }
+    throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Hedef araca erişim yetkiniz yoktur.');
+  }
+  if (kaynakAracId !== hedefAracId && Number(kaynakArac.org_id) !== Number(hedefArac.org_id)) {
+    throw new AppError(403, 'CROSS_TENANT_FORBIDDEN', 'Kayıt farklı bir organizasyonun aracına taşınamaz.');
   }
   assertNotArchived(kilitler, 'yakıt kaydı', 'güncellenemez');
 
-  if (kaynakAracId !== hedefAracId && kaynakArac && kaynakArac.sayac_tipi !== hedefArac.sayac_tipi) {
+  const childLockQ = await client.query(
+    `SELECT * FROM yakitlar WHERE yakit_id = $1 AND arac_id = $2 FOR UPDATE`,
+    [yakitId, kaynakAracId]
+  );
+  if (childLockQ.rowCount === 0) {
+    throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
+  }
+  const existing = childLockQ.rows[0];
+  const eskiKm = existing.km;
+  const mevcutFaturaNo = existing.fatura_no || null;
+  const mevcutBelgeUrl = existing.belge_url || null;
+
+  if (kaynakAracId !== hedefAracId && kaynakArac.sayac_tipi !== hedefArac.sayac_tipi) {
     throw new AppError(
       422,
       'SAYAC_TIPI_UYUSMAZ',
@@ -154,20 +151,29 @@ const updateYakitTx = async (client, actor, input) => {
     );
   }
 
+  await purgeShadowMeterReadingTx(client, { aracId: kaynakAracId, kaynak: 'YAKIT', okumaTarihi: existing.tarih, sayacDegeri: eskiKm });
+  const normKm = sayisalKm !== null ? normalizeMeterValue(sayisalKm, hedefArac.sayac_tipi) : null;
   await assertOdometerChronology(client, {
     aracId: hedefAracId,
     tarih: gun,
-    deger: sayisalKm,
+    deger: normKm,
     sayacTipi: hedefArac.sayac_tipi,
     haricTablo: 'yakitlar',
     haricId: yakitId,
   });
 
+  const canFinance = hasFinanceAccess(actor);
+  if (canFinance && (tutar === undefined || tutar === null || !Number.isFinite(Number(tutar)) || Number(tutar) <= 0)) {
+    throw new AppError(400, 'INVALID_AMOUNT', 'Geçerli bir tutar belirtilmelidir.');
+  }
+  const nextTutar = canFinance ? Number(tutar) : existing.tutar;
   const notlarDegeri = notlar || null;
-  const faturaNo = input.fatura_no !== undefined
-    ? resolveFaturaNo(input.fatura_no, notlarDegeri)
-    : (extractFaturaFromNotlar(notlarDegeri) ?? mevcutFaturaNo);
-  const belgeUrl = input.belge_url !== undefined ? normalizeBelgeUrl(input.belge_url) : mevcutBelgeUrl;
+  const faturaNo = canFinance
+    ? (input.fatura_no !== undefined ? resolveFaturaNo(input.fatura_no, notlarDegeri) : (extractFaturaFromNotlar(notlarDegeri) ?? mevcutFaturaNo))
+    : mevcutFaturaNo;
+  const belgeUrl = canFinance
+    ? (input.belge_url !== undefined ? normalizeBelgeUrl(input.belge_url) : mevcutBelgeUrl)
+    : mevcutBelgeUrl;
 
   const updated = await client.query(
     `UPDATE yakitlar
@@ -180,8 +186,8 @@ const updateYakitTx = async (client, actor, input) => {
       yakit_tipi || null,
       gun,
       litre,
-      tutar,
-      sayisalKm,
+      nextTutar,
+      normKm,
       notlarDegeri,
       faturaNo,
       belgeUrl,
@@ -189,6 +195,9 @@ const updateYakitTx = async (client, actor, input) => {
     ]
   );
 
+  if (normKm !== null) {
+    await syncVehicleMeterTx(client, actor, { aracId: hedefAracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'YAKIT', notlar: notlarDegeri, lockedArac: hedefArac });
+  }
   await aracSayaciniSenkronizeEt(client, {
     aracId: hedefAracId,
     eskiKm: kaynakAracId === hedefAracId ? eskiKm : null,
@@ -198,7 +207,7 @@ const updateYakitTx = async (client, actor, input) => {
   }
   await bindSingleDocumentTx(client, actor, {
     aracId: hedefAracId,
-    orgId: hedefCheck.rows[0].org_id,
+    orgId: hedefArac.org_id,
     varlikTipi: 'yakit',
     varlikId: yakitId,
     nextKey: belgeUrl,
@@ -212,23 +221,43 @@ const updateYakitTx = async (client, actor, input) => {
 const deleteYakitTx = async (client, actor, input) => {
   const yakitId = Number(input.yakitId ?? input.yakit_id);
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
-  const yakitCheck = await client.query(
-    `SELECT y.yakit_id, y.arac_id, y.km, a.plaka, a.org_id, y.tarih, y.litre, y.tutar
+  const preQ = await client.query(
+    `SELECT y.yakit_id, y.arac_id
      FROM yakitlar y
      INNER JOIN araclar a ON y.arac_id = a.arac_id
-     WHERE y.yakit_id = $1 AND (${clause})
-     FOR UPDATE OF y`,
+     WHERE y.yakit_id = $1 AND (${clause})`,
     [yakitId, ...params]
   );
-  if (yakitCheck.rowCount === 0) {
+  if (preQ.rowCount === 0) {
     throw new AppError(404, null, 'Yakit kaydi bulunamadi');
   }
 
-  const row = yakitCheck.rows[0];
-  const aracId = Number(row.arac_id);
-  const [hedefArac] = await araclariKilitle(client, [aracId]);
+  const aracId = Number(preQ.rows[0].arac_id);
+  const aracLockQ = await client.query(
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi
+     FROM araclar a
+     WHERE a.arac_id = $1 AND (${clause})
+     FOR UPDATE OF a`,
+    [aracId, ...params]
+  );
+  if (aracLockQ.rowCount === 0) {
+    throw new AppError(404, null, 'Yakit kaydi bulunamadi');
+  }
+  const hedefArac = aracLockQ.rows[0];
   assertNotArchived(hedefArac, 'yakıt kaydı', 'silinemez');
 
+  const yakitLockQ = await client.query(
+    `SELECT y.yakit_id, y.arac_id, y.km, y.tarih, y.litre, y.tutar
+     FROM yakitlar y
+     WHERE y.yakit_id = $1 AND y.arac_id = $2
+     FOR UPDATE`,
+    [yakitId, aracId]
+  );
+  if (yakitLockQ.rowCount === 0) {
+    throw new AppError(404, null, 'Yakit kaydi bulunamadi');
+  }
+  const row = { ...yakitLockQ.rows[0], plaka: hedefArac.plaka, org_id: hedefArac.org_id };
+  await purgeShadowMeterReadingTx(client, { aracId, kaynak: 'YAKIT', okumaTarihi: row.tarih, sayacDegeri: row.km });
   await softDeleteEntityDocumentsTx(client, { varlikTipi: 'yakit', varlikId: yakitId });
   await client.query('DELETE FROM yakitlar WHERE yakit_id = $1', [yakitId]);
   await aracSayaciniSenkronizeEt(client, { aracId, eskiKm: row.km });

@@ -108,15 +108,11 @@ export async function runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRat
 
   await adminTab.evalJs(`(() => { [...document.querySelectorAll('.dx-table tbody tr')].find((r) => r.textContent.includes('34 TRS 999')).click(); return true; })()`);
   await adminTab.waitFor(`document.querySelector('.dx-dos__title h2')?.textContent === '34 TRS 999'`);
-  await adminTab.evalJs(`(() => {
-    const sel = document.querySelector('select[aria-label="Yeni zimmet sürücüsü"]');
-    const opt = [...sel.options].find((o) => o.textContent.includes('Gökhan Ateş'));
-    sel.value = opt.value;
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    sel.closest('form').querySelector('button[type="submit"]').click();
-    return true;
-  })()`);
-  await adminTab.waitFor(`document.querySelector('.dx-toasts')?.textContent.includes('VEHICLE_ARCHIVED')`);
+  const archDossier = await adminTab.evalJs(`(() => ({
+    hasArchBadge: (document.querySelector('.dx-dos__title')?.textContent || '').includes('VEHICLE_ARCHIVED'),
+    hasZimmetForm: Boolean(document.querySelector('select[aria-label="Yeni zimmet sürücüsü"]')),
+  }))()`);
+  assert.deepEqual(archDossier, { hasArchBadge: true, hasZimmetForm: false });
   await adminTab.evalJs(`(() => { document.querySelector('.dx-dos__top .dx-iconbtn').click(); return true; })()`);
 
   // 1D) 05 İŞ EMRİ: 409 VEHICLE_ARCHIVED engeli + 'serviste' -> 'tamamlandi' (completeWorkOrderTx -> bakimlar yansimasi)
@@ -164,7 +160,7 @@ export async function runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRat
   await adminTab.evalJs(`(() => { document.querySelector('button[aria-label="Aylin Demir aktif_mi"]').click(); return true; })()`);
   await adminTab.waitFor(`document.querySelector('.dx-toasts')?.textContent.includes('LAST_SYSTEM_ADMIN')`);
 
-  // 1G) Vitrin (POST /api/geri-bildirim/vitrin) -> 08 TALEP canli gelis + yanit + durum guncelleme
+  // 1G) PG-BUG-07: Vitrin (org_id IS NULL) Kiracı A 08 TALEP'e sızmaz; Kiracı içi destek talebi canlı işlenir
   if (typeof resetAllRateLimiters === 'function') resetAllRateLimiters();
   const leadResp = await fetch(`${feOrigin}/api/geri-bildirim/vitrin`, {
     method: 'POST',
@@ -174,7 +170,7 @@ export async function runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRat
       ziyaretci_ad: 'Zeynep Acar',
       ziyaretci_firma: 'Acar Liman İşletmeleri A.Ş.',
       ziyaretci_iletisim: 'zeynep@acarliman.com.tr',
-      mesaj: 'Canlı Faz S3 E2E vitrin demo talebi entegrasyon doğrulamasıdır.',
+      mesaj: 'Canlı Faz S3 E2E vitrin demo talebi izolasyon doğrulamasıdır.',
       website: '',
       elapsed_ms: 3400,
     }),
@@ -184,21 +180,38 @@ export async function runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRat
   createdLeadId = leadJson.talep.id;
   const leadRef = leadJson.talep.referans_kodu;
 
+  const adminToken = await adminTab.evalJs(`localStorage.getItem('token')`);
+  const inOrgResp = await fetch(`${feOrigin}/api/geri-bildirim`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({
+      kategori: 'DESTEK',
+      baslik: 'Saha telemetri doğrulama talebi',
+      mesaj: 'Kiracı A içi canlı destek talebi oluşturma ve yanıtlama testi.',
+    }),
+  });
+  assert.equal(inOrgResp.status, 201);
+  const inOrgJson = await inOrgResp.json();
+  const inOrgRef = inOrgJson.geri_bildirim.referans_kodu || `TRS-${String(inOrgJson.geri_bildirim.id).padStart(5, '0')}`;
+
   await clickRailTab(adminTab, '08', '/app/talepler');
   await adminTab.evalJs(`(() => { window.dispatchEvent(new CustomEvent('truss:data-changed', { detail: { scope: 'support' } })); return true; })()`);
-  await adminTab.waitFor(`document.querySelector('.dx-reqlist')?.textContent.includes(${JSON.stringify(leadRef)})`);
-  await adminTab.evalJs(`(() => { [...document.querySelectorAll('.dx-reqlist .dx-req')].find((b) => b.textContent.includes(${JSON.stringify(leadRef)})).click(); return true; })()`);
-  await adminTab.waitFor(`document.querySelector('.dx-kunye')?.textContent.includes('Acar Liman İşletmeleri A.Ş.')`);
+  await adminTab.waitFor(`document.querySelector('.dx-reqlist')?.textContent.includes(${JSON.stringify(inOrgRef)})`);
+  const reqListTxt = await adminTab.evalJs(`document.querySelector('.dx-reqlist')?.textContent || ''`);
+  assert.equal(reqListTxt.includes(leadRef), false, 'org_id IS NULL vitrin kaydı Kiracı A listesine sızamaz');
+
+  await adminTab.evalJs(`(() => { [...document.querySelectorAll('.dx-reqlist .dx-req')].find((b) => b.textContent.includes(${JSON.stringify(inOrgRef)})).click(); return true; })()`);
+  await adminTab.waitFor(`document.querySelector('.dx-thread')?.textContent.includes('Kiracı A içi canlı destek')`);
 
   await adminTab.evalJs(`(() => {
     const ta = document.querySelector('form.dx-reply textarea');
     const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-    set.call(ta, 'Demo talebiniz alındı, kurumsal ekibimiz iletişime geçiyor.');
+    set.call(ta, 'Destek talebiniz alındı, teknik ekibimiz inceliyor.');
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('form.dx-reply button[type="submit"]').click();
     return true;
   })()`);
-  await adminTab.waitFor(`document.querySelector('.dx-thread')?.textContent.includes('Demo talebiniz alındı')`);
+  await adminTab.waitFor(`document.querySelector('.dx-thread')?.textContent.includes('Destek talebiniz alındı')`);
   await adminTab.evalJs(`(() => { [...document.querySelectorAll('[aria-label="Talep durumu"] button')].find((b) => b.textContent.includes('İNCELENİYOR')).click(); return true; })()`);
   await adminTab.waitFor(`document.querySelector('.dx-toasts')?.textContent.includes('DURUM_GUNCELLENDI')`);
 

@@ -3,7 +3,7 @@
 ## 1. Kimlik & Teknoloji Yığını
 - **Ürün:** **TRUSS** — B2B Kurumsal Filo & Varlık Yönetimi SaaS (eski `ABTS` adı YASAKTIR).
 - **Backend (`Backend/`):** Node.js, Express, PostgreSQL (`pg` pool + parametreli SQL), Joi, JWT, `bcrypt`, `nodemailer`, `node-cron`.
-- **Frontend (`Frontend/`):** React 19, Vite 7, Tailwind CSS v4 (V3 Sodyum-Çelik Tek Tema `ADR-44`), Zustand, TanStack Table v8, Motion, `three`/`gsap`/`lenis` (`showcase` izole).
+- **Frontend (`Frontend/`):** React 19, Vite 7, Tailwind CSS v4 (V3 Sodyum-Çelik Tek Tema `ADR-44`), Zustand, `three`/`gsap`/`lenis` (`showcase` izole).
 - **Mimari Standard (`FORGE` & `ADR-24` / `ADR-44`):**
   - **BE:** Fonksiyonel Çekirdek (`req/res`-bağımsız `fn(client, actor, input)` + `AppError`) + İnce Controller Kabuğu (`<= 300`L sert tavan).
   - **FE:** Yaprakta API importu yasak, birleşik `<= 300`L sert tavan (`0` ratchet) + V3 Sodyum-Çelik Tek Tema (`var(--...)` zorunlu) + `SHA-256` vitrin mührü.

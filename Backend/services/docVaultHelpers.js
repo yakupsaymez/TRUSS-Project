@@ -43,21 +43,30 @@ const assertWoDocCapacity = (c, id, add = 1) =>
 const assertHandoverDocCapacity = (c, id, add = 1) =>
   assertDocCap(c, 'zimmet', id, HANDOVER_MAX_DOCS, 'HANDOVER_DOC_LIMIT_EXCEEDED', 'Zimmet muayenesine en fazla 4 görsel eklenebilir.', add);
 
-const lockParentEntity = async (client, varlikTipi, varlikId) => {
+const lockParentEntity = async (client, varlikTipi, varlikId, { aracId, orgId } = {}) => {
   if (varlikTipi === 'is_emri') {
-    const r = await client.query('SELECT is_emri_id, org_id, arac_id, acan_user_id, durum FROM is_emirleri WHERE is_emri_id = $1 FOR UPDATE', [varlikId]);
+    const r = await client.query(
+      'SELECT is_emri_id, org_id, arac_id, acan_user_id, durum FROM is_emirleri WHERE is_emri_id = $1 AND org_id = $2 AND arac_id = $3 FOR UPDATE',
+      [varlikId, orgId, aracId]
+    );
     if (r.rowCount === 0) throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
     if (r.rows[0].durum === 'tamamlandi' || r.rows[0].durum === 'iptal') throw new AppError(409, 'WORKORDER_ALREADY_CLOSED', 'Kapalı iş emri değiştirilemez.');
     return r.rows[0];
   }
   if (varlikTipi === 'zimmet') {
-    const r = await client.query('SELECT muayene_id, org_id, arac_id, sofor_user_id, yapan_user_id FROM zimmet_muayeneleri WHERE muayene_id = $1 FOR UPDATE', [varlikId]);
+    const r = await client.query(
+      'SELECT muayene_id, org_id, arac_id, sofor_user_id, yapan_user_id FROM zimmet_muayeneleri WHERE muayene_id = $1 AND org_id = $2 AND arac_id = $3 FOR UPDATE',
+      [varlikId, orgId, aracId]
+    );
     if (r.rowCount === 0) throw new AppError(404, 'HANDOVER_NOT_FOUND', 'Zimmet muayene kaydı bulunamadı.');
     return r.rows[0];
   }
   const tbl = varlikTipi === 'yakit' ? 'yakitlar' : 'bakimlar';
   const col = varlikTipi === 'yakit' ? 'yakit_id' : 'bakim_id';
-  const r = await client.query(`SELECT ${col} AS id, arac_id, olusturan_user_id, belge_url FROM ${tbl} WHERE ${col} = $1 FOR UPDATE`, [varlikId]);
+  const r = await client.query(
+    `SELECT ${col} AS id, arac_id, olusturan_user_id, belge_url FROM ${tbl} WHERE ${col} = $1 AND arac_id = $2 FOR UPDATE`,
+    [varlikId, aracId]
+  );
   if (r.rowCount === 0) throw new AppError(404, 'RECORD_NOT_FOUND', 'Hedef kayıt bulunamadı.');
   return r.rows[0];
 };

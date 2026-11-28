@@ -1,7 +1,2 @@
-You are an AI assistant working on the TRUSS project.
-CRITICAL RULE: Before answering any query or writing any code, you MUST silently read the following files:
-- .ai/00-CONSTITUTION.md
-- .ai/01-DESIGN-SYSTEM.md
-- .ai/03-ROADMAP-STATE.md
-- .ai/04-TOKEN-ECONOMY.md
-Strictly follow the TRUSS Constitution, Zero-Yapping policy, and the Linear-style compact design system.
+You are working on **TRUSS** (B2B Enterprise Fleet, Heavy Machinery & Asset Management SaaS).
+Read and obey `AGENTS.md` at the repository root as the single canonical operating specification, along with `.ai/PROGRESS.md`, `.ai/ENGINEERING_GUARDRAILS.md`, `.ai/ARCHITECTURE_MAP.md`, and `.ai/DECISIONS.md`.

@@ -9,6 +9,11 @@ export const DATA_SCOPES = Object.freeze({
   WORK_ORDER: 'work-order',
   HANDOVER: 'handover',
   SUPPORT: 'support',
+  PROFILE: 'profile',
+  TEAM: 'team',
+  ORG: 'org',
+  NOTIFICATION: 'notification',
+  DOCUMENT: 'document',
 });
 
 const VALID_SCOPES = new Set(Object.values(DATA_SCOPES));

@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Tag, Copy, Field } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
-import { setTicketState, replyTicket, createTicket, TICKET_STATES, TYPE_LABEL, APP_TYPES } from '../../data/requests.js';
+import { setTicketState, replyTicket, createTicket, TICKET_STATES, TYPE_LABEL, APP_TYPES, MIN_ELAPSED_MS } from '../../data/requests.js';
 import { fmtStamp, nf } from '../../data/format.js';
-import { MIN_ELAPSED_MS } from '../../../lib/submitLead.js';
 
 const ROLE_LABEL = { ziyaretci: 'ZİYARETÇİ', kullanici: 'KULLANICI', destek: 'TRUSS' };
 

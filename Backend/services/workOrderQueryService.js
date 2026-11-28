@@ -5,7 +5,7 @@ const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { hasFinanceAccess } = require('./docVaultService');
 
 const listWorkOrders = async (actor, filters = {}) => {
-  if (actor?.role === 'FLEET_MANAGER' && !actor?.org_id) {
+  if (!actor?.org_id) {
     throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   }
 

@@ -75,30 +75,24 @@ const requirePermission = (key) => {
 };
 
 const buildVehicleAccessFilter = (user, paramOffset = 1) => {
-  if (user?.role === 'SYSTEM_ADMIN') {
-    if (user.org_id) {
-      return {
-        clause: `a.org_id = $${paramOffset}`,
-        params: [user.org_id],
-      };
+  if (user?.role === 'SYSTEM_ADMIN' || user?.role === 'FLEET_MANAGER') {
+    if (!user.org_id) {
+      return { clause: '1=0', params: [] };
     }
-    return { clause: '1=1', params: [] };
+    return {
+      clause: `a.org_id = $${paramOffset}`,
+      params: [user.org_id],
+    };
   }
-  if (user?.role === 'FLEET_MANAGER') {
-    if (user.org_id) {
-      return {
-        clause: `a.org_id = $${paramOffset}`,
-        params: [user.org_id],
-      };
-    }
-    return { clause: `a.kullanici_id = $${paramOffset}`, params: [user.user_id] };
+  if (!user?.user_id || !user?.org_id) {
+    return { clause: '1=0', params: [] };
   }
   return {
-    clause: `EXISTS (
+    clause: `a.org_id = $${paramOffset} AND EXISTS (
       SELECT 1 FROM arac_sofor_atamalari asa
-      WHERE asa.arac_id = a.arac_id AND asa.sofor_user_id = $${paramOffset} AND asa.aktif = TRUE
+      WHERE asa.arac_id = a.arac_id AND asa.sofor_user_id = $${paramOffset + 1} AND asa.aktif = TRUE
     )`,
-    params: [user?.user_id],
+    params: [user.org_id, user.user_id],
   };
 };
 

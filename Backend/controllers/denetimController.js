@@ -14,7 +14,7 @@ const querySchema = Joi.object({
 
 // GET /api/denetim-kayitlari — Değişmez denetim izi listesi (READ-ONLY, ADR-13 org izolasyonu)
 const getDenetimKayitlari = async (req, res) => {
-  if (req.user.role !== 'SYSTEM_ADMIN' && !req.user.org_id) {
+  if (!req.user?.org_id) {
     return res.status(403).json({
       code: 'FORBIDDEN_ORG_REQUIRED',
       message: 'Organizasyon bilgisi bulunamadı.',
@@ -40,13 +40,8 @@ const getDenetimKayitlari = async (req, res) => {
   }
 
   try {
-    const conditions = [];
-    const params = [];
-
-    if (req.user.org_id) {
-      params.push(req.user.org_id);
-      conditions.push(`dk.org_id = $${params.length}`);
-    }
+    const params = [req.user.org_id];
+    const conditions = ['dk.org_id = $1'];
     if (value.eylem) {
       params.push(value.eylem);
       conditions.push(`dk.eylem = $${params.length}`);

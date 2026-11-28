@@ -1,9 +1,14 @@
 const AppError = require('../utils/AppError');
 const userSettingsService = require('../services/userSettingsService');
+const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 
 function handleError(res, err, logLabel, fallbackMessage) {
   if (err instanceof AppError) {
     return res.status(err.statusCode).json(err.toBody());
+  }
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) {
+    return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   }
   console.error(logLabel, err);
   return res.status(500).json({ message: fallbackMessage });

@@ -5,7 +5,7 @@ const isMgr = (a) => a?.role === 'SYSTEM_ADMIN' || a?.role === 'FLEET_MANAGER';
 
 const assertActor = (actor) => {
   if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (actor.role === 'FLEET_MANAGER' && !actor.org_id) {
+  if (!actor.org_id) {
     throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   }
 };
@@ -17,24 +17,15 @@ const formatInspectionRow = (r) => ({
 
 const listZimmetler = async (actor, filters = {}) => {
   assertActor(actor);
-  const params = [];
-  const conds = [];
+  const params = [actor.org_id];
+  const conds = ['a.org_id = $1'];
 
-  if (isMgr(actor)) {
-    if (actor.org_id) {
-      params.push(actor.org_id);
-      conds.push(`a.org_id = $${params.length}`);
-    }
-  } else {
+  if (!isMgr(actor)) {
     params.push(actor.user_id);
     conds.push(`asa.sofor_user_id = $${params.length}`);
-    if (actor.org_id) {
-      params.push(actor.org_id);
-      conds.push(`a.org_id = $${params.length}`);
-    }
   }
 
-  const baseWhere = conds.length > 0 ? conds.join(' AND ') : '1=1';
+  const baseWhere = conds.join(' AND ');
   const filterConds = [baseWhere];
 
   if (filters.arac_id) {
@@ -58,7 +49,7 @@ const listZimmetler = async (actor, filters = {}) => {
     pool.query(
       `SELECT asa.atama_id, asa.arac_id, asa.sofor_user_id, asa.atanma_tarihi, asa.teslim_tarihi, asa.aktif,
               a.org_id, a.plaka, a.marka, a.model, a.yil, a.sayac_tipi, a.arsivlendi_mi,
-              CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::int AS guncel_sayac,
+              CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::numeric(12,1) AS guncel_sayac,
               u.ad_soyad AS sofor_ad_soyad, u.email AS sofor_email, u.telefon AS sofor_telefon
        FROM arac_sofor_atamalari asa
        INNER JOIN araclar a ON a.arac_id = asa.arac_id
@@ -95,6 +86,9 @@ const listZimmetler = async (actor, filters = {}) => {
     const inspRes = await pool.query(
       `SELECT zm.muayene_id, zm.atama_id, zm.muayene_tipi, zm.muayene_tarihi::text AS muayene_tarihi,
               zm.sayac_degeri, zm.genel_sonuc, zm.olusmus_is_emri_id, zm.yapan_user_id, zm.olusturma_tarihi,
+              zm.lastik_durumu, zm.fren_durumu, zm.aydinlatma_durumu, zm.sivi_sizinti_durumu,
+              zm.kaporta_cam_durumu, zm.guvenlik_ekipman_durumu, zm.evrak_ruhsat_durumu, zm.kabin_temizlik_durumu, zm.notlar,
+              (SELECT COUNT(*)::int FROM belge_kasasi bk WHERE bk.varlik_tipi = 'zimmet' AND bk.varlik_id = zm.muayene_id AND bk.durum = 'AKTIF') AS foto_sayisi,
               yu.ad_soyad AS yapan_ad_soyad
        FROM zimmet_muayeneleri zm
        LEFT JOIN users yu ON yu.user_id = zm.yapan_user_id
@@ -127,19 +121,16 @@ const getZimmetDetail = async (actor, atamaId) => {
   const res = await pool.query(
     `SELECT asa.atama_id, asa.arac_id, asa.sofor_user_id, asa.atanma_tarihi, asa.teslim_tarihi, asa.aktif,
             a.org_id, a.plaka, a.marka, a.model, a.yil, a.sayac_tipi, a.arsivlendi_mi,
-            CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::int AS guncel_sayac,
+            CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::numeric(12,1) AS guncel_sayac,
             u.ad_soyad AS sofor_ad_soyad, u.email AS sofor_email, u.telefon AS sofor_telefon
      FROM arac_sofor_atamalari asa
      INNER JOIN araclar a ON a.arac_id = asa.arac_id
      INNER JOIN users u ON u.user_id = asa.sofor_user_id
-     WHERE asa.atama_id = $1`,
-    [atamaId]
+     WHERE asa.atama_id = $1 AND a.org_id = $2`,
+    [atamaId, actor.org_id]
   );
   if (res.rowCount === 0) throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
   const zimmet = res.rows[0];
-  if (actor.org_id && Number(zimmet.org_id) !== Number(actor.org_id)) {
-    throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
-  }
   if (!isMgr(actor) && Number(zimmet.sofor_user_id) !== Number(actor.user_id)) {
     throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu zimmet kaydına erişim yetkiniz yoktur.');
   }

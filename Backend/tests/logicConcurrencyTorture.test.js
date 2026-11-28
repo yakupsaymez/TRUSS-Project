@@ -122,7 +122,7 @@ describe('FORGE-E1 V7..V12: Logic & Concurrency Torture Suite', () => {
     });
     assert.equal(openWo.status, 201);
 
-    const archRes = await requestJson(srv.baseUrl, `/api/araclar/${a1Id}`, { method: 'DELETE', token: mgrToken });
+    const archRes = await requestJson(srv.baseUrl, `/api/araclar/${a1Id}/arsiv`, { method: 'PATCH', token: mgrToken, body: { arsiv_nedeni: 'Test' } });
     assert.equal(archRes.status, 200);
 
     const qVeh = await pool.query('SELECT arsivlendi_mi FROM araclar WHERE arac_id = $1', [a1Id]);

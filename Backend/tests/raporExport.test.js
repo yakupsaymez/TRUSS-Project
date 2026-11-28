@@ -190,9 +190,7 @@ describe('FORGE-C3 Rapor CSV Export & Backward Compatibility Tests', () => {
     const driverBlockedPaths = [
       '/api/raporlar/genel-ozet',
       '/api/raporlar/aylik-trend',
-      '/api/raporlar/aylik-ozet',
       '/api/raporlar/arac-maliyet',
-      '/api/raporlar/arac-giderleri',
       '/api/raporlar/butce',
       '/api/raporlar/tco-analizi',
       '/api/raporlar/export/filo-maliyet',
@@ -219,7 +217,7 @@ describe('FORGE-C3 Rapor CSV Export & Backward Compatibility Tests', () => {
     assert.equal(aracMal.body.length, 1);
     assert.equal(aracMal.body[0].plaka, '34EXP001');
 
-    const trend = await requestJson(srv.baseUrl, '/api/raporlar/aylik-ozet', { token: tokMgrA });
+    const trend = await requestJson(srv.baseUrl, '/api/raporlar/aylik-trend', { token: tokMgrA });
     assert.equal(trend.status, 200);
     assert.equal(trend.body.length, 6);
 

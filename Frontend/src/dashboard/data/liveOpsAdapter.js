@@ -1,4 +1,4 @@
-import { addDays, todayISO } from './format.js';
+import { todayISO } from './format.js';
 
 export const WO_TO_UI_STATE = Object.freeze({ acik: 'ACIK', serviste: 'DEVAM_EDIYOR', tamamlandi: 'TAMAMLANDI', iptal: 'IPTAL' });
 export const UI_TO_WO_STATE = Object.freeze({ ACIK: 'acik', DEVAM_EDIYOR: 'serviste', TAMAMLANDI: 'tamamlandi', IPTAL: 'iptal' });
@@ -101,7 +101,8 @@ export function adaptWorkOrders(woRows = [], { fin = false, today = todayISO() }
       durum: uiDurum,
       oncelik: WO_TO_UI_PRIO[rawOnc] || 'NORMAL',
       olusturma: String(w.olusturma_tarihi || today).slice(0, 10),
-      termin: String(w.planlanan_tarih || addDays(today, 7)).slice(0, 10),
+      termin: w.planlanan_tarih ? String(w.planlanan_tarih).slice(0, 10) : null,
+      acan_user_id: w.acan_user_id != null ? Number(w.acan_user_id) : null,
       kaynak: w.acan_ad_soyad || 'Saha kaydı',
       atanan: w.servis_adi || 'Merkez Atölye',
       aciklama: w.aciklama || '',
@@ -169,7 +170,7 @@ export function adaptTeamAndDrivers({ ekipRows = [], aracRows = [], zimmetRows =
           surucu_id: u.role === 'DRIVER' ? `DRV-${uid}` : null,
           zimmet_plaka: zm?.plaka || null,
           zimmetli_araclar: zList,
-          son_giris: u.kayit_tarihi || new Date().toISOString(),
+          kayit_tarihi: u.kayit_tarihi ? String(u.kayit_tarihi).slice(0, 10) : null,
           token_version: Number(u.token_version ?? 0),
         };
       })
@@ -187,7 +188,7 @@ export function adaptTeamAndDrivers({ ekipRows = [], aracRows = [], zimmetRows =
           surucu_id: user.role === 'DRIVER' ? `DRV-${user.user_id}` : null,
           zimmet_plaka: activeZimmetByUser.get(Number(user.user_id))?.plaka || null,
           zimmetli_araclar: [],
-          son_giris: new Date().toISOString(),
+          kayit_tarihi: user.kayit_tarihi ? String(user.kayit_tarihi).slice(0, 10) : null,
           token_version: Number(user.token_version ?? 0),
         }]
       : [];

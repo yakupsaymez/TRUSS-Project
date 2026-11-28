@@ -11,6 +11,7 @@ import { decodeAndVerifyPng } from './generate-brand-icons.mjs';
 import { seedDemoEnvironment } from './seed-demo-env.mjs';
 import { runFazS2MultiRoleChecks } from './live-e2e-s2-checks.mjs';
 import { runFazS3FinalChecks } from './live-e2e-s3-checks.mjs';
+import { runEvre1ARealityChecks } from './live-e2e-evre1a-checks.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -87,11 +88,13 @@ async function launchBrowser(chromeBin, userDataDir) {
     const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const pageErrors = [], consoleErrors = [], requests = [];
+    const tabObj = { onFetchPaused: null };
     cdp.onEvent((msg) => {
       if (msg.sessionId !== sessionId) return;
       if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params?.exceptionDetails?.text || 'Uncaught');
       else if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') consoleErrors.push((msg.params.args || []).map((a) => a.value ?? a.description ?? '').join(' '));
       else if (msg.method === 'Network.requestWillBeSent') requests.push(msg.params?.request?.url || '');
+      else if (msg.method === 'Fetch.requestPaused' && typeof tabObj.onFetchPaused === 'function') tabObj.onFetchPaused(msg.params);
     });
     const send = (m, p = {}) => cdp.send(m, p, sessionId);
     await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Network.enable')]);
@@ -99,7 +102,7 @@ async function launchBrowser(chromeBin, userDataDir) {
     const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`Eval: ${r.exceptionDetails.text}`); return r.result?.value; };
     const waitFor = async (expr, timeoutMs = 12000) => { const end = Date.now() + timeoutMs; while (Date.now() < end) { const v = await evalJs(expr); if (v) return v; await sleep(100); } throw new Error(`Timeout: ${expr.slice(0, 120)}`); };
     const close = async () => { await cdp.send('Target.closeTarget', { targetId }).catch(() => null); await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => null); };
-    return { send, evalJs, waitFor, close, pageErrors, consoleErrors, requests };
+    return Object.assign(tabObj, { send, evalJs, waitFor, close, pageErrors, consoleErrors, requests });
   };
   return { proc, cdp, openIsolatedPage };
 }
@@ -252,13 +255,16 @@ async function main() {
 
     await runFazS2MultiRoleChecks({ browser, feOrigin, resetAllRateLimiters });
     await runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRateLimiters });
+    const evre1aProof = await runEvre1ARealityChecks({ browser, feOrigin, pool, resetAllRateLimiters });
+    await seedDemoEnvironment({ env: { ...process.env, NODE_ENV: 'test', DB_HOST: '127.0.0.1', DB_NAME: process.env.DB_NAME || 'truss_db' }, pool, ensureMigrations: false });
 
-    console.log('\n=== TRUSS V3.0 SEALED LIVE E2E: DUAL SEAL + WEBGL + 00..09 PG16 + 409/403 LOCKS + SIGV4 VAULT ===');
+    console.log('\n=== TRUSS V3.0 + EVRE 1A SEALED LIVE E2E: DUAL SEAL + WEBGL + 00..09 PG16 + SMH F5 + LOADERROR ===');
     console.log(`[PASS] 1. Safari Marka Ikonlari: truss-mark-32/16/180.png (image/png, #ff5b14+#0b0b0a), truss-mask.svg (#000000 seffaf), favicon.ico (${icoBuf.length}B), DOM #1=32x32`);
     console.log('[PASS] 2. V3 Sistem Kabuklari: 404 & /kvkk rgba(12,12,11,0.8) + blur(14px) + #ff5b14 L-kanca, 0 3D sizintisi, 0 hata');
     console.log(`[PASS] 3. Aktif WebGL (/ & /app): "${appGl.version}", .panel === .fig, 10/10 sekme, SPA dongusu 0 hata`);
-    console.log('[PASS] 4. Faz S2+S3 10/10 Sekme + 4 Rol: SYSTEM_ADMIN (00..09 canli PG16, Cmd+K, completeWorkOrderTx->bakim, SigV4 Vault, Vitrin->08, 09 profil, 409 ARCHIVED/ASSIGNED/LAST_ADMIN, ORG-B=0), FLEET_MANAGER (finans=false maskeli), DRIVER (34 TRS 101, 0 hata), PASIF DRIVER (403 ACCOUNT_DISABLED)');
-    console.log(`[PASS] 5. ${dualSeal.summary}\n`);
+    console.log('[PASS] 4. Faz S2+S3 10/10 Sekme + 4 Rol: SYSTEM_ADMIN, FLEET_MANAGER (finans=false maskeli), DRIVER, PASIF DRIVER (403 ACCOUNT_DISABLED)');
+    console.log(`[PASS] 5. Evre 1A CDP + F5: ${JSON.stringify(evre1aProof)}`);
+    console.log(`[PASS] 6. ${dualSeal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();
     if (browser?.proc) browser.proc.kill('SIGKILL');

@@ -31,10 +31,10 @@ const fetchPreviousFuelRecord = async (db, aracId, curTarih, curKm, yakitId) => 
      WHERE arac_id = $1
        AND km IS NOT NULL
        AND km > 0
-       AND (tarih, km, yakit_id) < ($2::date, $3::int, $4::int)
+       AND (tarih, km, yakit_id) < ($2::date, $3::numeric, $4::int)
      ORDER BY tarih DESC, km DESC, yakit_id DESC
      LIMIT 1`,
-    [aracId, curTarih, Math.trunc(curKm), yakitId]
+    [aracId, curTarih, curKm, yakitId]
   );
   return res.rows[0] || null;
 };

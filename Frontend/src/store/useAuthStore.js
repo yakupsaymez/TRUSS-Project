@@ -53,6 +53,14 @@ const useAuthStore = create((set, get) => ({
     set({ token, user: user || null, isAuthenticated: true });
   },
 
+  patchUser: (partial) => {
+    if (!partial || typeof partial !== 'object') return;
+    const cur = get().user || {};
+    const nextUser = { ...cur, ...partial };
+    localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+    set({ user: nextUser });
+  },
+
   clearLocalSession: () => {
     clearStorage();
     set({ token: null, user: null, isAuthenticated: false });
@@ -88,7 +96,13 @@ const useAuthStore = create((set, get) => ({
           get().clearLocalSession();
           return { ok: false, status, code, reason: status === 403 ? 'disabled' : 'expired' };
         }
-        return { ok: false, status, reason: 'network' };
+        return {
+          ok: false,
+          status: status || 503,
+          code: code || (status === 429 ? 'RATE_LIMITED' : 'NETWORK_ERROR'),
+          message: err?.response?.data?.message || 'Sunucu oturum doğrulaması tamamlanamadı.',
+          reason: 'network',
+        };
       } finally {
         refreshInFlight = null;
       }

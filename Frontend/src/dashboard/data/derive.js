@@ -46,6 +46,21 @@ export function aggregateMonthly(assets, months) {
   });
 }
 
+/** Sunucu NUMERIC aylik-trend (12 ay) toplamlarını istemci 250-satır penceresinin üstüne bindirir. */
+export function mergeServerTrend(clientSeries, aylikTrend, meter = 'ALL') {
+  if (!Array.isArray(aylikTrend) || !aylikTrend.length) return clientSeries;
+  const byAy = new Map(aylikTrend.map((r) => [String(r.ay), r]));
+  return clientSeries.map((m) => {
+    const srv = byAy.get(m.ym);
+    if (!srv) return m;
+    const yakit = Number(meter === 'KM' ? srv.km_yakit ?? srv.toplam_yakit : meter === 'SMH' ? srv.smh_yakit ?? 0 : srv.toplam_yakit) || 0;
+    const bakim = Number(meter === 'KM' ? srv.km_bakim ?? srv.toplam_bakim : meter === 'SMH' ? srv.smh_bakim ?? 0 : srv.toplam_bakim) || 0;
+    const litre = Number(meter === 'KM' ? srv.km_litre ?? srv.toplam_litre : meter === 'SMH' ? srv.smh_litre ?? 0 : srv.toplam_litre) || 0;
+    const toplam = yakit + bakim;
+    return { ...m, yakit, bakim, litre, toplam, birim: m.kullanim ? toplam / m.kullanim : 0 };
+  });
+}
+
 export function assetMonthly(a) {
   return a.tco.map((m) => {
     const toplam = m.yakit + m.bakim;
@@ -104,7 +119,7 @@ export function calendarEvents(docs, parts, wos, byId, today) {
     ev.push({ id: p.id, tarih: addDays(today, g), kind: 'BAKIM', title: p.parca_adi, hedef: `${p.asset.kod} · ${assetLabel(p.asset)}`, days: g, part: p });
   }
   for (const w of wos) {
-    if (!WO_LIVE(w)) continue;
+    if (!WO_LIVE(w) || !w.termin) continue;
     const a = byId.get(w.arac_id);
     ev.push({ id: w.id, tarih: w.termin, kind: 'IS_EMRI', title: w.baslik, hedef: a ? `${a.kod} · ${w.id}` : w.id, days: dayDiff(today, w.termin), wo: w });
   }

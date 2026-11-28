@@ -19,21 +19,12 @@ function manualChunks(id) {
   ) {
     return 'vendor-3d';
   }
-  if (norm.includes('/node_modules/@tanstack/')) {
-    return 'vendor-table';
-  }
-  if (
-    norm.includes('/node_modules/motion/') ||
-    norm.includes('/node_modules/motion-dom/') ||
-    norm.includes('/node_modules/motion-utils/') ||
-    norm.includes('/node_modules/framer-motion/')
-  ) {
-    return 'vendor-motion';
+  if (norm.includes('/node_modules/react-router')) {
+    return 'vendor-router';
   }
   if (
     norm.includes('/node_modules/react/') ||
     norm.includes('/node_modules/react-dom/') ||
-    norm.includes('/node_modules/react-router') ||
     norm.includes('/node_modules/scheduler/')
   ) {
     return 'vendor-react';

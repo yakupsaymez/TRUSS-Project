@@ -1,4 +1,5 @@
 import { parseNum } from './format.js';
+import { normalizeTrHeader } from '../lib/parseMeter.js';
 
 /**
  * OWASP "CSV Injection" korumalı içe/dışa aktarım.
@@ -77,7 +78,7 @@ function toISO(s) {
 export function validateLedger(text, assets, today) {
   const { rows } = parseCSV(text);
   if (!rows.length) return { report: [], accepted: [] };
-  const head = rows[0].map((h) => h.trim().toLowerCase().replace(/^'/, ''));
+  const head = rows[0].map((h) => normalizeTrHeader(h).replace(/ı/g, 'i'));
   const missing = LEDGER_HEADERS.filter((h) => !head.includes(h));
   if (missing.length) return { report: [{ line: 1, status: 'RED', code: '422 BASLIK_EKSIK', msg: `Eksik sütun: ${missing.join(', ')}` }], accepted: [] };
   const col = Object.fromEntries(LEDGER_HEADERS.map((h) => [h, head.indexOf(h)]));

@@ -80,10 +80,11 @@ export async function runFazS2MultiRoleChecks({ browser, feOrigin, resetAllRateL
   assert.equal(mapBeforeDrawer.pinCount, 7);
   assert.equal(mapBeforeDrawer.labels.some((l) => l.includes('41 TRS 603') || l.includes('34 TRS 701') || l.includes('16 ORB')), false);
   await adminTab.evalJs(`(() => { [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Koordinatsız Araçlar')).click(); return true; })()`);
-  await adminTab.waitFor(`document.querySelector('.dx-orphans')?.textContent.includes('41 TRS 603') && document.querySelector('.dx-orphans')?.textContent.includes('GECERSIZ_0_0')`);
+  await adminTab.waitFor(`document.querySelector('.dx-orphans')?.textContent.includes('41 TRS 603') && document.querySelector('.dx-orphans')?.textContent.includes('KOORDINAT_YOK')`);
   const orphanTxt = await adminTab.evalJs(`document.querySelector('.dx-orphans')?.textContent || ''`);
-  assert.ok(orphanTxt.includes('41 TRS 603') && orphanTxt.includes('GECERSIZ_0_0'));
+  assert.ok(orphanTxt.includes('41 TRS 603') && orphanTxt.includes('KOORDINAT_YOK'));
   assert.ok(orphanTxt.includes('34 TRS 701') && orphanTxt.includes('KOORDINAT_YOK'));
+  assert.ok(orphanTxt.includes('Bildirim yok'));
 
   await clickRailTab(adminTab, '03', '/app/hareketler');
   await adminTab.waitFor(`document.body.textContent.includes('YAKIT +') && document.body.textContent.includes('34 TRS 101')`);

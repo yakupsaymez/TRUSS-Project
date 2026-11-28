@@ -17,34 +17,35 @@ const buildVehicleTcoQuery = (accessClause, startIdx, endIdx) => `
       GREATEST(
         COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
         COALESCE((SELECT MAX(km) FROM bakimlar WHERE arac_id = a.arac_id), 0),
-        COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0)
-      ) AS guncel_km
+        COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0),
+        COALESCE((SELECT MAX(sayac_degeri) FROM sayac_okumalari WHERE arac_id = a.arac_id), 0)
+      )::numeric(12,1) AS guncel_km
     FROM araclar a
     WHERE (${accessClause}) AND a.arsivlendi_mi = FALSE
   ),
   yakit_donem AS (
-    SELECT arac_id, COALESCE(SUM(tutar), 0)::numeric AS yakit_maliyet, COALESCE(SUM(litre), 0)::numeric AS toplam_litre
+    SELECT arac_id, ROUND(COALESCE(SUM(tutar), 0), 2)::numeric AS yakit_maliyet, ROUND(COALESCE(SUM(litre), 0), 2)::numeric AS toplam_litre
     FROM yakitlar
     WHERE tarih >= $${startIdx} AND tarih <= $${endIdx}
       AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
     GROUP BY arac_id
   ),
   bakim_donem AS (
-    SELECT arac_id, COALESCE(SUM(maliyet), 0)::numeric AS bakim_maliyet
+    SELECT arac_id, ROUND(COALESCE(SUM(maliyet), 0), 2)::numeric AS bakim_maliyet
     FROM bakimlar
     WHERE tarih >= $${startIdx} AND tarih <= $${endIdx}
       AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
     GROUP BY arac_id
   ),
   parca_donem AS (
-    SELECT arac_id, COALESCE(SUM(maliyet), 0)::numeric AS parca_maliyet
+    SELECT arac_id, ROUND(COALESCE(SUM(maliyet), 0), 2)::numeric AS parca_maliyet
     FROM parca_takip
     WHERE son_degisim_tarihi >= $${startIdx} AND son_degisim_tarihi <= $${endIdx}
       AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
     GROUP BY arac_id
   ),
   sayac_noktalari AS (
-    SELECT arac_id, COUNT(*)::int AS olcum_sayisi, MIN(km)::numeric AS min_sayac, MAX(km)::numeric AS max_sayac
+    SELECT arac_id, COUNT(*)::int AS olcum_sayisi, MIN(km)::numeric(12,1) AS min_sayac, MAX(km)::numeric(12,1) AS max_sayac
     FROM (
       SELECT arac_id, km
       FROM yakitlar
@@ -55,6 +56,11 @@ const buildVehicleTcoQuery = (accessClause, startIdx, endIdx) => `
       FROM bakimlar
       WHERE tarih >= $${startIdx} AND tarih <= $${endIdx} AND km IS NOT NULL AND km > 0
         AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
+      UNION ALL
+      SELECT arac_id, sayac_degeri AS km
+      FROM sayac_okumalari
+      WHERE okuma_tarihi >= $${startIdx} AND okuma_tarihi <= $${endIdx} AND sayac_degeri IS NOT NULL AND sayac_degeri > 0
+        AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
     ) s
     GROUP BY arac_id
   )
@@ -64,9 +70,21 @@ const buildVehicleTcoQuery = (accessClause, startIdx, endIdx) => `
     COALESCE(yd.toplam_litre, 0)::numeric AS toplam_litre,
     COALESCE(bd.bakim_maliyet, 0)::numeric AS bakim_maliyet,
     COALESCE(pd.parca_maliyet, 0)::numeric AS parca_maliyet,
+    ROUND(COALESCE(yd.yakit_maliyet, 0) + COALESCE(bd.bakim_maliyet, 0) + COALESCE(pd.parca_maliyet, 0), 2)::numeric AS toplam_maliyet,
     COALESCE(sn.olcum_sayisi, 0)::int AS olcum_sayisi,
-    COALESCE(sn.min_sayac, 0)::numeric AS min_sayac,
-    COALESCE(sn.max_sayac, 0)::numeric AS max_sayac
+    COALESCE(sn.min_sayac, 0)::numeric(12,1) AS min_sayac,
+    COALESCE(sn.max_sayac, 0)::numeric(12,1) AS max_sayac,
+    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0)
+         THEN ROUND(sn.max_sayac - sn.min_sayac, 1)::numeric
+         ELSE 0::numeric END AS donem_mesafe,
+    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0)
+         THEN ROUND((COALESCE(yd.yakit_maliyet, 0) + COALESCE(bd.bakim_maliyet, 0) + COALESCE(pd.parca_maliyet, 0)) / (sn.max_sayac - sn.min_sayac), 2)::numeric
+         ELSE NULL END AS birim_maliyet,
+    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0) AND COALESCE(yd.toplam_litre, 0) > 0
+         THEN CASE WHEN ea.sayac_tipi = 'SMH'
+                   THEN ROUND(yd.toplam_litre / (sn.max_sayac - sn.min_sayac), 2)::numeric
+                   ELSE ROUND((yd.toplam_litre / (sn.max_sayac - sn.min_sayac)) * 100, 2)::numeric END
+         ELSE NULL END AS ort_tuketim
   FROM erisebilir_araclar ea
   LEFT JOIN yakit_donem yd ON yd.arac_id = ea.arac_id
   LEFT JOIN bakim_donem bd ON bd.arac_id = ea.arac_id
@@ -175,25 +193,15 @@ const computeTcoAnalysis = async (user, donemGun = 90) => {
   const baseItems = vehicleRes.rows.map((row) => {
     vehicleMap.set(row.arac_id, row);
     const sayac_tipi = row.sayac_tipi === 'SMH' ? 'SMH' : 'KM';
-    const yakit_maliyet = round2(toNum(row.yakit_maliyet));
-    const bakim_maliyet = round2(toNum(row.bakim_maliyet));
-    const parca_maliyet = round2(toNum(row.parca_maliyet));
-    const toplam_litre = round2(toNum(row.toplam_litre));
-    const toplam_maliyet = round2(yakit_maliyet + bakim_maliyet + parca_maliyet);
-
-    const olcum_sayisi = toNum(row.olcum_sayisi);
-    const min_sayac = toNum(row.min_sayac);
-    const max_sayac = toNum(row.max_sayac);
-    const donem_mesafe = olcum_sayisi >= 2 && max_sayac > min_sayac ? round2(max_sayac - min_sayac) : 0;
-    const veri_yeterli = olcum_sayisi >= 2 && donem_mesafe > 0;
-
-    const birim_maliyet = veri_yeterli ? round2(toplam_maliyet / donem_mesafe) : null;
-    const ort_tuketim =
-      veri_yeterli && toplam_litre > 0 && donem_mesafe > 0
-        ? sayac_tipi === 'SMH'
-          ? round2(toplam_litre / donem_mesafe)
-          : round2((toplam_litre / donem_mesafe) * 100)
-        : null;
+    const yakit_maliyet = toNum(row.yakit_maliyet);
+    const bakim_maliyet = toNum(row.bakim_maliyet);
+    const parca_maliyet = toNum(row.parca_maliyet);
+    const toplam_litre = toNum(row.toplam_litre);
+    const toplam_maliyet = toNum(row.toplam_maliyet);
+    const donem_mesafe = toNum(row.donem_mesafe);
+    const veri_yeterli = toNum(row.olcum_sayisi) >= 2 && donem_mesafe > 0;
+    const birim_maliyet = row.birim_maliyet !== null && row.birim_maliyet !== undefined ? toNum(row.birim_maliyet) : null;
+    const ort_tuketim = row.ort_tuketim !== null && row.ort_tuketim !== undefined ? toNum(row.ort_tuketim) : null;
 
     return {
       arac_id: row.arac_id,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Mark from '../../components/Mark.jsx';
 import { useDash, VIEWS } from './context.js';
-import { ROLES, scopeAssets } from '../data/rbac.js';
+import { scopeAssets } from '../data/rbac.js';
 import { useStore } from '../data/store.js';
 import { assetLabel } from '../data/derive.js';
 import { scopeTickets } from '../data/requests.js';
@@ -68,7 +68,7 @@ export function CommandPalette({ open, onClose }) {
 }
 
 function PaletteBox({ onClose }) {
-  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance, logout, toast } = useDash();
+  const { go, openVehicle, compose, navigate, role, logout, toast } = useDash();
   const assets = useStore((s) => s.assets);
   const bildirimler = useStore((s) => s.bildirimler);
   const talepler = useStore((s) => s.talepler);
@@ -98,8 +98,6 @@ function PaletteBox({ onClose }) {
       { grp: 'EYLEM', id: 'a-kvkk', t: '6698 KVKK & Yasal Aydınlatma', hint: '/kvkk', run: () => navigate('/kvkk') },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
       ...(logout ? [{ grp: 'EYLEM', id: 'a-logout', t: 'Güvenli çıkış yap', hint: 'POST /api/users/logout', run: () => logout() }] : []),
-      ...ROLES.map((r) => ({ grp: 'ROL', id: `r-${r.rol}`, t: `${r.etiket} · ${r.alt}`, hint: 'JWT kilitli', run: () => setRoleId(r.rol) })),
-      { grp: 'ROL', id: 'r-fin', t: `hasFinanceAccess → ${!finance}`, hint: finance ? 'FİNANS AÇIK' : 'FİNANS KİLİTLİ', run: () => setFinance(!finance) },
     ];
     const veh = scopeAssets(role, assets).map((a) => ({
       grp: 'VARLIK',
@@ -130,7 +128,7 @@ function PaletteBox({ onClose }) {
     const f = fold(q.trim());
     if (!f) return [...veh.slice(0, 5), ...notifs.slice(0, 3), ...base.slice(0, 12)];
     return [...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
-  }, [q, assets, bildirimler, talepler, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance, logout, toast]);
+  }, [q, assets, bildirimler, talepler, role, go, compose, navigate, openVehicle, logout, toast]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });

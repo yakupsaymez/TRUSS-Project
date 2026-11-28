@@ -5,6 +5,7 @@ const withTransaction = require('../../utils/withTransaction');
 const { logAuditEvent } = require('../../services/auditService');
 const { assignVehicleTx, unassignVehicleTx } = require('../../services/handoverWriteService');
 const { ensureManagerOrgId } = require('./adminHelpers');
+const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
 
 const DURUM_VAL = ['OK', 'KUSURLU', 'KRITIK'];
 const assignSchema = Joi.object({
@@ -30,9 +31,8 @@ const assignSchema = Joi.object({
 
 const handleErr = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
-  if (err.code === '23505') {
-    return res.status(409).json({ code: 'TAX_NUMBER_EXISTS', message: 'Bu vergi numarası başka bir organizasyonda kayıtlı.' });
-  }
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
   return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
 };

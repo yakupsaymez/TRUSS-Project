@@ -36,6 +36,7 @@ yarn-error.log*
 .env.development
 .env.test
 .env.production
+!**/.env.example
 *.pem
 *.key
 *.cert
@@ -54,5 +55,11 @@ public/assets/
 
 # 7. OS & Editor Files & AI Archives
 .DS_Store
+.idea/
+*.iml
+Backend/.local-vault/
+*.jsonl
+transcript*.jsonl
+.system_generated/
 *.map
 .ai/archive/

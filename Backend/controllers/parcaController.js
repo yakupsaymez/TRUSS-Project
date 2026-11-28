@@ -8,7 +8,7 @@ const { createParcaTx, updateParcaTx, deleteParcaTx } = require('../services/par
 
 const dateField = Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date());
 const baseFields = {
-  degisim_araligi_km: Joi.number().integer().min(0).allow(null, '').optional(),
+  degisim_araligi_km: Joi.number().precision(1).min(0).max(99999999999.9).allow(null, '').optional(),
   maliyet: Joi.number().min(0).optional().allow(null),
   notlar: Joi.string().max(1000).optional().allow(null, ''),
 };
@@ -16,14 +16,14 @@ const parcaEkleSchema = Joi.object({
   ...baseFields,
   arac_id: Joi.number().integer().positive().required(),
   parca_adi: Joi.string().trim().min(1).max(120).required(),
-  son_degisim_km: Joi.number().integer().min(0).required(),
+  son_degisim_km: Joi.number().precision(1).min(0).max(99999999999.9).required(),
   son_degisim_tarihi: dateField.required(),
 });
 const parcaGuncelleSchema = Joi.object({
   ...baseFields,
   arac_id: Joi.number().integer().optional(),
   parca_adi: Joi.string().trim().min(1).max(120).optional(),
-  son_degisim_km: Joi.number().integer().min(0).optional(),
+  son_degisim_km: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   son_degisim_tarihi: dateField.optional(),
 }).min(1);
 

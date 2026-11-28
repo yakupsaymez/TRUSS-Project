@@ -1,6 +1,5 @@
 const express = require('express');
 const authMiddleware = require('../middlewares/authMiddleware');
-const { authorizeRoles } = require('../middlewares/rbacMiddleware');
 const { loginRateLimiter, registerRateLimiter } = require('../middlewares/rateLimiter');
 const userController = require('../controllers/userController');
 const userSettingsController = require('../controllers/userSettingsController');
@@ -20,6 +19,6 @@ router.put('/settings/notifications', authMiddleware, userSettingsController.upd
 router.get('/settings/preferences', authMiddleware, userSettingsController.getPreferences);
 router.put('/settings/preferences', authMiddleware, userSettingsController.updatePreferences);
 router.put('/settings/password', authMiddleware, userSettingsController.changePassword);
-router.delete('/settings/account', authMiddleware, authorizeRoles('SYSTEM_ADMIN'), userSettingsController.deleteAccount);
+router.delete('/settings/account', authMiddleware, userSettingsController.deleteAccount);
 
 module.exports = router;

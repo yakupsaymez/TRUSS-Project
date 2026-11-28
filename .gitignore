@@ -1,5 +1,6 @@
 **/node_modules/
 **/.env*
+!**/.env.example
 # Bağımlılıklar
 node_modules/
 dist/
@@ -39,3 +40,8 @@ Backend/.local-vault/
 
 # Google Drive temp sync files
 **/.tmp.driveupload/
+
+# AI Oturum & Transkript İzleri
+*.jsonl
+transcript*.jsonl
+.system_generated/

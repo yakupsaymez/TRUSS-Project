@@ -24,6 +24,7 @@ export const TICKET_STATES = [
   ['COZULDU', 'ÇÖZÜLDÜ'],
 ];
 export const STATE_LABEL = Object.fromEntries(TICKET_STATES);
+export const MIN_ELAPSED_MS = 2500;
 
 const res = (status, code, message, data) => ({ ok: status < 300, status, code, message, data });
 

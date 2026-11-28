@@ -3,7 +3,7 @@ import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Delta, Locked } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
-import { aggregateMonthly, complianceDocs, partsFlat, fillsFlat, WO_LIVE } from '../data/derive.js';
+import { aggregateMonthly, mergeServerTrend, complianceDocs, partsFlat, fillsFlat, WO_LIVE } from '../data/derive.js';
 import { fmtDate, nf, pctDelta, monthLong } from '../data/format.js';
 import TcoSpectrum from '../charts/TcoSpectrum.jsx';
 import FuelCorridor from '../charts/FuelCorridor.jsx';
@@ -22,8 +22,15 @@ export default function Overview() {
   const parts = useMemo(() => partsFlat(live), [live]);
   const fills = useMemo(() => fillsFlat(live), [live]);
   const kmPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'KM'), [assets]);
-  const all = useMemo(() => aggregateMonthly(assets, S.months), [assets, S.months]);
-  const km = useMemo(() => aggregateMonthly(kmPool, S.months), [kmPool, S.months]);
+  const useSrvTrend = finance && role.rol !== 'DRIVER' && Array.isArray(S.aylikTrend) && S.aylikTrend.length > 0;
+  const all = useMemo(() => {
+    const base = aggregateMonthly(assets, S.months);
+    return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'ALL') : base;
+  }, [assets, S.months, useSrvTrend, S.aylikTrend]);
+  const km = useMemo(() => {
+    const base = aggregateMonthly(kmPool, S.months);
+    return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'KM') : base;
+  }, [kmPool, S.months, useSrvTrend, S.aylikTrend]);
   const ids = useMemo(() => new Set(assets.map((a) => a.id)), [assets]);
   const wos = S.is_emirleri.filter((w) => !w.arac_id || ids.has(w.arac_id));
 
@@ -41,7 +48,7 @@ export default function Overview() {
     { k: 'AKTİF VARLIK', v: <>{live.length}<small>/{assets.length}</small></>, sub: `KM ${live.filter((a) => a.sayac_turu === 'KM').length} · SMH ${live.filter((a) => a.sayac_turu === 'SMH').length} · arşiv ${assets.length - live.length}`, spark: all.map((m) => m.n) },
     { k: 'TCO · 12 AY', v: <Money v={tco12} compact />, sub: <>son ay {finance ? <Delta v={pctDelta(last.toplam, prev.toplam)} warnAt={12} /> : <Locked />}</>, spark: all.map((m) => m.toplam), money: true },
     { k: '₺/KM · ARAÇ', v: finance ? nf(kmLast.birim, 2) : <span className="dx-money is-lock">•••</span>, sub: <>{monthLong(kmLast.ym)} {finance ? <Delta v={pctDelta(kmLast.birim, kmPrev.birim)} /> : <Locked />}</>, spark: km.map((m) => m.birim), money: true },
-    { k: 'ŞÜPHELİ DOLUM', v: String(susp).padStart(2, '0'), sub: '+2σ üstü · son 90 g', tone: susp ? 'sig' : '' },
+    { k: 'ŞÜPHELİ DOLUM', v: String(susp).padStart(2, '0'), sub: '+2σ üstü · doğrulanmış dolum', tone: susp ? 'sig' : '' },
     { k: 'GECİKMİŞ BELGE', v: String(overdue).padStart(2, '0'), sub: `kritik ${crit} · yaklaşan ${docs.filter((d) => d.bucket === 'YAKLASAN').length}`, tone: overdue ? 'sig' : crit ? 'amb' : '' },
     { k: 'AÇIK İŞ EMRİ', v: String(openWo.length).padStart(2, '0'), sub: `devam ${openWo.filter((w) => w.durum === 'DEVAM_EDIYOR').length} · yüksek ${openWo.filter((w) => w.oncelik === 'YUKSEK').length}` },
   ];

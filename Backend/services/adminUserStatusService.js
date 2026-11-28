@@ -8,6 +8,9 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
   if (!actor?.user_id) {
     throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
   }
+  if (!actor.org_id) {
+    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  }
   const id = Number(targetId);
   if (!Number.isInteger(id) || id <= 0) {
     throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
@@ -19,35 +22,26 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
   const lockRes = await client.query(
     `SELECT user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version
      FROM users
-     WHERE user_id = $1
+     WHERE user_id = $1 AND org_id = $2
      FOR UPDATE`,
-    [id]
+    [id, actor.org_id]
   );
   if (lockRes.rowCount === 0) {
-    throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+    throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı organizasyonunuzda bulunamadı.');
   }
 
   const target = lockRes.rows[0];
-  if (actor.role !== 'SYSTEM_ADMIN') {
-    if (!actor.org_id || Number(target.org_id) !== Number(actor.org_id)) {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı organizasyonunuzda bulunamadı.');
-    }
-    if (target.role === 'SYSTEM_ADMIN') {
-      throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
-    }
+  if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
   }
 
   if (target.role === 'SYSTEM_ADMIN' && target.aktif_mi !== false && aktifMi === false) {
-    const adminLocks = target.org_id
-      ? await client.query(
-          `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
-          [target.org_id]
-        )
-      : await client.query(
-          `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE ORDER BY user_id ASC FOR UPDATE`
-        );
+    const adminLocks = await client.query(
+      `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
+      [actor.org_id]
+    );
     if (adminLocks.rowCount <= 1) {
-      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki veya sistemdeki son aktif SYSTEM_ADMIN hesabı pasife alınamaz.');
+      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabı pasife alınamaz.');
     }
   }
 
@@ -69,7 +63,7 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
   if (aktifMi === false) {
     const zimmetRes = await client.query(
       `UPDATE arac_sofor_atamalari
-       SET aktif = FALSE, teslim_tarihi = NOW()
+       SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp())
        WHERE sofor_user_id = $1 AND aktif = TRUE`,
       [id]
     );

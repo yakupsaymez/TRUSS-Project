@@ -52,7 +52,7 @@ async function createTestOrg(suffix = 'main') {
 }
 
 async function createTestUser({ orgId = null, role = 'FLEET_MANAGER', tag = 'u', yetkiler = {} } = {}) {
-  const email = `forge_${tag}_${Date.now()}_${Math.floor(Math.random() * 10000)}${TEST_EMAIL_SUFFIX}`;
+  const email = `forge_${String(tag).toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 10000)}${TEST_EMAIL_SUFFIX}`.toLowerCase();
   const hash = await getFastTestHash();
   const res = await pool.query(
     `INSERT INTO users (ad_soyad, email, sifre, org_id, role, yetkiler)
@@ -79,6 +79,7 @@ async function takeExternalSnapshot() {
   const hasWorkOrders = Boolean((await pool.query(`SELECT to_regclass('public.is_emirleri') AS t`)).rows[0]?.t);
   const hasBelge = Boolean((await pool.query(`SELECT to_regclass('public.belge_kasasi') AS t`)).rows[0]?.t);
   const hasHandover = Boolean((await pool.query(`SELECT to_regclass('public.zimmet_muayeneleri') AS t`)).rows[0]?.t);
+  const hasMeterReadings = Boolean((await pool.query(`SELECT to_regclass('public.sayac_okumalari') AS t`)).rows[0]?.t);
   return {
     organizations: await q(`SELECT COUNT(*)::int AS c FROM organizations WHERE unvan NOT LIKE '${TEST_ORG_PREFIX}%'`),
     users: await q(`SELECT COUNT(*)::int AS c FROM users WHERE email NOT LIKE '%${TEST_EMAIL_SUFFIX}'`),
@@ -90,6 +91,7 @@ async function takeExternalSnapshot() {
     is_emirleri_ext: hasWorkOrders ? await q(`SELECT COUNT(*)::int AS c FROM is_emirleri WHERE arac_id NOT IN (${testAracSub})`) : 0,
     belge_kasasi_ext: hasBelge ? await q(`SELECT COUNT(*)::int AS c FROM belge_kasasi WHERE arac_id NOT IN (${testAracSub})`) : 0,
     zimmet_muayeneleri_ext: hasHandover ? await q(`SELECT COUNT(*)::int AS c FROM zimmet_muayeneleri WHERE arac_id NOT IN (${testAracSub})`) : 0,
+    sayac_okumalari_ext: hasMeterReadings ? await q(`SELECT COUNT(*)::int AS c FROM sayac_okumalari WHERE arac_id NOT IN (${testAracSub})`) : 0,
     denetim_ext: await q(`SELECT COUNT(*)::int AS c FROM denetim_kayitlari WHERE COALESCE(kullanici_eposta, '') NOT LIKE '%${TEST_EMAIL_SUFFIX}'`),
   };
 }
@@ -106,12 +108,7 @@ async function cleanupTestSuite() {
       [orgIds, userIds]
     )).rows.map((r) => r.arac_id);
 
-    await client.query(
-      `DELETE FROM denetim_kayitlari WHERE kullanici_eposta LIKE $1 OR org_id = ANY($2::int[]) OR user_id = ANY($3::int[])`,
-      [`%${TEST_EMAIL_SUFFIX}`, orgIds, userIds]
-    );
-    await client.query(`DELETE FROM bildirim_olaylari WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [userIds, orgIds]);
-    await client.query(`DELETE FROM yakit_anomalileri WHERE arac_id = ANY($1::int[])`, [aracIds]);
+    // Ters-topolojik silim sırası (ON DELETE RESTRICT 23503 zırhı)
     const hasHandover = Boolean((await client.query(`SELECT to_regclass('public.zimmet_muayeneleri') AS t`)).rows[0]?.t);
     if (hasHandover) {
       await client.query(`DELETE FROM zimmet_muayeneleri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
@@ -121,14 +118,25 @@ async function cleanupTestSuite() {
     if (hasBelge) {
       await client.query(`DELETE FROM belge_kasasi WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
     }
+    await client.query(`DELETE FROM yakit_anomalileri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
+    const hasMeterReadings = Boolean((await client.query(`SELECT to_regclass('public.sayac_okumalari') AS t`)).rows[0]?.t);
+    if (hasMeterReadings) {
+      await client.query(`DELETE FROM sayac_okumalari WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[]) OR okuyan_user_id = ANY($3::int[])`, [aracIds, orgIds, userIds]);
+    }
+    await client.query(`DELETE FROM yakitlar WHERE arac_id = ANY($1::int[])`, [aracIds]);
+    await client.query(`DELETE FROM bakimlar WHERE arac_id = ANY($1::int[])`, [aracIds]);
     const hasWo = Boolean((await client.query(`SELECT to_regclass('public.is_emirleri') AS t`)).rows[0]?.t);
     if (hasWo) {
       await client.query(`DELETE FROM is_emirleri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
     }
     await client.query(`DELETE FROM parca_takip WHERE arac_id = ANY($1::int[])`, [aracIds]);
-    await client.query(`DELETE FROM yakitlar WHERE arac_id = ANY($1::int[])`, [aracIds]);
-    await client.query(`DELETE FROM bakimlar WHERE arac_id = ANY($1::int[])`, [aracIds]);
-    await client.query(`DELETE FROM araclar WHERE arac_id = ANY($1::int[])`, [aracIds]);
+    await client.query(`DELETE FROM bildirim_olaylari WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[]) OR arac_id = ANY($3::int[])`, [userIds, orgIds, aracIds]);
+    await client.query(
+      `DELETE FROM denetim_kayitlari WHERE kullanici_eposta LIKE $1 OR org_id = ANY($2::int[]) OR user_id = ANY($3::int[])`,
+      [`%${TEST_EMAIL_SUFFIX}`, orgIds, userIds]
+    );
+    await client.query(`DELETE FROM geri_bildirimler WHERE org_id = ANY($1::int[]) OR user_id = ANY($2::int[])`, [orgIds, userIds]);
+    await client.query(`DELETE FROM araclar WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
     await client.query(`DELETE FROM users WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [userIds, orgIds]);
     await client.query(`DELETE FROM organizations WHERE org_id = ANY($1::int[])`, [orgIds]);
     await client.query('COMMIT');

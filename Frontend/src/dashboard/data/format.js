@@ -1,3 +1,5 @@
+import { parseTrDecimal } from '../lib/parseMeter.js';
+
 /**
  * Biçim + takvim yardımcıları.
  * Tüm vade hesapları TAKVİM GÜNÜ olarak, UTC+3 (Europe/Istanbul) "bugün"üne göre yapılır:
@@ -23,10 +25,11 @@ export const monthLong = (ym) => `${monthLabel(ym)} ${ym.slice(0, 4)}`;
 export const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—');
 export const fmtShort = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '—');
 
-export const nf = (v, d = 0) =>
-  v == null || Number.isNaN(v) || !Number.isFinite(v)
-    ? '—'
-    : v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const nf = (v, d = null) => {
+  if (v == null || Number.isNaN(v) || !Number.isFinite(v)) return '—';
+  const frac = d !== null ? d : (Number.isInteger(v) ? 0 : 1);
+  return v.toLocaleString('tr-TR', { minimumFractionDigits: frac, maximumFractionDigits: frac });
+};
 
 export const signed = (v, d = 1) => {
   if (v == null || !Number.isFinite(v)) return '—';
@@ -55,12 +58,10 @@ export function relTime(iso, now = Date.now()) {
   return `${Math.round(s / 86400)} g önce`;
 }
 
-/** "214.882" / "8412,5" gibi Türkçe girişleri sayıya çevirir. */
+/** "214.882" / "6420,4" / "6420.4" gibi Türkçe ve noktalı girişleri sayıya çevirir. */
 export function parseNum(raw) {
-  if (raw == null) return NaN;
-  const s = String(raw).trim().replace(/\s/g, '');
-  if (!/^[0-9.,]+$/.test(s)) return NaN;
-  return Number(s.replace(/\./g, '').replace(',', '.'));
+  const n = parseTrDecimal(raw);
+  return n === null ? NaN : n;
 }
 
 /** ISO zaman damgasını UTC+3 duvar saatine çevirir (GG.AA.YYYY SS:DD). */

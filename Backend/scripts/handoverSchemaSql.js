@@ -14,7 +14,8 @@ const HANDOVER_SCHEMA_SQL = `
       SELECT c.conname, pg_get_constraintdef(c.oid) AS def
       FROM pg_constraint c
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
-      WHERE c.conrelid = 'belge_kasasi'::regclass
+      WHERE c.conrelid = to_regclass(current_schema() || '.belge_kasasi')
+        AND c.connamespace = current_schema()::regnamespace
         AND c.contype = 'c'
         AND a.attname = 'varlik_tipi'
         AND array_length(c.conkey, 1) = 1

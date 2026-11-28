@@ -120,11 +120,15 @@ describe('V3-M1 (ADR-44): bootstrap-admin, SHA-256 Homepage Seal & Design Gate T
     await pool.query(`CREATE SCHEMA "${conflictSchema}"`);
     try {
       await runMigrations(pool, { schema: conflictSchema });
+      const orgRes = await pool.query(
+        `INSERT INTO "${conflictSchema}".organizations (unvan, plan_tipi, aktif)
+         VALUES ('Çakışma Test Kurumu', 'ENTERPRISE', TRUE) RETURNING org_id`
+      );
       const hash = await bcrypt.hash('ExistingFleetMgr#123', 4);
       await pool.query(
-        `INSERT INTO "${conflictSchema}".users (ad_soyad, email, sifre, role, aktif_mi)
-         VALUES ('Mevcut Müdür', 'taken@trussfleet.com', $1, 'FLEET_MANAGER', TRUE)`,
-        [hash]
+        `INSERT INTO "${conflictSchema}".users (ad_soyad, email, sifre, org_id, role, aktif_mi)
+         VALUES ('Mevcut Müdür', 'taken@trussfleet.com', $1, $2, 'FLEET_MANAGER', TRUE)`,
+        [hash, orgRes.rows[0].org_id]
       );
 
       await assert.rejects(

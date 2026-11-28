@@ -6,6 +6,14 @@ const MIGRATE_LOCK_KEY = [1414681939, 1];
 
 const SCHEMA_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+const LEGACY_PG_BUG01_CHECKSUMS = Object.freeze({
+  '001_v21_mp1r_contract': 'ec3b39f78eda15fafcaa755a0667bafb91ef4510393776e0e254b0168db30626',
+  '005_v22_anomaly_table': 'bc20df40b55177292b48aabb679aaddefac8a991a9ea4193761f8ac4e11a3874',
+  '007_forge_m1_integrity': '45127d21356c04109a0b71e3ea52a7b35ebbd3472ad3339baf666bb84ad3159b',
+  '010_v23_handover_inspection': 'd7a4ad4d22215f81ab311a83d7a1d1536890825be27bd58f79b36eb09648c2ea',
+  '012_v251_support_chat_and_leads': 'aa3d64f1a3c1b996a91ad20dd4d6b3c858c644ae7cd242aa49f80ed0f413d3c0',
+});
+
 const computeChecksum = (sql) =>
   crypto
     .createHash('sha256')
@@ -51,11 +59,19 @@ async function runMigrations(targetPool = defaultPool, options = {}) {
     for (const migration of MIGRATIONS) {
       const checksum = computeChecksum(migration.sql);
       if (existingMap.has(migration.version)) {
-        if (existingMap.get(migration.version) !== checksum) {
-          throw Object.assign(
-            new Error(`Migrasyon checksum uyuşmazlığı: ${migration.version}`),
-            { code: 'MIGRATION_CHECKSUM_MISMATCH', version: migration.version }
-          );
+        const prevChecksum = existingMap.get(migration.version);
+        if (prevChecksum !== checksum) {
+          if (LEGACY_PG_BUG01_CHECKSUMS[migration.version] === prevChecksum) {
+            await lockClient.query(
+              `UPDATE ${migrationsTable} SET checksum = $2 WHERE version = $1`,
+              [migration.version, checksum]
+            );
+          } else {
+            throw Object.assign(
+              new Error(`Migrasyon checksum uyuşmazlığı: ${migration.version}`),
+              { code: 'MIGRATION_CHECKSUM_MISMATCH', version: migration.version }
+            );
+          }
         }
         skipped.push(migration.version);
         continue;

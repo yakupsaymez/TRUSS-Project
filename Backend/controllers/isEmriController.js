@@ -52,7 +52,7 @@ const updateSchema = Joi.object({
 const completeSchema = Joi.object({
   tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
   sayac_degeri: Joi.number().min(0).max(2147483647).required(),
-  tutar: Joi.number().min(0).max(999999999.99).required(),
+  tutar: Joi.number().min(0).max(999999999.99).allow(null).optional(),
   islem_tipi: Joi.string().trim().max(150).allow('', null).optional(),
   servis_adi: Joi.string().trim().max(120).allow('', null).optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),

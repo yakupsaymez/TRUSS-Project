@@ -157,7 +157,7 @@ export default function FieldMap() {
                 <Tag tone={cs === 'GECERSIZ_0_0' ? 'sig' : 'amb'}>{cs}</Tag>
                 <code className="dx-orphans__raw">{rawCoord(a)}</code>
                 <p>
-                  {COORD_REASON[cs]} · son bildirim {relTime(a.konum_zamani)}
+                  {COORD_REASON[cs]} · son bildirim {a.konum_zamani ? relTime(a.konum_zamani) : 'Bildirim yok'}
                 </p>
                 <button
                   type="button"

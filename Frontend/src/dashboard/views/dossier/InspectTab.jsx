@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
-import { fmtDate } from '../../data/format.js';
+import { fmtDate, nf } from '../../data/format.js';
 import { defaultTermin } from '../../data/api.js';
+import { can } from '../../data/rbac.js';
 
 const sevTone = { AĞIR: 'sig', ORTA: 'amb', HAFİF: 'mute' };
 
@@ -66,11 +67,13 @@ function Blueprint({ machine, defects }) {
 }
 
 export default function InspectTab({ a }) {
-  const { compose } = useDash();
-  const list = a.zimmet_muayeneleri;
+  const { compose, role } = useDash();
+  const list = a.zimmet_muayeneleri || [];
   const [sel, setSel] = useState(list[list.length - 1]?.id || null);
   const ins = list.find((m) => m.id === sel) || list[0];
   if (!ins) return <p className="dx-empty">Bu varlık için kayıtlı zimmet muayenesi bulunmuyor.</p>;
+  const canOpenWo = can(role, 'is_emri.ac') && a.durum !== 'ARSIV';
+
   return (
     <div className="dx-stack">
       <div className="dx-insp__tabs" role="tablist" aria-label="Muayeneler">
@@ -84,7 +87,7 @@ export default function InspectTab({ a }) {
                 {m.id} · {fmtDate(m.tarih)}
               </span>
               <small>
-                {m.kusurlar.length} kusur · {m.foto_sayisi} foto
+                {m.kusurlar.length} kusur · {m.foto_sayisi} belge
               </small>
             </button>
           ))}
@@ -98,8 +101,10 @@ export default function InspectTab({ a }) {
               <dd>{ins.surucu}</dd>
             </div>
             <div>
-              <dt>İmza özeti</dt>
-              <dd className="mono-s">sha256:{ins.imza_ozeti}…</dd>
+              <dt>Muayene sayacı · Sonuç</dt>
+              <dd className="mono-s">
+                {ins.sayac_degeri != null ? `${nf(ins.sayac_degeri)} ${a.sayac_turu}` : '—'} · {ins.genel_sonuc}
+              </dd>
             </div>
           </dl>
           <ol className="dx-defects">
@@ -112,44 +117,36 @@ export default function InspectTab({ a }) {
                     {d.not} · {d.seviye}
                   </small>
                 </span>
-                <button
-                  type="button"
-                  className="dx-btn dx-btn--xs dx-btn--line"
-                  onClick={() =>
-                    compose({
-                      arac_id: a.id,
-                      baslik: `${d.bolge} — ${d.not.toLowerCase()} (zimmet muayenesi)`,
-                      kategori: 'MUAYENE_KUSURU',
-                      oncelik: d.seviye === 'AĞIR' ? 'YUKSEK' : 'NORMAL',
-                      termin: defaultTermin(d.seviye === 'AĞIR' ? 3 : 10),
-                      kaynak: `Zimmet muayenesi ${ins.id}`,
-                      aciklama: `${ins.tur} muayenesinde işaretlendi (${fmtDate(ins.tarih)}, ${ins.surucu}). Seviye: ${d.seviye}.`,
-                    })
-                  }
-                >
-                  İŞ EMRİ →
-                </button>
+                {canOpenWo && (
+                  <button
+                    type="button"
+                    className="dx-btn dx-btn--xs dx-btn--line"
+                    onClick={() =>
+                      compose({
+                        arac_id: a.id,
+                        baslik: `${d.bolge} — ${String(d.not).toLowerCase()} (zimmet muayenesi)`,
+                        kategori: 'MUAYENE_KUSURU',
+                        oncelik: d.seviye === 'AĞIR' ? 'YUKSEK' : 'NORMAL',
+                        termin: defaultTermin(d.seviye === 'AĞIR' ? 3 : 10),
+                        kaynak: `Zimmet muayenesi ${ins.id}`,
+                        aciklama: `${ins.tur} muayenesinde işaretlendi (${fmtDate(ins.tarih)}, ${ins.surucu}). Seviye: ${d.seviye}.`,
+                      })
+                    }
+                  >
+                    İŞ EMRİ →
+                  </button>
+                )}
               </li>
             ))}
             {!ins.kusurlar.length && <li className="dx-empty">Kusur işaretlenmedi · temiz teslim.</li>}
           </ol>
+          <p className="dx-axcap">
+            {ins.foto_sayisi > 0
+              ? `Bu muayeneye bağlı ${ins.foto_sayisi} doğrulama görseli Belge Kasası sekmesinde saklanmaktadır.`
+              : 'Bu muayene kaydına yüklenmiş fotoğraf bulunmuyor.'}
+          </p>
         </div>
       </div>
-      <div className="dx-photos" aria-label="Muayene fotoğrafları">
-        {Array.from({ length: ins.foto_sayisi }, (_, k) => {
-          const d = ins.kusurlar[k];
-          return (
-            <figure key={k} className={`dx-photo ${d ? 'is-def' : ''}`}>
-              <span className="dx-photo__img" style={{ '--a': `${(k * 47) % 360}deg` }} aria-hidden="true" />
-              <figcaption>
-                <b>F-{String(k + 1).padStart(2, '0')}</b>
-                {d ? `KUSUR #${k + 1}` : ['ön', 'sol', 'sağ', 'arka', 'kabin', 'sayaç', 'iç', 'şasi'][k % 8]}
-              </figcaption>
-            </figure>
-          );
-        })}
-      </div>
-      <p className="dx-axcap">Fotoğraflar S3 kasasında SigV4 imzalı tutulur; önizleme küçük resimleri prosedüreldir.</p>
     </div>
   );
 }

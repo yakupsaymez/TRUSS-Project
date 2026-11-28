@@ -3,7 +3,7 @@ const { tarihStr, ileriTarihMi } = require('./dateUtils');
 const MAX_ROWS = 1000;
 const MAX_LITRE = 99999999.99;
 const MAX_TUTAR = 9999999999.99;
-const MAX_KM = 2147483647;
+const MAX_KM = 99999999999.9;
 const TR_CHAR_MAP = { ç: 'c', Ç: 'c', ğ: 'g', Ğ: 'g', ı: 'i', İ: 'i', I: 'i', ö: 'o', Ö: 'o', ş: 's', Ş: 's', ü: 'u', Ü: 'u' };
 
 const HEADER_GROUPS = [
@@ -128,11 +128,23 @@ const parseLocaleNumber = (raw) => {
 const parseKmValue = (raw) => {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return { error: null, value: null };
-  let s = trimmed.replace(/\s+/g, '').replace(/([.,]0{1,2})$/, '');
-  if (/^\d+(?:[.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');
-  if (!/^\d+$/.test(s)) return { error: 'GECERSIZ_KM', value: null };
-  const n = Number(s);
-  return Number.isSafeInteger(n) && n >= 0 && n <= MAX_KM ? { error: null, value: n } : { error: 'GECERSIZ_KM', value: null };
+  const s = trimmed.replace(/\s+/g, '');
+  let normalized = null;
+  if (/^\d+$/.test(s)) {
+    normalized = s;
+  } else if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(s)) {
+    normalized = s.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(s)) {
+    normalized = s.replace(/,/g, '');
+  } else if (/^\d+[.,]\d{1,2}$/.test(s)) {
+    normalized = s.replace(',', '.');
+  }
+  if (normalized === null) return { error: 'GECERSIZ_KM', value: null };
+  const n = Number(normalized);
+  if (!Number.isFinite(n) || n < 0 || n > MAX_KM) return { error: 'GECERSIZ_KM', value: null };
+  const scaled = Math.round(n * 10);
+  if (Math.abs(n * 10 - scaled) > 1e-6) return { error: 'GECERSIZ_KM', value: null };
+  return { error: null, value: scaled / 10 };
 };
 
 const parseRowFields = (satir_no, cells, colMap) => {

@@ -31,11 +31,11 @@ router.get('/', authMiddleware, getAllYakitlar);
 router.post('/toplu-onizleme', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, previewYakitImport);
 router.post('/toplu-aktar', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, commitYakitImport);
 router.get('/anomaliler', authMiddleware, requirePermission('finans'), getYakitAnomalileri);
-router.post('/anomaliler/tara', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), scanYakitAnomalileri);
-router.patch('/anomaliler/:id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), updateYakitAnomaliDurum);
+router.post('/anomaliler/tara', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), scanYakitAnomalileri);
+router.patch('/anomaliler/:id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), updateYakitAnomaliDurum);
 router.get('/arac/:arac_id', authMiddleware, getYakitlarByArac);
 router.post('/', authMiddleware, requirePermission('yakit'), createYakit);
-router.put('/:yakit_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), updateYakit);
-router.delete('/:yakit_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), deleteYakit);
+router.put('/:yakit_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), updateYakit);
+router.delete('/:yakit_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), deleteYakit);
 
 module.exports = router;

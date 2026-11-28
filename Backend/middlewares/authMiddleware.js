@@ -33,6 +33,9 @@ const authMiddleware = async (req, res, next) => { // Korunan rotalar için asyn
     }
 
     const row = result.rows[0]; // DB'deki güncel kullanıcı kaydını alır.
+    if (typeof row.email === 'string' && row.email.endsWith('@anon.truss.local')) {
+      return res.status(401).json({ message: 'Oturum geçersiz kılındı', code: 'TOKEN_REVOKED' });
+    }
     if (row.aktif_mi === false) {
       return res.status(403).json({
         code: 'ACCOUNT_DISABLED',

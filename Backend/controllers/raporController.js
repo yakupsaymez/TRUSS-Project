@@ -31,7 +31,7 @@ const sendCsv = (res, result) => {
 
 const runJson = (fn, label) => async (req, res) => {
   try {
-    return res.status(200).json(await fn(req.user));
+    return res.status(200).json(await fn(req.user, req.query || {}));
   } catch (err) {
     return handleError(res, err, label);
   }

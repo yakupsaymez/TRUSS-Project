@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
 import useAuthStore from '@/store/useAuthStore';
-import useVehicleStore from '@/store/useVehicleStore';
 import CommandStage from './CommandStage.jsx';
 import { DashCtx, VIEWS } from './shell/context.js';
 import { Rail, CommandPalette, Toasts } from './shell/Shell.jsx';
@@ -40,14 +39,14 @@ export default function Dashboard({ path, navigate }) {
   const token = useAuthStore((s) => s.token);
   const logoutAuth = useAuthStore((s) => s.logout);
 
-  useLiveCommandData(authUser, token, navigate);
+  const retryLoad = useLiveCommandData(authUser, token, navigate);
 
   const roleId = authUser?.role || 'FLEET_MANAGER';
   const finance = resolveHasFinanceAccess(authUser);
   const role = useMemo(() => {
-    const base = makeRole(roleId, finance);
+    const base = makeRole(roleId, finance, authUser?.yetkiler);
     return authUser?.role === 'DRIVER' ? { ...base, surucu_id: `DRV-${authUser.user_id}` } : base;
-  }, [roleId, finance, authUser?.role, authUser?.user_id]);
+  }, [roleId, finance, authUser?.role, authUser?.user_id, authUser?.yetkiler]);
 
   const user = useMemo(
     () =>
@@ -85,24 +84,9 @@ export default function Dashboard({ path, navigate }) {
 
   const logout = useCallback(async () => {
     await logoutAuth();
-    useVehicleStore.getState().reset();
     resetLiveStore();
     navigate('/login');
   }, [logoutAuth, navigate]);
-
-  const setRoleId = useCallback(
-    (id) => {
-      if (id === roleId) return;
-      toast({ status: 403, code: 'OTURUM_MUHURLU', message: `Canlı oturumda rol JWT ile kilitlidir (${roleId}). Farklı rol için çıkış yapıp ilgili hesapla giriş yapın.` });
-    },
-    [roleId, toast]
-  );
-  const setFinance = useCallback(
-    () => {
-      toast({ status: 403, code: 'FINANS_YETKISI_MUHURLU', message: `hasFinanceAccess = ${finance} · yetki sunucu tarafından doğrulanır.` });
-    },
-    [finance, toast]
-  );
 
   const openVehicle = useCallback((id, opts = {}) => {
     setDossier({ id, tab: opts.tab || 'sayac', fill: opts.fill || null, t: Date.now() });
@@ -156,9 +140,10 @@ export default function Dashboard({ path, navigate }) {
   }, []);
 
   const liveReady = useStore((s) => s.liveReady);
+  const loadError = useStore((s) => s.loadError);
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, logout, liveReady, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true) }),
-    [theme, setTheme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, logout, liveReady, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets]
+    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true) }),
+    [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets]
   );
 
   return (
@@ -170,6 +155,19 @@ export default function Dashboard({ path, navigate }) {
           <main className="dx-main db-main" ref={mainRef} id="dx-main" tabIndex={-1}>
             <TopBar />
             <div className="db-body db-content">
+              {loadError && (
+                <div className="dx-panel fig" role="alert" data-testid="live-load-error">
+                  <div className="dx-pb">
+                    <p className="dx-verdict is-err">
+                      <b>{loadError.status || 503} · {loadError.code || 'LOAD_ERROR'}</b>{' '}
+                      {loadError.message}{' '}
+                      <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={retryLoad} data-testid="live-retry-btn">
+                        YENİDEN DENE
+                      </button>
+                    </p>
+                  </div>
+                </div>
+              )}
               <View key={view.key} />
             </div>
           </main>

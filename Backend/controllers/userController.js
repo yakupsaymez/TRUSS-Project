@@ -6,19 +6,25 @@ const { getJwtSecret } = require('../utils/jwtSecret');
 const { hasFinanceAccess } = require('../services/docVaultHelpers');
 
 // KAYIT METODU (Register - Multi-Tenant & RBAC)
+const FOUNDER_PERMISSIONS = '{"yakit":true,"bakim":true,"finans":true,"zimmet":true,"envanter":true,"ekip":true}';
+
 const register = async (req, res) => {
   const schema = Joi.object({
-    ad_soyad: Joi.string().min(3).required(),
-    email: Joi.string().email({ tlds: { allow: false } }).required(),
-    sifre: Joi.string().min(6).required(),
+    unvan: Joi.string().trim().min(2).max(200).required(),
+    vergi_no: Joi.string().trim().pattern(/^\d{10,11}$/).allow('', null).optional(),
+    ad_soyad: Joi.string().trim().min(3).max(120).required(),
+    email: Joi.string().trim().email({ tlds: { allow: false } }).required(),
+    sifre: Joi.string().min(6).max(128).required(),
   });
 
-  const { error, value } = schema.validate(req.body);
+  const { error, value } = schema.validate(req.body || {});
   if (error) {
     return res.status(400).json({ message: error.details[0].message });
   }
 
-  const { ad_soyad, email, sifre } = value;
+  const { unvan, vergi_no, ad_soyad, email, sifre } = value;
+  const normalizedUnvan = unvan.trim();
+  const normalizedVergiNo = vergi_no ? vergi_no.trim() : null;
   let client = null;
   let settled = false;
 
@@ -27,33 +33,51 @@ const register = async (req, res) => {
     await client.query('BEGIN');
 
     const hashedPassword = await bcrypt.hash(sifre, 10);
-    const varsayilanFiloAdi = `${ad_soyad.trim()} Filosu`;
 
-    // 1. Varsayılan organizasyonu (filoyu) oluştur
+    // 1. Yeni kurumu (kiracıyı) zorunlu unvan ile oluştur
     const orgResult = await client.query(
-      `INSERT INTO organizations (unvan, plan_tipi, aktif)
-       VALUES ($1, 'ENTERPRISE', TRUE)
-       RETURNING org_id, unvan`,
-      [varsayilanFiloAdi]
+      `INSERT INTO organizations (unvan, vergi_no, plan_tipi, aktif)
+       VALUES ($1, $2, 'ENTERPRISE', TRUE)
+       RETURNING org_id, unvan, vergi_no`,
+      [normalizedUnvan, normalizedVergiNo]
     );
-    const org_id = orgResult.rows[0].org_id;
+    const org = orgResult.rows[0];
+    const org_id = org.org_id;
 
-    // 2. Kullanıcıyı FLEET_MANAGER rolü ve org_id ile kaydet
+    // 2. Kurucu kullanıcıyı SYSTEM_ADMIN rolü ve tam 6 yetkiyle kaydet
     const normalizedEmail = email.trim().toLowerCase();
     const userResult = await client.query(
       `INSERT INTO users (ad_soyad, email, sifre, org_id, role, yetkiler)
-       VALUES ($1, $2, $3, $4, 'FLEET_MANAGER', '{"yakit":true,"bakim":true,"finans":true}'::jsonb)
-       RETURNING user_id, ad_soyad, email, org_id, role, yetkiler, kayit_tarihi`,
-      [ad_soyad.trim(), normalizedEmail, hashedPassword, org_id]
+       VALUES ($1, $2, $3, $4, 'SYSTEM_ADMIN', $5::jsonb)
+       RETURNING user_id, ad_soyad, email, org_id, role, yetkiler, aktif_mi, token_version, kayit_tarihi`,
+      [ad_soyad.trim(), normalizedEmail, hashedPassword, org_id, FOUNDER_PERMISSIONS]
     );
+    const createdUser = userResult.rows[0];
 
     await client.query('COMMIT');
     settled = true;
 
+    const payload = {
+      user_id: createdUser.user_id,
+      email: createdUser.email,
+      org_id: createdUser.org_id,
+      role: createdUser.role,
+      tv: Number(createdUser.token_version ?? 0),
+    };
+    const token = jwt.sign(payload, getJwtSecret(), { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
+
     return res.status(201).json({
       message: 'Kullanıcı ve filo başarıyla kaydedildi.',
-      user: userResult.rows[0],
-      organization: orgResult.rows[0],
+      token,
+      user: {
+        ...createdUser,
+        org_unvan: org.unvan,
+        org_vergi_no: org.vergi_no || null,
+        aktif_mi: createdUser.aktif_mi !== false,
+        token_version: Number(createdUser.token_version ?? 0),
+        hasFinanceAccess: true,
+      },
+      organization: org,
     });
   } catch (err) {
     if (client && !settled) {
@@ -61,7 +85,10 @@ const register = async (req, res) => {
       settled = true;
     }
     if (err.code === '23505') {
-      return res.status(409).json({ message: 'Bu email zaten kayıtlı.' });
+      if (err.constraint === 'organizations_vergi_no_key') {
+        return res.status(409).json({ code: 'TAX_NUMBER_EXISTS', message: 'Bu vergi numarası başka bir kurumda kayıtlı.' });
+      }
+      return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Bu email zaten kayıtlı.' });
     }
     console.error('Kayıt hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
@@ -93,7 +120,7 @@ const login = async (req, res) => {
       `SELECT u.*, o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
        FROM users u
        LEFT JOIN organizations o ON o.org_id = u.org_id
-       WHERE LOWER(u.email) = $1
+       WHERE u.email = $1
        LIMIT 1`,
       [normalizedEmail]
     );

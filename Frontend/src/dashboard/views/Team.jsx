@@ -3,7 +3,7 @@ import { Panel, ViewHead, Tag, Switch, Forbidden } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { can, ROLES, ROLE_IDS, PERM_CATALOG, scopeAssets } from '../data/rbac.js';
 import { updateUser } from '../data/api.js';
-import { relTime } from '../data/format.js';
+import { fmtDate } from '../data/format.js';
 
 const roleTone = { SYSTEM_ADMIN: 'sig', FLEET_MANAGER: 'ok', DRIVER: 'mute' };
 const mark = (rol, perm) => can({ rol }, perm);
@@ -13,7 +13,7 @@ const mark = (rol, perm) => can({ rol }, perm);
  * aktif_mi=false → sonraki istekte 403 ACCOUNT_DISABLED · son aktif SYSTEM_ADMIN → 409 LAST_SYSTEM_ADMIN.
  */
 export default function Team() {
-  const { role, toast, navigate, user: me, openVehicle } = useDash();
+  const { role, toast, user: me, openVehicle } = useDash();
   const ekip = useStore((s) => s.ekip);
   const assets = useStore((s) => s.assets);
   const admin = can(role, 'ekip.yonet');
@@ -48,15 +48,6 @@ export default function Team() {
     toast(r);
   };
 
-  const tryLogin = (u) => {
-    if (!u.aktif_mi) {
-      toast({ status: 403, code: 'ACCOUNT_DISABLED', message: `${u.ad} · aktif_mi = false · oturum reddedildi` });
-      if (me?.user_id && u.user_id === me.user_id) navigate('/login?reason=disabled');
-    } else {
-      toast({ status: 200, code: 'OTURUM_GECERLI', message: `${u.ad} · token_version ${u.token_version} · ${u.rol}${u.finans ? ' · finans' : ''}` });
-    }
-  };
-
   const openDriverAsset = (plaka) => {
     const found = assets.find((a) => a.kod === plaka || a.plaka === plaka);
     if (found) openVehicle(found.id, { tab: 'zimmet' });
@@ -87,7 +78,7 @@ export default function Team() {
         }
       />
       <Panel code="TEAM.01" title="Hesaplar" sub="PUT /api/admin/users/:id/role · permissions · PATCH status · token_version++" bodyClass="dx-pb--flush">
-        {!admin && <p className="dx-lockline">FLEET_MANAGER salt-okunur görür · mutasyon → 403 · ekip.yonet yalnız SYSTEM_ADMIN</p>}
+        {!admin && <p className="dx-lockline">ekip.yonet yetkisi kapalı · tablo salt-okunur modda</p>}
         <div className="dx-tablewrap">
           <table className="dx-table">
             <thead>
@@ -97,15 +88,17 @@ export default function Team() {
                 <th>Finans</th>
                 <th>aktif_mi</th>
                 <th className="c-num c-h1">token_v</th>
-                <th className="c-h2">Son giriş</th>
+                <th className="c-h2">Kayıt tarihi</th>
                 <th className="c-act">
-                  <span className="dx-sr">Eylem</span>
+                  <span className="dx-sr">Zimmet</span>
                 </th>
               </tr>
             </thead>
             <tbody>
               {ekip.map((u) => {
                 const last = u.rol === 'SYSTEM_ADMIN' && u.aktif_mi && admins <= 1;
+                const lockedTarget = !admin || (role.rol !== 'SYSTEM_ADMIN' && u.rol === 'SYSTEM_ADMIN');
+                const assignableRoles = role.rol === 'SYSTEM_ADMIN' ? ROLE_IDS : ROLE_IDS.filter((r) => r !== 'SYSTEM_ADMIN');
                 return (
                   <tr key={u.id} className={`${u.aktif_mi ? '' : 'is-arch'} ${me?.id === u.id ? 'is-me' : ''}`}>
                     <td>
@@ -120,11 +113,11 @@ export default function Team() {
                       </span>
                     </td>
                     <td>
-                      {admin ? (
+                      {!lockedTarget && me?.id !== u.id ? (
                         <label className="dx-select dx-select--xs">
                           <span className="dx-sr">{u.ad} rolü</span>
                           <select value={u.rol} onChange={(e) => patch(u, { rol: e.target.value })}>
-                            {ROLE_IDS.map((r) => (
+                            {assignableRoles.map((r) => (
                               <option key={r} value={r}>
                                 {r}
                               </option>
@@ -137,23 +130,21 @@ export default function Team() {
                       {last && <small className="dx-sub is-sig">409 LAST_SYSTEM_ADMIN korumalı</small>}
                     </td>
                     <td>
-                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={!admin || u.rol === 'SYSTEM_ADMIN'} onChange={(v) => patch(u, { finans: v })} />
+                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={lockedTarget || u.rol === 'SYSTEM_ADMIN' || me?.id === u.id} onChange={(v) => patch(u, { finans: v })} />
                     </td>
                     <td>
-                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={!admin} onChange={(v) => patch(u, { aktif_mi: v })} />
+                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={lockedTarget} onChange={(v) => patch(u, { aktif_mi: v })} />
                       <small className="dx-sub">{u.aktif_mi ? 'AKTİF' : '403 ACCOUNT_DISABLED'}</small>
                     </td>
                     <td className="c-num c-h1 c-mono">{u.token_version}</td>
-                    <td className="c-h2">{relTime(u.son_giris)}</td>
+                    <td className="c-h2">{u.kayit_tarihi ? fmtDate(u.kayit_tarihi) : '—'}</td>
                     <td className="c-act">
                       {u.zimmet_plaka ? (
                         <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDriverAsset(u.zimmet_plaka)}>
                           {u.zimmet_plaka} →
                         </button>
                       ) : (
-                        <button type="button" className={`dx-btn dx-btn--xs ${u.aktif_mi ? 'dx-btn--ghost' : 'dx-btn--sig'}`} onClick={() => tryLogin(u)}>
-                          OTURUM DENE
-                        </button>
+                        <span className="dx-dim">—</span>
                       )}
                     </td>
                   </tr>

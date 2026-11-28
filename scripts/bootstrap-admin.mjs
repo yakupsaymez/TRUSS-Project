@@ -153,7 +153,7 @@ export async function bootstrapSystemAdmin(options = {}) {
     }
 
     const emailConflict = await client.query(
-      'SELECT user_id, role, aktif_mi FROM users WHERE LOWER(email) = $1 LIMIT 1',
+      'SELECT user_id, role, aktif_mi FROM users WHERE email = $1 LIMIT 1',
       [email]
     );
     if (emailConflict.rowCount > 0) {
@@ -165,12 +165,23 @@ export async function bootstrapSystemAdmin(options = {}) {
       );
     }
 
+    let orgId = (await client.query('SELECT org_id FROM organizations ORDER BY org_id ASC LIMIT 1')).rows[0]?.org_id || null;
+    if (!orgId) {
+      orgId = (
+        await client.query(
+          `INSERT INTO organizations (unvan, plan_tipi, aktif)
+           VALUES ('TRUSS Merkez Kurumu', 'ENTERPRISE', TRUE)
+           RETURNING org_id`
+        )
+      ).rows[0].org_id;
+    }
+
     const hashedPassword = await bcrypt.hash(password, bcryptRounds);
     const insRes = await client.query(
-      `INSERT INTO users (ad_soyad, email, sifre, org_id, role, aktif_mi)
-       VALUES ($1, $2, $3, NULL, 'SYSTEM_ADMIN'::user_role_type, TRUE)
+      `INSERT INTO users (ad_soyad, email, sifre, org_id, role, yetkiler, aktif_mi)
+       VALUES ($1, $2, $3, $4, 'SYSTEM_ADMIN'::user_role_type, '{"yakit":true,"bakim":true,"finans":true,"zimmet":true,"envanter":true,"ekip":true}'::jsonb, TRUE)
        RETURNING user_id, ad_soyad, email, org_id, role, aktif_mi`,
-      [adSoyad, email, hashedPassword]
+      [adSoyad, email, hashedPassword, orgId]
     );
 
     await client.query('COMMIT');

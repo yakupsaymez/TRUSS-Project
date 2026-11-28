@@ -196,8 +196,8 @@ describe('FORGE Work Orders (is_emirleri) E2E Tests', () => {
     assert.equal(conflict.body.code, 'WORKORDER_ALREADY_CLOSED');
     const bCount = await pool.query('SELECT km, notlar FROM bakimlar WHERE arac_id = $1', [aracSmh]);
     assert.equal(bCount.rowCount, 1);
-    assert.equal(bCount.rows[0].km, 126);
-    assert.ok(bCount.rows[0].notlar.includes('125.5'));
+    assert.equal(bCount.rows[0].km, 125.5);
+    assert.equal(typeof bCount.rows[0].km, 'number');
 
     const openBeforeArc = await requestJson(srv.baseUrl, '/api/is-emirleri', {
       method: 'POST', token: tokMgrA, body: { arac_id: aracUnassigned, baslik: 'Arsiv oncesi acik' },

@@ -1,5 +1,5 @@
 import { TR_BOUNDS, coordStatus } from './geo.js';
-import { todayISO, addDays, nf } from './format.js';
+import { todayISO, nf } from './format.js';
 import {
   adaptOrganization,
   adaptWorkOrders,
@@ -43,7 +43,9 @@ export function safeDivide(numerator, denominator, fallback = 0) {
 export function formatMeterReading(value, sayacTipi = 'KM') {
   const unit = sayacTipi === 'SMH' ? 'SMH' : 'KM';
   const raw = Number(value);
-  const safeVal = Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : 0;
+  const safeVal = Number.isFinite(raw) && raw >= 0
+    ? (unit === 'SMH' ? Math.round(raw * 10) / 10 : Math.round(raw))
+    : 0;
   return { value: safeVal, unit, formatted: `${nf(safeVal)} ${unit}` };
 }
 
@@ -73,13 +75,14 @@ export function computePartWear(row, guncelSayac, hasFinanceAccess = false) {
   if (!Number.isFinite(omur) || omur <= 0) {
     return { valid: false, id: `PRC-${row?.parca_id ?? 0}`, parca_adi: row?.parca_adi || 'Parça', takilma_sayac: 0, omur: 0, kalan: 0, ratio: 1, kullanimYuzdesi: 0, durum: 'SAGLAM', maliyet };
   }
-  const takilma = Number.isFinite(Number(row?.son_degisim_km)) ? Math.round(Number(row.son_degisim_km)) : 0;
-  const guncel = Number.isFinite(Number(guncelSayac)) ? Math.round(Number(guncelSayac)) : Math.round(Number(row?.guncel_km || 0));
-  const kalan = Math.round(takilma + omur - guncel);
+  const roundM = (n) => (row?.sayac_tipi === 'SMH' ? Math.round(n * 10) / 10 : Math.round(n));
+  const takilma = Number.isFinite(Number(row?.son_degisim_km)) ? roundM(Number(row.son_degisim_km)) : 0;
+  const guncel = Number.isFinite(Number(guncelSayac)) ? roundM(Number(guncelSayac)) : roundM(Number(row?.guncel_km || 0));
+  const kalan = roundM(takilma + omur - guncel);
   const ratio = safeDivide(kalan, omur, 0);
   const kullanimYuzdesi = Math.max(0, Math.round(safeDivide(Math.max(0, guncel - takilma), omur, 0) * 100));
   const durum = kalan <= 0 ? 'ASILDI' : ratio <= 0.1 ? 'KRITIK' : ratio <= 0.25 ? 'YAKLASAN' : 'SAGLAM';
-  return { valid: true, id: `PRC-${row.parca_id}`, parca_id: row.parca_id, parca_adi: row.parca_adi, takilma_sayac: takilma, omur: Math.round(omur), kalan, ratio, kullanimYuzdesi, durum, maliyet };
+  return { valid: true, id: `PRC-${row.parca_id}`, parca_id: row.parca_id, parca_adi: row.parca_adi, takilma_sayac: takilma, omur: roundM(omur), kalan, ratio, kullanimYuzdesi, durum, maliyet };
 }
 
 function resolveSite(row, enlem, boylam) {
@@ -96,11 +99,34 @@ function resolveSite(row, enlem, boylam) {
   return { id: 'SAHA', ad: row.son_konum_adi || 'Konumsuz Saha', enlem: 39.9, boylam: 32.8, r: 0.25 };
 }
 
+const CHECKLIST_PIN_ZONES = [
+  ['lastik_durumu', 'Lastikler', 0.18, 0.72],
+  ['fren_durumu', 'Fren Sistemi', 0.82, 0.72],
+  ['aydinlatma_durumu', 'Aydınlatma', 0.5, 0.12],
+  ['sivi_sizinti_durumu', 'Sıvı / Sızıntı', 0.5, 0.42],
+  ['kaporta_cam_durumu', 'Kaporta / Cam', 0.5, 0.28],
+  ['guvenlik_ekipman_durumu', 'Güvenlik Ekipmanları', 0.34, 0.52],
+  ['evrak_ruhsat_durumu', 'Evrak / Ruhsat', 0.66, 0.52],
+  ['kabin_temizlik_durumu', 'Kabin / Temizlik', 0.5, 0.56],
+];
+
+function extractInspectionDefects(m) {
+  const out = [];
+  for (const [col, bolge, x, y] of CHECKLIST_PIN_ZONES) {
+    const val = m?.[col];
+    if (val === 'KRITIK' || val === 'KUSURLU') {
+      out.push({ bolge, x, y, seviye: val === 'KRITIK' ? 'AĞIR' : 'ORTA', not: m.notlar || val });
+    }
+  }
+  return out;
+}
+
 export function createEmptyLiveState(user = null, today = todayISO(), orgRow = null) {
   return {
-    live: true, liveReady: false, today, months: monthsBack(today, 12),
+    live: true, liveReady: false, loadError: null, today, months: monthsBack(today, 12),
     mapBounds: TR_BOUNDS, sites: TR_SITES, assets: [], drivers: [], belgeler: [],
-    hareketler: [], zimmet_devirleri: [], is_emirleri: [], woSeq: 1, ekip: [], talepler: [], bildirimler: [],
+    hareketler: [], yakitToplam: 0, bakimToplam: 0, genelOzet: null, aylikTrend: [],
+    zimmet_devirleri: [], is_emirleri: [], woSeq: 1, ekip: [], talepler: [], bildirimler: [],
     tokenVersion: Number(user?.token_version ?? 0),
     org: adaptOrganization(orgRow, user),
   };
@@ -109,7 +135,7 @@ export function createEmptyLiveState(user = null, today = todayISO(), orgRow = n
 export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO() } = {}) {
   const fin = resolveHasFinanceAccess(user);
   const base = createEmptyLiveState(user, today, raw.organization || null);
-  const months = base.months, cutoff90 = addDays(today, -90);
+  const months = base.months;
   const aracRows = Array.isArray(raw.araclar) ? raw.araclar : [];
   const yakitRows = Array.isArray(raw.yakitlar) ? raw.yakitlar : [];
   const bakimRows = Array.isArray(raw.bakimlar) ? raw.bakimlar : [];
@@ -121,7 +147,9 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
   const gbRows = Array.isArray(raw.geriBildirimler) ? raw.geriBildirimler : [];
   const bildirimRows = Array.isArray(raw.bildirimler) ? raw.bildirimler : [];
 
-  const anomByYakit = new Map(anomRows.map((a) => [Number(a.yakit_id), a]));
+  const anomByYakit = new Map(
+    anomRows.filter((a) => String(a?.durum || '').toLowerCase() !== 'yoksayildi').map((a) => [Number(a.yakit_id), a])
+  );
   const byArac = (list) => {
     const m = new Map();
     for (const r of list) { const k = Number(r.arac_id); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
@@ -173,10 +201,19 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
       return { ym, kullanim, litre: Math.round(m.litre), yakit: fin ? Math.round(m.yakit) : 0, bakim: fin ? Math.round(m.bakim) : 0 };
     });
 
-    const meterPts = [...yAsc.map((y) => ({ tarih: String(y.tarih).slice(0, 10), deger: Number(y.km || 0), kaynak: 'Yakıt fişi' })), ...bAsc.map((b) => ({ tarih: String(b.tarih).slice(0, 10), deger: Number(b.km || 0), kaynak: 'Bakım kaydı' }))].filter((p) => p.deger > 0).sort((a, b) => a.tarih.localeCompare(b.tarih) || a.deger - b.deger);
-    if (!meterPts.length) meterPts.push({ tarih: addDays(today, -30), deger: Math.max(0, guncel_sayac - 100), kaynak: 'Başlangıç sicili' }, { tarih: today, deger: guncel_sayac, kaynak: 'Güncel sayaç' });
-    else if (meterPts[meterPts.length - 1].deger < guncel_sayac) meterPts.push({ tarih: today, deger: guncel_sayac, kaynak: 'Güncel sayaç' });
-    else if (meterPts.length === 1) meterPts.unshift({ tarih: addDays(meterPts[0].tarih, -15), deger: Math.max(0, meterPts[0].deger - 50), kaynak: 'Önceki okuma' });
+    const zInspPts = [];
+    for (const z of zMap.get(numId) || []) {
+      for (const m of [z.teslim_alma, z.teslim_etme].filter(Boolean)) {
+        if (Number(m.sayac_degeri) > 0 && m.muayene_tarihi) {
+          zInspPts.push({ tarih: String(m.muayene_tarihi).slice(0, 10), deger: Number(m.sayac_degeri), kaynak: 'Zimmet muayenesi' });
+        }
+      }
+    }
+    const meterPts = [
+      ...yAsc.map((y) => ({ tarih: String(y.tarih).slice(0, 10), deger: Number(y.km || 0), kaynak: 'Yakıt fişi' })),
+      ...bAsc.map((b) => ({ tarih: String(b.tarih).slice(0, 10), deger: Number(b.km || 0), kaynak: 'Bakım kaydı' })),
+      ...zInspPts,
+    ].filter((p) => p.deger > 0 && p.tarih).sort((a, b) => a.tarih.localeCompare(b.tarih) || a.deger - b.deger);
 
     if (!row.arsivlendi_mi) {
       for (const [col, tur, pre] of [['muayene_tarihi', 'MUAYENE', 'MUA'], ['sigorta_tarihi', 'TRAFIK_SIGORTASI', 'TRF'], ['kasko_tarihi', 'KASKO', 'KSK']]) {
@@ -190,8 +227,19 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
       const zDate = String(z.atanma_tarihi || today).slice(0, 10);
       zimmet_devirleri.push({ id: `ZD-${z.atama_id}`, atama_id: Number(z.atama_id), tarih: zDate, arac_id: id, kod: row.plaka, onceki: z.aktif ? 'Havuz' : z.sofor_ad_soyad, yeni: z.sofor_ad_soyad || '—', kaynak: z.aktif ? 'Aktif zimmet' : 'Tamamlanan zimmet', aktif: Boolean(z.aktif) });
       for (const m of [z.teslim_alma, z.teslim_etme].filter(Boolean)) {
-        const kusurlar = m.genel_sonuc === 'TEMIZ' ? [] : [{ bolge: 'Şasi / Yürüyüş', x: 0.5, y: 0.6, seviye: m.genel_sonuc === 'KRITIK' ? 'AĞIR' : 'ORTA', not: m.notlar || m.genel_sonuc }];
-        zimmet_muayeneleri.push({ id: `ZM-${m.muayene_id}`, muayene_id: Number(m.muayene_id), tur: m.muayene_tipi === 'TESLIM_ALMA' ? 'TESLIM' : 'IADE', tarih: String(m.muayene_tarihi).slice(0, 10), surucu: z.sofor_ad_soyad || 'Sürücü', foto_sayisi: 4, kusurlar, imza_ozeti: String(m.muayene_id).padStart(16, '0') });
+        const kusurlar = extractInspectionDefects(m);
+        zimmet_muayeneleri.push({
+          id: `ZM-${m.muayene_id}`,
+          muayene_id: Number(m.muayene_id),
+          tur: m.muayene_tipi === 'TESLIM_ALMA' ? 'TESLIM' : 'IADE',
+          tarih: String(m.muayene_tarihi).slice(0, 10),
+          surucu: z.sofor_ad_soyad || 'Sürücü',
+          sayac_degeri: m.sayac_degeri != null ? Number(m.sayac_degeri) : null,
+          genel_sonuc: m.genel_sonuc || 'TEMIZ',
+          notlar: m.notlar || null,
+          foto_sayisi: Number(m.foto_sayisi ?? (Array.isArray(m.belgeler) ? m.belgeler.length : 0)),
+          kusurlar,
+        });
       }
     }
 
@@ -205,8 +253,8 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
       guncel_sayac, gunluk_ort: Math.max(1, Math.round(totalUse12 / 365)),
       okumalar: meterPts.slice(-14), reddedilen: [],
       enlem, boylam, rota: (idx * 53 + 25) % 360,
-      konum_zamani: row.son_konum_zamani ? Date.parse(row.son_konum_zamani) : Date.now() - 900000,
-      tco, dolumlar: rawFills.filter((f) => f.tarih >= cutoff90), bakim_gecmisi, parca_takip, zimmet_muayeneleri,
+      konum_zamani: row.son_konum_zamani ? Date.parse(row.son_konum_zamani) : null,
+      tco, dolumlar: rawFills, bakim_gecmisi, parca_takip, zimmet_muayeneleri,
     };
   });
 
@@ -216,5 +264,14 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
   const talepler = adaptFeedbackTickets(gbRows, { defaultOrgName: base.org.unvan });
   const bildirimler = adaptNotifications(bildirimRows, { fin });
 
-  return { ...base, liveReady: true, assets, drivers, belgeler, hareketler, zimmet_devirleri, is_emirleri, ekip, talepler, bildirimler };
+  return {
+    ...base,
+    liveReady: true,
+    loadError: null,
+    yakitToplam: Number(raw.yakitToplam ?? yakitRows.length),
+    bakimToplam: Number(raw.bakimToplam ?? bakimRows.length),
+    genelOzet: fin && raw.genelOzet ? raw.genelOzet : null,
+    aylikTrend: fin && Array.isArray(raw.aylikTrend) ? raw.aylikTrend : [],
+    assets, drivers, belgeler, hareketler, zimmet_devirleri, is_emirleri, ekip, talepler, bildirimler,
+  };
 }

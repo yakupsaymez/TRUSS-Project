@@ -157,9 +157,9 @@ describe('FORGE-E2 Support Feedback & Account Lifecycle Tests', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      await client.query("UPDATE users SET aktif_mi = FALSE WHERE role = 'SYSTEM_ADMIN' AND user_id <> $1", [sysAdm.user_id]);
+      await client.query("UPDATE users SET aktif_mi = FALSE WHERE role = 'SYSTEM_ADMIN' AND org_id = $1 AND user_id <> $2", [orgA.org_id, sysAdm.user_id]);
       await assert.rejects(
-        () => toggleUserStatusTx(client, { user_id: sysAdm.user_id + 9999, role: 'SYSTEM_ADMIN', org_id: null }, sysAdm.user_id, false),
+        () => toggleUserStatusTx(client, { user_id: sysAdm.user_id + 9999, role: 'SYSTEM_ADMIN', org_id: orgA.org_id }, sysAdm.user_id, false),
         (err) => err.statusCode === 409 && err.code === 'LAST_SYSTEM_ADMIN'
       );
       await client.query('ROLLBACK');

@@ -47,13 +47,14 @@ function formatRefCode(id) {
 }
 
 function buildListRbac(actor) {
-  if (actor.role === 'SYSTEM_ADMIN') return { conditions: [], params: [] };
-  if (actor.role === 'FLEET_MANAGER') {
-    if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (!actor.org_id) {
+    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  }
+  if (actor.role === 'SYSTEM_ADMIN' || actor.role === 'FLEET_MANAGER') {
     return { conditions: ['gb.org_id = $1 AND gb.user_id IS NOT NULL'], params: [actor.org_id] };
   }
   if (actor.role === 'DRIVER') {
-    return { conditions: ['gb.user_id = $1'], params: [actor.user_id] };
+    return { conditions: ['gb.org_id = $1 AND gb.user_id = $2'], params: [actor.org_id, actor.user_id] };
   }
   throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu kaynağa erişim yetkiniz yok.');
 }

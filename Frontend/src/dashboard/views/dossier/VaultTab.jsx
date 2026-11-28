@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { subscribeDataChanged } from '@/utils/dataEvents';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
 import { useDash } from '../../shell/context.js';
 import { Tag, Field } from '../../shell/ui.jsx';
 import { DOC_LABEL, bucketOf, WO_LIVE } from '../../data/derive.js';
@@ -44,19 +44,27 @@ export default function VaultTab({ a, S }) {
   }, [varlikTipi, S.is_emirleri, a]);
 
   const effectiveVarlikId = entityOptions.some(([id]) => id === varlikId) ? varlikId : (entityOptions[0]?.[0] || '');
+  const reqSeqRef = useRef(0);
 
   const loadVault = useCallback(
     async (signal) => {
+      const seq = ++reqSeqRef.current;
       const list = await fetchVehicleVaultDocs(a.arac_id, { fin: finance, signal });
-      setVaultDocs(list);
+      if (!signal?.aborted && seq === reqSeqRef.current) {
+        setVaultDocs(list);
+      }
     },
     [a.arac_id, finance]
   );
 
   useEffect(() => {
-    const ctrl = new AbortController();
+    let ctrl = new AbortController();
     loadVault(ctrl.signal);
-    const unsub = subscribeDataChanged(null, () => loadVault());
+    const unsub = subscribeDataChanged([DATA_SCOPES.DOCUMENT, DATA_SCOPES.VEHICLE], () => {
+      ctrl.abort();
+      ctrl = new AbortController();
+      loadVault(ctrl.signal);
+    });
     return () => {
       ctrl.abort();
       unsub();

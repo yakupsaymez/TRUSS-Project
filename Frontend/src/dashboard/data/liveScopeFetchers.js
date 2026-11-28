@@ -1,0 +1,183 @@
+import api from '@/services/api';
+import { DATA_SCOPES } from '@/utils/dataEvents';
+import { resolveHasFinanceAccess } from './liveAdapter.js';
+
+export const DEFAULT_MOVEMENT_LIMIT = 250;
+
+export function isAbortError(err) {
+  return Boolean(err && (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED'));
+}
+
+export function buildLiveLoadError(err) {
+  const status = err?.response?.status || 503;
+  const data = err?.response?.data || {};
+  const code =
+    data.code ||
+    (status === 429
+      ? 'RATE_LIMITED'
+      : status >= 500
+        ? 'SERVER_ERROR'
+        : 'NETWORK_ERROR');
+  const message =
+    data.message ||
+    (status === 429
+      ? 'İstek sınırı aşıldı (429). Lütfen birkaç saniye bekleyip yeniden deneyin.'
+      : 'Canlı filo verileri yüklenemedi. Sunucu bağlantısını kontrol edip yeniden deneyin.');
+  return { status, code, message };
+}
+
+async function getSlice(url, cfg, { allowForbidden = false, withTotal = false } = {}) {
+  try {
+    const res = await api.get(url, cfg);
+    if (!withTotal) return res.data;
+    const rawTotal = res.headers?.['x-total-count'];
+    const rows = Array.isArray(res.data)
+      ? res.data
+      : (res.data?.kayitlar || res.data?.yakitlar || res.data?.bakimlar || []);
+    const total = rawTotal != null && Number.isFinite(Number(rawTotal)) ? Number(rawTotal) : rows.length;
+    return { rows, total };
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    const status = err?.response?.status;
+    const code = err?.response?.data?.code;
+    if (status === 401 || (status === 403 && code === 'ACCOUNT_DISABLED')) throw err;
+    if (allowForbidden && status === 403) {
+      return withTotal ? { rows: [], total: 0 } : null;
+    }
+    throw err;
+  }
+}
+
+export function createEmptyRawCache() {
+  return {
+    araclar: [],
+    yakitlar: [],
+    yakitToplam: 0,
+    bakimlar: [],
+    bakimToplam: 0,
+    parcalar: [],
+    zimmetler: [],
+    isEmirleri: [],
+    geriBildirimler: [],
+    bildirimler: [],
+    anomaliler: [],
+    ekipUsers: [],
+    organization: null,
+    genelOzet: null,
+    aylikTrend: [],
+  };
+}
+
+function getRoleGates(user) {
+  const role = user?.role || user?.rol || 'DRIVER';
+  const isMgr = role === 'SYSTEM_ADMIN' || role === 'FLEET_MANAGER';
+  const canFin = resolveHasFinanceAccess(user);
+  return { role, isMgr, canFin };
+}
+
+async function loadAraclar(cache, cfg) {
+  const d = await getSlice('/araclar?arsiv=dahil', cfg);
+  cache.araclar = d?.araclar || [];
+}
+
+async function loadYakitlar(cache, cfg) {
+  const { rows, total } = await getSlice(`/yakitlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=0`, cfg, { withTotal: true });
+  cache.yakitlar = rows;
+  cache.yakitToplam = total;
+}
+
+async function loadBakimlar(cache, cfg) {
+  const { rows, total } = await getSlice(`/bakimlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=0`, cfg, { withTotal: true });
+  cache.bakimlar = rows;
+  cache.bakimToplam = total;
+}
+
+async function loadParcalar(cache, cfg) {
+  const d = await getSlice('/parcalar', cfg);
+  cache.parcalar = d?.parcalar || [];
+}
+
+async function loadZimmetler(cache, cfg) {
+  const d = await getSlice('/zimmetler', cfg);
+  cache.zimmetler = d?.zimmetler || [];
+}
+
+async function loadIsEmirleri(cache, cfg) {
+  const d = await getSlice('/is-emirleri', cfg);
+  cache.isEmirleri = d?.is_emirleri || [];
+}
+
+async function loadGeriBildirimler(cache, cfg) {
+  const d = await getSlice('/geri-bildirim', cfg);
+  cache.geriBildirimler = d?.geri_bildirimler || d?.kayitlar || [];
+}
+
+async function loadBildirimler(cache, cfg) {
+  const d = await getSlice('/bildirimler?limit=30', cfg);
+  cache.bildirimler = d?.bildirimler || [];
+}
+
+async function loadFinansAnalytics(cache, cfg, gates) {
+  if (!gates.canFin) {
+    cache.anomaliler = [];
+    cache.genelOzet = null;
+    cache.aylikTrend = [];
+    return;
+  }
+  const tasks = [
+    getSlice('/yakitlar/anomaliler?durum=tumu&limit=200', cfg, { allowForbidden: true }).then((d) => {
+      cache.anomaliler = d?.anomaliler || [];
+    }),
+  ];
+  if (gates.isMgr) {
+    tasks.push(
+      getSlice('/raporlar/genel-ozet', cfg, { allowForbidden: true }).then((d) => { cache.genelOzet = d || null; }),
+      getSlice('/raporlar/aylik-trend?ay=12', cfg, { allowForbidden: true }).then((d) => { cache.aylikTrend = Array.isArray(d) ? d : []; })
+    );
+  } else {
+    cache.genelOzet = null;
+    cache.aylikTrend = [];
+  }
+  await Promise.all(tasks);
+}
+
+async function loadAdminTeam(cache, cfg, gates) {
+  if (!gates.isMgr) { cache.ekipUsers = []; return; }
+  const d = await getSlice('/admin/users', cfg, { allowForbidden: true });
+  cache.ekipUsers = d?.users || [];
+}
+
+async function loadAdminOrg(cache, cfg, gates) {
+  if (!gates.isMgr) { cache.organization = null; return; }
+  const d = await getSlice('/admin/organization', cfg, { allowForbidden: true });
+  cache.organization = d?.organization || null;
+}
+
+export const SCOPE_FETCHERS = Object.freeze({
+  ALL: (c, cfg, g) => Promise.all([
+    loadAraclar(c, cfg), loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg),
+    loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadGeriBildirimler(c, cfg), loadBildirimler(c, cfg),
+    loadFinansAnalytics(c, cfg, g), loadAdminTeam(c, cfg, g), loadAdminOrg(c, cfg, g),
+  ]),
+  [DATA_SCOPES.PROFILE]: () => Promise.resolve(),
+  [DATA_SCOPES.DOCUMENT]: () => Promise.resolve(),
+  [DATA_SCOPES.NOTIFICATION]: (c, cfg) => loadBildirimler(c, cfg),
+  [DATA_SCOPES.SUPPORT]: (c, cfg) => loadGeriBildirimler(c, cfg),
+  [DATA_SCOPES.ORG]: (c, cfg, g) => loadAdminOrg(c, cfg, g),
+  [DATA_SCOPES.TEAM]: (c, cfg, g) => Promise.all([loadAdminTeam(c, cfg, g), loadAraclar(c, cfg), loadZimmetler(c, cfg)]),
+  [DATA_SCOPES.HANDOVER]: (c, cfg, g) => Promise.all([loadZimmetler(c, cfg), loadAraclar(c, cfg), loadIsEmirleri(c, cfg), loadAdminTeam(c, cfg, g)]),
+  [DATA_SCOPES.COMPONENT]: (c, cfg) => Promise.all([loadParcalar(c, cfg), loadAraclar(c, cfg)]),
+  [DATA_SCOPES.WORK_ORDER]: (c, cfg, g) => Promise.all([loadIsEmirleri(c, cfg), loadAraclar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+  [DATA_SCOPES.MOVEMENT]: (c, cfg, g) => Promise.all([loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadAraclar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+  [DATA_SCOPES.FUEL_ANOMALY]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
+  [DATA_SCOPES.BUDGET]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
+  [DATA_SCOPES.VEHICLE]: (c, cfg, g) => Promise.all([loadAraclar(c, cfg), loadParcalar(c, cfg), loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+});
+
+export async function runScopedLiveFetch(scope, rawCache, user, signal) {
+  const gates = getRoleGates(user);
+  const cfg = { signal, silent403: true };
+  const fn = SCOPE_FETCHERS[scope] || SCOPE_FETCHERS.ALL;
+  await fn(rawCache, cfg, gates);
+  return rawCache;
+}

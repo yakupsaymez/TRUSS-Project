@@ -5,13 +5,12 @@ import Mark from '@/components/Mark';
 import LegalDocsModal from '@/components/LegalDocsModal';
 import authService from '@/services/authService';
 import useAuthStore from '@/store/useAuthStore';
-import useVehicleStore from '@/store/useVehicleStore';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ unvan: '', fullName: '', email: '', password: '', confirmPassword: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
@@ -23,9 +22,14 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const trimmedUnvan = form.unvan.trim();
     const trimmedName = form.fullName.trim();
     const trimmedEmail = form.email.trim();
 
+    if (trimmedUnvan.length < 2) {
+      setError('Kurum ünvanı en az 2 karakter olmalıdır.');
+      return;
+    }
     if (trimmedName.length < 3) {
       setError('Ad soyad en az 3 karakter olmalıdır.');
       return;
@@ -46,14 +50,18 @@ export default function RegisterPage() {
     setBusy(true);
     setError('');
     try {
-      await authService.register({
+      const data = await authService.register({
+        unvan: trimmedUnvan,
         ad_soyad: trimmedName,
         email: trimmedEmail,
         sifre: form.password,
       });
       toast.success('Organizasyon oluşturuldu · oturum açılıyor…');
-      await useAuthStore.getState().login({ email: trimmedEmail, sifre: form.password });
-      useVehicleStore.getState().reset();
+      if (data?.token && data?.user) {
+        useAuthStore.getState().setSession(data.token, data.user);
+      } else {
+        await useAuthStore.getState().login({ email: trimmedEmail, sifre: form.password });
+      }
       navigate('/app', { replace: true });
     } catch (err) {
       const message = err?.response?.data?.message || 'Kayıt tamamlanamadı. Lütfen bilgileri kontrol edin.';
@@ -76,7 +84,7 @@ export default function RegisterPage() {
 
         <div>
           <h1 className="v3-title">Organizasyon Başlat</h1>
-          <p className="v3-serif">Yeni kayıt adınıza izole bir FLEET_MANAGER çalışma alanı oluşturur.</p>
+          <p className="v3-serif">Yeni kayıt kurumunuza ait izole bir SYSTEM_ADMIN çalışma alanı oluşturur.</p>
         </div>
 
         {error && (
@@ -84,6 +92,20 @@ export default function RegisterPage() {
             {error}
           </p>
         )}
+
+        <label className="v3-field">
+          <span className="v3-field__label">kurum_unvani</span>
+          <input
+            type="text"
+            name="unvan"
+            autoComplete="organization"
+            placeholder="Demir Lojistik ve Saha A.Ş."
+            value={form.unvan}
+            onChange={update('unvan')}
+            disabled={busy}
+            required
+          />
+        </label>
 
         <label className="v3-field">
           <span className="v3-field__label">ad_soyad</span>

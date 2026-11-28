@@ -8,7 +8,7 @@ const { evaluateBatchFuelAnomalies } = require('./fuelAnomalyService');
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const buildSig = (aracId, tarih, litre, tutar, km) =>
-  `${aracId}|${tarih}|${Number(litre).toFixed(2)}|${Number(tutar).toFixed(2)}|${km ?? -1}`;
+  `${aracId}|${tarih}|${Number(litre).toFixed(2)}|${Number(tutar).toFixed(2)}|${km !== null && km !== undefined && Number(km) >= 0 ? Number(km).toFixed(1) : '-1'}`;
 
 const cmpImportOrder = (a, b) => {
   if (a.tarih !== b.tarih) return a.tarih < b.tarih ? -1 : 1;
@@ -22,8 +22,8 @@ const loadAccessibleVehicles = async (db, user) => {
   const { clause, params } = buildVehicleAccessFilter(user, 1);
   const res = await db.query(
     `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi,
-            COALESCE(a.guncel_km, 0)::int AS guncel_km,
-            COALESCE(a.guncel_calisma_saati, 0)::int AS guncel_calisma_saati,
+            COALESCE(a.guncel_km, 0)::numeric(12,1) AS guncel_km,
+            COALESCE(a.guncel_calisma_saati, 0)::numeric(12,1) AS guncel_calisma_saati,
             a.depo_kapasitesi_l, a.hedef_tuketim, v.yakit_tipi AS arac_yakit_tipi
      FROM araclar a LEFT JOIN ref_arac_varyantlari v ON v.varyant_id = a.varyant_id
      WHERE (${clause})`,
@@ -36,7 +36,7 @@ const loadExistingSignatures = async (db, aracIds, minTarih, maxTarih) => {
   const sigs = new Set();
   if (aracIds.length === 0) return sigs;
   const res = await db.query(
-    `SELECT arac_id, tarih, ROUND(litre, 2)::text AS litre_r, ROUND(tutar, 2)::text AS tutar_r, COALESCE(km, -1)::int AS km_key
+    `SELECT arac_id, tarih, ROUND(litre, 2)::text AS litre_r, ROUND(tutar, 2)::text AS tutar_r, COALESCE(km, -1)::numeric(12,1) AS km_key
      FROM yakitlar WHERE arac_id = ANY($1::int[]) AND tarih >= $2::date AND tarih <= $3::date`,
     [aracIds, minTarih, maxTarih]
   );
@@ -97,6 +97,10 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
     }
     if (vehicle.arsivlendi_mi) {
       results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'ARAC_ARSIVLI', neden_mesaj: 'Arşivlenmiş araca yakıt kaydı aktarılamaz.' }));
+      continue;
+    }
+    if (vehicle.sayac_tipi !== 'SMH' && row.km !== null && !Number.isInteger(row.km)) {
+      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'GECERSIZ_KM', neden_mesaj: 'KM sayaçlı araçlarda sayaç değeri tam sayı olmalıdır.' }));
       continue;
     }
     const yakitTipi = row.yakit_tipi || (vehicle.arac_yakit_tipi ? String(vehicle.arac_yakit_tipi).trim().slice(0, 50) : null);
@@ -213,7 +217,7 @@ const importFuelCsv = async (user, csvText) => {
     if (accepted.length > 0) {
       const ins = await client.query(
         `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, olusturan_user_id)
-         SELECT * FROM UNNEST($1::int[], $2::varchar[], $3::date[], $4::numeric[], $5::numeric[], $6::int[], $7::text[], $8::varchar[], $9::int[])
+         SELECT * FROM UNNEST($1::int[], $2::varchar[], $3::date[], $4::numeric[], $5::numeric[], $6::numeric[], $7::text[], $8::varchar[], $9::int[])
          RETURNING yakit_id, arac_id, tarih, km`,
         [
           accepted.map((r) => r.arac_id), accepted.map((r) => r.yakit_tipi), accepted.map((r) => r.tarih),
@@ -235,7 +239,7 @@ const importFuelCsv = async (user, csvText) => {
           `UPDATE araclar a
            SET guncel_km = CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_km ELSE GREATEST(COALESCE(a.guncel_km, 0), v.max_km) END,
                guncel_calisma_saati = CASE WHEN a.sayac_tipi = 'SMH' THEN GREATEST(COALESCE(a.guncel_calisma_saati, 0), v.max_km) ELSE a.guncel_calisma_saati END
-           FROM UNNEST($1::int[], $2::int[]) AS v(arac_id, max_km) WHERE a.arac_id = v.arac_id`,
+           FROM UNNEST($1::int[], $2::numeric[]) AS v(arac_id, max_km) WHERE a.arac_id = v.arac_id`,
           [[...maxKmMap.keys()], [...maxKmMap.values()]]
         );
       }

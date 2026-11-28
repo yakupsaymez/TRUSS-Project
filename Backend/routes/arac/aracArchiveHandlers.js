@@ -2,6 +2,7 @@ const Joi = require('joi');
 const pool = require('../../db');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { logAuditEvent } = require('../../services/auditService');
+const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
 
 const archiveBodySchema = Joi.object({
   arsiv_nedeni: Joi.string().trim().max(240).allow('', null).optional(),
@@ -32,7 +33,7 @@ const lockVehicle = async (client, res, user, aracId) => {
 
 const closeActiveAssignments = async (client, aracId) => {
   const r = await client.query(
-    'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = NOW() WHERE arac_id = $1 AND aktif = TRUE',
+    'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE arac_id = $1 AND aktif = TRUE',
     [aracId]
   );
   return r.rowCount || 0;
@@ -60,6 +61,8 @@ const withTx = async (req, res, label, handler) => {
     await handler(client, aracId, mevcut);
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
+    const pgMapped = mapPgErrorToAppError(err);
+    if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
     console.error(`${label}:`, err);
     return res.status(500).json({ message: 'Sunucu hatası' });
   } finally {
@@ -67,41 +70,30 @@ const withTx = async (req, res, label, handler) => {
   }
 };
 
-// DELETE /api/araclar/:arac_id — Geçmiş kaydı yoksa siler; varsa soft-archive yapar
-const deleteArac = (req, res) => {
-  const { error, value } = archiveBodySchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
-  return withTx(req, res, 'Araç Silme/Arşivleme Hatası', async (client, aracId, mevcut) => {
+// DELETE /api/araclar/:arac_id — 7+1 alt tabloda geçmişi yoksa fiziksel siler; varsa 409 VEHICLE_HAS_HISTORY döner
+const deleteArac = (req, res) =>
+  withTx(req, res, 'Araç Silme Hatası', async (client, aracId, mevcut) => {
     const histRes = await client.query(
       `SELECT (
          EXISTS (SELECT 1 FROM yakitlar WHERE arac_id = $1) OR
          EXISTS (SELECT 1 FROM bakimlar WHERE arac_id = $1) OR
-         EXISTS (SELECT 1 FROM parca_takip WHERE arac_id = $1 AND COALESCE(maliyet, 0) > 0)
+         EXISTS (SELECT 1 FROM is_emirleri WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM parca_takip WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM arac_sofor_atamalari WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM belge_kasasi WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM sayac_okumalari WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM zimmet_muayeneleri zm WHERE zm.arac_id = $1 OR EXISTS (
+           SELECT 1 FROM arac_sofor_atamalari asa WHERE asa.atama_id = zm.atama_id AND asa.arac_id = $1
+         )) OR
+         EXISTS (SELECT 1 FROM yakit_anomalileri WHERE arac_id = $1)
        ) AS has_history`,
       [aracId]
     );
     if (histRes.rows[0]?.has_history) {
-      const kapatilan = await closeActiveAssignments(client, aracId);
-      const kapatilanIsEmri = await closeOpenWorkOrders(client, aracId);
-      const updRes = await client.query(
-        `UPDATE araclar
-         SET arsivlendi_mi = TRUE, arsiv_tarihi = COALESCE(arsiv_tarihi, NOW()),
-             arsiv_nedeni = COALESCE($2, arsiv_nedeni, 'Geçmiş hareket nedeniyle otomatik arşivlendi')
-         WHERE arac_id = $1 RETURNING *`,
-        [aracId, value.arsiv_nedeni || null]
-      );
-      const arac = updRes.rows[0];
-      await client.query('COMMIT');
-      if (!mevcut.arsivlendi_mi) {
-        await logAuditEvent(req, {
-          eylem: 'ARAC_ARSIVLENDI', varlik_tipi: 'arac', varlik_id: aracId, org_id: arac.org_id,
-          ozet: `${arac.plaka} plakalı araç geçmiş hareket nedeniyle arşivlendi.`,
-          detay: { plaka: arac.plaka, arsiv_nedeni: arac.arsiv_nedeni, kapatilan_zimmet_sayisi: kapatilan, kapatilan_is_emri_sayisi: kapatilanIsEmri },
-        });
-      }
-      return res.status(200).json({
-        message: 'Geçmiş hareket kaydı bulunduğu için araç silinmedi, arşivlendi.',
-        islem: 'arsivlendi', arac, kapatilan_zimmet_sayisi: kapatilan, kapatilan_is_emri_sayisi: kapatilanIsEmri,
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        code: 'VEHICLE_HAS_HISTORY',
+        message: 'Geçmiş operasyonel, finansal veya zimmet kaydı bulunan araç fiziksel olarak silinemez. Lütfen aracı arşive alın (PATCH /api/araclar/:id/arsiv).',
       });
     }
 
@@ -114,7 +106,6 @@ const deleteArac = (req, res) => {
     });
     return res.status(200).json({ message: 'Araç başarıyla silindi', islem: 'silindi' });
   });
-};
 
 // PATCH /api/araclar/:arac_id/arsiv — Aracı manuel arşivle ve aktif zimmetleri kapat
 const archiveArac = (req, res) => {

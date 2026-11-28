@@ -1,9 +1,10 @@
 const pool = require('../../db');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
-const { tarihStr } = require('../../utils/dateUtils');
+const { tarihStr, bugunTR } = require('../../utils/dateUtils');
 const Joi = require('joi');
 const {
-  olusturDinamikParcaSablonu,
+  normalizePlakaTR,
+  seedVehicleDefaultPartsTx,
   aracSchema,
   cozumleVaryantBilgileri,
   dogrulaKategoriId,
@@ -24,11 +25,18 @@ const createArac = async (req, res) => {
     muayene_tarihi, kasko_tarihi, sigorta_tarihi,
     depo_kapasitesi_l, hedef_tuketim,
   } = value;
+  const normalizedPlaka = normalizePlakaTR(plaka);
+  if (!normalizedPlaka) {
+    return res.status(400).json({ message: 'Geçerli bir araç plakası girin.' });
+  }
   const kullanici_id = req.user?.user_id;
 
   let orgId = req.user?.org_id || null;
-  if (!orgId && req.user?.role === 'FLEET_MANAGER' && kullanici_id) {
+  if (!orgId && kullanici_id) {
     orgId = await ensureManagerOrgId(kullanici_id);
+  }
+  if (!orgId) {
+    return res.status(403).json({ code: 'FORBIDDEN_ORG_REQUIRED', message: 'Organizasyon bilgisi bulunamadı.' });
   }
 
   let client = null;
@@ -97,11 +105,11 @@ const createArac = async (req, res) => {
     `;
 
     const result = await client.query(insertQuery, [
-      plaka,
+      normalizedPlaka,
       kategori_id ? Number(kategori_id) : null,
       kategori || 'Otomobil',
-      marka,
-      model,
+      marka.trim(),
+      model.trim(),
       yil,
       kullanici_id,
       orgId,
@@ -120,26 +128,17 @@ const createArac = async (req, res) => {
     ]);
 
     const aracId = result.rows[0].arac_id;
-    const dinamikParcalar = olusturDinamikParcaSablonu({
+    await seedVehicleDefaultPartsTx(client, {
+      aracId,
+      sayacTipi,
+      baslangicSayaci: parcaBaslangicSayaci,
       yakitTipi: varyantBilgi.yakitTipi,
       kategoriAdi: kategori || 'Otomobil',
-      sayacTipi,
       onerilenBakimKm: varyantBilgi.onerilenBakimKm,
       trigerDegisimKm: varyantBilgi.trigerDegisimKmRaw,
       calismaSaatiBakim: varyantBilgi.calismaSaatiBakim,
+      bugun: bugunTR(),
     });
-
-    if (dinamikParcalar.length > 0) {
-      const parcaAdlari = dinamikParcalar.map((p) => p.parca_adi);
-      const degisimAraliklari = dinamikParcalar.map((p) => p.degisim_araligi_km);
-      await client.query(
-        `INSERT INTO parca_takip (arac_id, parca_adi, son_degisim_km, degisim_araligi_km, son_degisim_tarihi)
-         SELECT $1, u.parca_adi, $2, u.degisim_araligi_km, CURRENT_DATE
-         FROM UNNEST($3::varchar[], $4::int[]) AS u(parca_adi, degisim_araligi_km)
-         ON CONFLICT (arac_id, parca_adi) DO NOTHING`,
-        [aracId, parcaBaslangicSayaci, parcaAdlari, degisimAraliklari]
-      );
-    }
 
     await client.query('COMMIT');
     res.status(201).json({ message: 'Araç eklendi', arac: result.rows[0] });
@@ -178,12 +177,14 @@ const listAraclar = async (req, res) => {
          GREATEST(
            COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
            COALESCE(ym.max_km, 0),
-           COALESCE(bm.max_km, 0)
-         )::int AS guncel_sayac,
+           COALESCE(sb.son_bakim_km, 0),
+           COALESCE((SELECT MAX(so.sayac_degeri) FROM sayac_okumalari so WHERE so.arac_id = a.arac_id), 0),
+           COALESCE((SELECT MAX(zm.sayac_degeri) FROM zimmet_muayeneleri zm WHERE zm.arac_id = a.arac_id), 0)
+         )::numeric(12,1) AS guncel_sayac,
          CASE
            WHEN a.sayac_tipi = 'SMH' THEN COALESCE(NULLIF(a.calisma_saati_bakim, 0), 250)
            ELSE COALESCE(NULLIF(a.onerilen_bakim_km, 0), 15000)
-         END::int AS bakim_periyodu,
+         END::numeric(12,1) AS bakim_periyodu,
          COALESCE(ym.son_30_gun_yakit_tutari, 0)::numeric AS son_30_gun_yakit_tutari,
          z.zimmetli_sofor_id,
          z.zimmetli_sofor_ad
@@ -197,11 +198,6 @@ const listAraclar = async (req, res) => {
          ORDER BY b.km DESC NULLS LAST, b.tarih DESC
          LIMIT 1
        ) sb ON TRUE
-       LEFT JOIN LATERAL (
-         SELECT MAX(b2.km) AS max_km
-         FROM bakimlar b2
-         WHERE b2.arac_id = a.arac_id
-       ) bm ON TRUE
        LEFT JOIN LATERAL (
          SELECT
            MAX(y.km) AS max_km,
@@ -250,6 +246,9 @@ const updateAracKonum = async (req, res) => {
     return res.status(400).json({ message: error.details[0].message });
   }
 
+  if (value.enlem === 0 && value.boylam === 0) {
+    return res.status(422).json({ code: 'INVALID_COORDINATES', message: '(0, 0) Null-Island koordinatı geçersizdir.' });
+  }
   const aracId = paramCheck.value.id;
 
   try {

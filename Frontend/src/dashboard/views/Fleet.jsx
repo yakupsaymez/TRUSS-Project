@@ -7,6 +7,7 @@ import { SITES } from '../data/liveAdapter.js';
 import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL, zLabel } from '../data/derive.js';
 import { dayDiff, fmtDate, nf } from '../data/format.js';
 import { assertWritable } from '../data/api.js';
+import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 
 const STATUSES = ['AKTIF', 'BOSTA', 'BAKIMDA', 'ARSIV'];
@@ -40,7 +41,7 @@ export default function Fleet() {
     const f = fold(q.trim());
     const enriched = assets.map((a) => {
       const al = assetAlerts(a, docs);
-      const last = a.okumalar[a.okumalar.length - 1];
+      const last = a.okumalar?.length ? a.okumalar[a.okumalar.length - 1] : null;
       return { a, al, last, tco: a.tco.reduce((s, m) => s + m.yakit + m.bakim, 0), score: (al.level === 'sig' ? 2 : al.level === 'amb' ? 1 : 0) };
     });
     const filtered = enriched.filter(({ a, al }) => {
@@ -51,11 +52,12 @@ export default function Fleet() {
       if (f && !fold(`${a.kod} ${a.plaka || ''} ${a.seri_no || ''} ${a.marka_model} ${a.sinif.ad} ${a.zimmetli_surucu.ad} ${a.saha.ad}`).includes(f)) return false;
       return true;
     });
+    const isTextCol = sort.k === 'kod' || sort.k === 'sinif' || sort.k === 'saha' || sort.k === 'surucu';
     const key = {
       kod: (r) => r.a.kod,
       sinif: (r) => r.a.sinif.ad,
       sayac: (r) => r.a.guncel_sayac,
-      okuma: (r) => r.last.tarih,
+      okuma: (r) => r.last?.tarih || '',
       saha: (r) => r.a.saha.ad,
       surucu: (r) => r.a.zimmetli_surucu.ad,
       uyari: (r) => r.score * 100 + Math.max(0, r.al.maxZ),
@@ -65,7 +67,7 @@ export default function Fleet() {
     return filtered.sort((x, y) => {
       const a = key(x);
       const b = key(y);
-      return (a < b ? -1 : a > b ? 1 : 0) * sort.dir;
+      return (isTextCol ? compareTr(a, b) : (a < b ? -1 : a > b ? 1 : 0)) * sort.dir;
     });
   }, [assets, docs, q, tip, saha, durum, onlyAlert, sort, finance]);
 
@@ -171,7 +173,7 @@ export default function Fleet() {
             </thead>
             <tbody>
               {rows.map(({ a, al, last, tco }) => {
-                const ago = dayDiff(last.tarih, S.today);
+                const ago = last?.tarih ? dayDiff(last.tarih, S.today) : null;
                 return (
                   <tr key={a.id} className={`${a.durum === 'ARSIV' ? 'is-arch' : ''} ${al.level ? `is-${al.level}` : ''}`} onClick={() => openVehicle(a.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && openVehicle(a.id)}>
                     <td>
@@ -197,8 +199,8 @@ export default function Fleet() {
                     </td>
                     <td className="c-h2">
                       <span className="dx-cell-id">
-                        <span>{fmtDate(last.tarih)}</span>
-                        <small className={ago > 30 ? 'is-amb' : ''}>{ago === 0 ? 'bugün' : `${ago} g önce`}</small>
+                        <span>{last?.tarih ? fmtDate(last.tarih) : 'Okuma yok'}</span>
+                        <small className={ago != null && ago > 30 ? 'is-amb' : ''}>{ago == null ? '—' : ago === 0 ? 'bugün' : `${ago} g önce`}</small>
                       </span>
                     </td>
                     <td className="c-h1">{a.saha.ad}</td>

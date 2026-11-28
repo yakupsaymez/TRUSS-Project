@@ -51,7 +51,7 @@ export async function createWorkOrderLive(role, p = {}) {
   try {
     const { data } = await api.post('/is-emirleri', body, { silent403: true });
     const row = data?.is_emri;
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.WORK_ORDER);
     const uiId = row?.is_emri_id ? `İE-${row.is_emri_id}` : 'İE';
     return res(201, 'OLUSTURULDU', `${uiId} açıldı`, { ...row, id: uiId });
   } catch (err) {
@@ -72,30 +72,32 @@ export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = 
   try {
     if (targetBe === 'serviste') {
       await api.patch(`/is-emirleri/${woNumId}`, { durum: 'serviste' }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.WORK_ORDER);
       return res(200, 'DURUM_GUNCELLENDI', `${wo.id} → ${WO_LABEL.DEVAM_EDIYOR}`);
     }
     if (targetBe === 'tamamlandi') {
       const sayac = opts.sayac_degeri != null ? Number(opts.sayac_degeri) : Math.max(Number(asset?.guncel_sayac || 0), Number(wo.bildirilen_sayac || 0));
-      const tutar = opts.tutar != null ? Number(opts.tutar) : role.finans ? (woTotal(wo) || Number(wo.tahmini_maliyet || 0)) : 0;
+      const tutarPayload = role.finans
+        ? { tutar: opts.tutar != null ? Number(opts.tutar) : (woTotal(wo) || Number(wo.tahmini_maliyet || 0)) }
+        : {};
       const { data } = await api.post(
         `/is-emirleri/${woNumId}/tamamla`,
         {
           tarih: opts.tarih || todayISO(),
           sayac_degeri: sayac,
-          tutar,
+          ...tutarPayload,
           islem_tipi: wo.baslik,
           servis_adi: wo.atanan || undefined,
           notlar: opts.notlar ?? (wo.aciklama || undefined),
         },
         { silent403: true }
       );
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.WORK_ORDER);
       return res(200, 'TAMAMLANDI', `${wo.id} tamamlandı · Bakım #${data?.bakim?.bakim_id || '—'} üretildi`, data);
     }
     if (targetBe === 'iptal') {
       await api.post(`/is-emirleri/${woNumId}/iptal`, { red_iptal_nedeni: opts.red_iptal_nedeni || 'Komuta panelinden iptal edildi' }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.WORK_ORDER);
       return res(200, 'IPTAL_EDILDI', `${wo.id} → ${WO_LABEL.IPTAL}`);
     }
     return res(400, 'INVALID_TRANSITION', 'Geçersiz durum geçişi');
@@ -118,7 +120,7 @@ export async function addCostItemLive(role, idOrWo, item = {}) {
   const woNumId = wo.is_emri_id || parseNumericId(wo.id);
   try {
     await api.patch(`/is-emirleri/${woNumId}`, { tahmini_maliyet: nextTotal, servis_adi: ad.slice(0, 120) }, { silent403: true });
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.WORK_ORDER);
     return res(200, 'KALEM_EKLENDI', `${wo.id} · ${ad} güncellendi`);
   } catch (err) {
     return normalizeApiError(err, 'WORKORDER_COST_FAILED');
@@ -133,14 +135,14 @@ export async function assignDriverLive(role, aracId, surucuId) {
   try {
     if (surucuId === '__UNASSIGN__') {
       await api.delete(`/admin/assign/${aracNumId}`, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.HANDOVER);
       return res(200, 'ZIMMET_KALDIRILDI', `${a?.kod || aracId} aktif zimmeti kapatıldı`);
     }
     const soforUserId = parseNumericId(surucuId);
     if (!soforUserId) return res(404, 'DRIVER_NOT_FOUND', 'Sürücü bulunamadı');
     const dr = getState().drivers.find((d) => d.user_id === soforUserId || d.id === surucuId);
     await api.post('/admin/assign', { arac_id: aracNumId, sofor_user_id: soforUserId }, { silent403: true });
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.HANDOVER);
     return res(201, 'ZIMMET_DEVREDILDI', `${a?.kod || aracId} → ${dr?.ad || `DRV-${soforUserId}`}`);
   } catch (err) {
     return normalizeApiError(err, 'ASSIGN_FAILED');
@@ -148,7 +150,7 @@ export async function assignDriverLive(role, aracId, surucuId) {
 }
 
 export async function toggleArchiveLive(role, aracId) {
-  if (role.rol !== 'SYSTEM_ADMIN') return res(403, 'YETKI_YOK', 'Arşiv kilidi yalnız SYSTEM_ADMIN tarafından değiştirilir');
+  if (!can(role, 'arac.arsiv')) return res(403, 'YETKI_YOK', 'arac.arsiv yetkisi bulunmuyor');
   const a = findAsset(aracId);
   const aracNumId = a?.arac_id || parseNumericId(aracId);
   if (!aracNumId) return res(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı');
@@ -168,25 +170,25 @@ export async function toggleArchiveLive(role, aracId) {
 }
 
 export async function updateUserLive(role, userIdOrObj, patch = {}) {
-  if (!can(role, 'ekip.yonet')) return res(403, 'YETKI_YOK', 'ekip.yonet yalnız SYSTEM_ADMIN');
+  if (!can(role, 'ekip.yonet')) return res(403, 'YETKI_YOK', 'ekip.yonet yetkisi bulunmuyor');
   const u = typeof userIdOrObj === 'object' ? userIdOrObj : getState().ekip.find((x) => x.id === userIdOrObj || x.user_id === Number(userIdOrObj));
   const targetId = u?.user_id || parseNumericId(userIdOrObj);
   if (!targetId) return res(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
   try {
     if (patch.rol !== undefined) {
       const { data } = await api.put(`/admin/users/${targetId}/role`, { role: patch.rol }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.TEAM);
       return res(200, 'ROL_GUNCELLENDI', `${u?.ad || targetId} · rol → ${data?.user?.role || patch.rol}`);
     }
     if (patch.finans !== undefined) {
       await api.put(`/admin/users/${targetId}/permissions`, { yetkiler: { finans: Boolean(patch.finans) } }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.TEAM);
       return res(200, 'FINANS_YETKISI_GUNCELLENDI', `${u?.ad || targetId} · hasFinanceAccess = ${Boolean(patch.finans)}`);
     }
     if (patch.aktif_mi !== undefined) {
       const nextAktif = Boolean(patch.aktif_mi);
       const { data } = await api.patch(`/admin/users/${targetId}/status`, { aktif_mi: nextAktif }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.VEHICLE);
+      emitDataChanged(DATA_SCOPES.TEAM);
       const code = nextAktif ? 'HESAP_ACILDI' : 'HESAP_DONDURULDU';
       const tail = nextAktif ? '' : ' · sonraki istek 403 ACCOUNT_DISABLED';
       return res(200, code, `${u?.ad || targetId} · aktif_mi = ${nextAktif} · token_v ${data?.user?.token_version ?? '++'}${tail}`);
@@ -198,15 +200,17 @@ export async function updateUserLive(role, userIdOrObj, patch = {}) {
 }
 
 export async function updateOrgLive(role, patch = {}) {
-  if (!can(role, 'org.yonet')) return res(403, 'YETKI_YOK', 'org.yonet yalnız SYSTEM_ADMIN');
+  if (!can(role, 'org.yonet')) return res(403, 'YETKI_YOK', 'org.yonet yetkisi bulunmuyor');
   const unvan = String(patch.unvan || '').trim();
   const vergiNo = String(patch.vergi_no || '').trim();
   if (unvan.length < 2) return res(422, 'DOGRULAMA', 'Ünvan en az 2 karakter olmalı');
   if (vergiNo && !/^\d{10,11}$/.test(vergiNo)) return res(422, 'DOGRULAMA', 'Vergi numarası 10 veya 11 haneli rakamlardan oluşmalıdır');
   try {
     const { data } = await api.put('/admin/organization', { unvan, vergi_no: vergiNo || null }, { silent403: true });
-    await useAuthStore.getState().refreshUser();
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    if (data?.organization) {
+      useAuthStore.getState().patchUser({ org_unvan: data.organization.unvan, org_vergi_no: data.organization.vergi_no });
+    }
+    emitDataChanged(DATA_SCOPES.ORG);
     return res(200, 'ORGANIZASYON_GUNCELLENDI', data?.message || `${unvan} kaydedildi`, data?.organization);
   } catch (err) {
     return normalizeApiError(err, 'ORG_UPDATE_FAILED');
@@ -216,8 +220,10 @@ export async function updateOrgLive(role, patch = {}) {
 export async function updateMyProfileLive(patch = {}) {
   try {
     const { data } = await api.patch('/users/me', patch, { silent403: true });
-    await useAuthStore.getState().refreshUser();
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    if (data?.user) {
+      useAuthStore.getState().patchUser(data.user);
+    }
+    emitDataChanged(DATA_SCOPES.PROFILE);
     return res(200, 'PROFIL_GUNCELLENDI', data?.message || 'Profil bilgileri güncellendi.', data?.user);
   } catch (err) {
     return normalizeApiError(err, 'PROFILE_UPDATE_FAILED');
@@ -233,9 +239,8 @@ export async function changeMyPasswordLive({ mevcut_sifre, yeni_sifre }) {
     if (data?.token) {
       const curUser = useAuthStore.getState().user;
       useAuthStore.getState().setSession(data.token, curUser ? { ...curUser, token_version: data.token_version ?? curUser.token_version } : null);
-      await useAuthStore.getState().refreshUser();
     }
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.PROFILE);
     return res(200, 'SIFRE_GUNCELLENDI', data?.message || 'Şifreniz güncellendi.');
   } catch (err) {
     return normalizeApiError(err, 'PASSWORD_UPDATE_FAILED');
@@ -245,7 +250,7 @@ export async function changeMyPasswordLive({ mevcut_sifre, yeni_sifre }) {
 export async function markNotificationReadLive(bildirimId) {
   try {
     await api.patch(`/bildirimler/${Number(bildirimId)}/okundu`, {}, { silent403: true });
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.NOTIFICATION);
     return res(200, 'BILDIRIM_OKUNDU', 'Bildirim okundu olarak işaretlendi.');
   } catch (err) {
     return normalizeApiError(err, 'NOTIFICATION_UPDATE_FAILED');
@@ -255,7 +260,7 @@ export async function markNotificationReadLive(bildirimId) {
 export async function markAllNotificationsReadLive() {
   try {
     const { data } = await api.patch('/bildirimler/tumunu-oku', {}, { silent403: true });
-    emitDataChanged(DATA_SCOPES.VEHICLE);
+    emitDataChanged(DATA_SCOPES.NOTIFICATION);
     return res(200, 'BILDIRIMLER_OKUNDU', data?.message || 'Tüm bildirimler okundu.');
   } catch (err) {
     return normalizeApiError(err, 'NOTIFICATION_UPDATE_FAILED');

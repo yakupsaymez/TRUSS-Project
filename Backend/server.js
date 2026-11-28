@@ -4,7 +4,13 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const pool = require('./db');
 const { getJwtSecret } = require('./utils/jwtSecret');
-const { parseTrustProxy } = require('./utils/validateEnv');
+const { validateEnv, parseTrustProxy } = require('./utils/validateEnv');
+const { createGracefulShutdown } = require('./utils/gracefulShutdown');
+const { stopAllRateLimiterCleanups } = require('./middlewares/rateLimiter');
+const {
+  startNotificationCron,
+  stopNotificationScheduler,
+} = require('./services/notificationScheduler');
 const { createSecurityHeadersMiddleware } = require('./middlewares/securityHeaders');
 const { requestIdMiddleware } = require('./middlewares/requestIdMiddleware');
 const { apiNotFoundHandler, errorHandler } = require('./middlewares/errorHandler');
@@ -54,7 +60,7 @@ function createApp({
   app.use(cors({
     origin: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5173'],
     credentials: true,
-    exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition'],
+    exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition', 'X-Total-Count'],
   }));
 
   const defaultJsonParser = express.json({ limit: '100kb' });
@@ -106,11 +112,11 @@ function createApp({
 
   app.get('/', (req, res) => res.send('TRUSS Backend Çalışıyor'));
   app.use('/api/users', userRoutes);
+  app.use('/api/auth', userRoutes);
   app.use('/api/araclar', aracRoutes);
   app.use('/api/bakimlar', bakimRoutes);
   app.use('/api/yakitlar', yakitRoutes);
   app.use('/api/parcalar', parcaRoutes);
-  app.use('/api/parca-takip', parcaRoutes);
   app.use('/api/raporlar', raporRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/katalog', katalogRoutes);
@@ -128,5 +134,33 @@ function createApp({
 }
 
 const app = createApp();
+
+function startServer() {
+  const cfg = validateEnv(process.env);
+  const httpServer = app.listen(cfg.port, () => {
+    console.log(`Sunucu http://localhost:${cfg.port} adresinde calisiyor.`);
+  });
+
+  startNotificationCron();
+
+  const shutdown = createGracefulShutdown({
+    setShuttingDown: app.setShuttingDown,
+    stopScheduler: stopNotificationScheduler,
+    stopRateLimiters: stopAllRateLimiterCleanups,
+    httpServer,
+    pool,
+  });
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  return { httpServer, shutdown, cfg };
+}
+
+if (require.main === module) {
+  startServer();
+}
+
 app.createApp = createApp;
+app.startServer = startServer;
 module.exports = app;

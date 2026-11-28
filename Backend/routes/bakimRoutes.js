@@ -14,8 +14,8 @@ const router = express.Router();
 router.get('/', authMiddleware, getAllBakimlar);
 router.get('/arac/:arac_id', authMiddleware, getBakimlarByArac);
 router.post('/', authMiddleware, requirePermission('bakim'), createBakim);
-router.put('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), updateBakim);
-router.delete('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), deleteBakim);
+router.put('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), updateBakim);
+router.delete('/:bakim_id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('bakim'), deleteBakim);
 
 module.exports = router;
 
