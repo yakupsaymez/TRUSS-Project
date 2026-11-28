@@ -29,6 +29,7 @@ const bulkJsonParser = (req, res, next) => {
 
 router.get('/', authMiddleware, getAllYakitlar);
 router.post('/toplu-onizleme', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, previewYakitImport);
+router.post('/toplu', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, commitYakitImport);
 router.post('/toplu-aktar', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, commitYakitImport);
 router.get('/anomaliler', authMiddleware, requirePermission('finans'), getYakitAnomalileri);
 router.post('/anomaliler/tara', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), scanYakitAnomalileri);

@@ -1,20 +1,24 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Field } from '../../shell/ui.jsx';
+import { useStore } from '../../data/store.js';
 import { createWorkOrder, defaultTermin } from '../../data/api.js';
-import { assetLabel, CAT_LABEL } from '../../data/derive.js';
+import { assetLabel, CAT_LABEL, WO_LIVE, WO_LABEL } from '../../data/derive.js';
 import { todayISO } from '../../data/format.js';
 
 const ATANAN = ['Atölye · Ekip A', 'Atölye · Ekip B', 'Yetkili servis', 'Saha mekanikeri'];
 const PREFILLED = ['arac_id', 'baslik', 'kategori', 'oncelik', 'termin', 'aciklama'];
 
-/** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; arşivli varlıkta sunucu 409 VEHICLE_ARCHIVED döndürür. */
+/** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; arşivli varlıkta 409 VEHICLE_ARCHIVED, açık emirde 409 OPEN_WORK_ORDER_EXISTS döner. */
 export default function WoComposer({ prefill, assets, onDone }) {
   const { role, toast } = useDash();
+  const isEmirleri = useStore((s) => s.is_emirleri);
+  const isDriver = role.rol === 'DRIVER';
   const [f, setF] = useState(() => ({
     arac_id: prefill?.arac_id || '',
     surucu_id: prefill?.surucu_id || null,
     belge_id: prefill?.belge_id || null,
+    kaynak_belge_anahtari: prefill?.kaynak_belge_anahtari || prefill?.belge_id || null,
     parca_id: prefill?.parca_id || null,
     baslik: prefill?.baslik || '',
     kategori: prefill?.kategori || 'ARIZA',
@@ -27,15 +31,34 @@ export default function WoComposer({ prefill, assets, onDone }) {
   const [errs, setErrs] = useState({});
   const [out, setOut] = useState(null);
   const [busy, setBusy] = useState(false);
+  const fRef = useRef(f);
+  fRef.current = f;
   const a = assets.find((x) => x.id === f.arac_id);
-  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
+  const set = (k) => (e) => {
+    const val = e?.target ? e.target.value : e;
+    setF((x) => {
+      const next = { ...x, [k]: val };
+      fRef.current = next;
+      return next;
+    });
+  };
   const pre = (k) => (prefill && prefill[k] != null && prefill[k] !== '' ? 'is-pre' : '');
+
+  const openLockWo = useMemo(() => {
+    const docKey = f.kaynak_belge_anahtari || f.belge_id;
+    return isEmirleri.find(
+      (w) =>
+        WO_LIVE(w) &&
+        ((f.parca_id && w.parca_id === f.parca_id) ||
+          (docKey && (w.kaynak_belge_anahtari === docKey || w.belge_id === docKey)))
+    ) || null;
+  }, [isEmirleri, f.parca_id, f.kaynak_belge_anahtari, f.belge_id]);
 
   const submit = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || openLockWo) return;
     setBusy(true);
-    const r = await createWorkOrder(role, f);
+    const r = await createWorkOrder(role, fRef.current);
     setBusy(false);
     setOut(r);
     toast(r);
@@ -64,6 +87,14 @@ export default function WoComposer({ prefill, assets, onDone }) {
           <b>409 VEHICLE_ARCHIVED</b> {a.kod} arşivde · bu varlığa iş emri açılamaz (salt-okunur mühür)
         </p>
       )}
+      {openLockWo && (
+        <p className="dx-verdict is-err" data-testid="wo-open-lock-banner">
+          <b>409 OPEN_WORK_ORDER_EXISTS</b> Bu kayıt için açık iş emri (<b>{openLockWo.id}</b> · {WO_LABEL[openLockWo.durum]}) zaten mevcut · mükerrer emir kilitli.{' '}
+          <button type="button" className="dx-linkbtn" onClick={() => onDone({ id: openLockWo.id })}>
+            {openLockWo.id} detayına git →
+          </button>
+        </p>
+      )}
       <form className="dx-woform" onSubmit={submit} noValidate>
         <Field label="arac_id · varlık" error={errs.arac_id} className={pre('arac_id')}>
           <select value={f.arac_id} onChange={set('arac_id')} aria-label="İş emri varlık seçimi">
@@ -90,22 +121,27 @@ export default function WoComposer({ prefill, assets, onDone }) {
             value={f.oncelik}
             onChange={set('oncelik')}
             options={[
+              ['KRITIK', 'KRİTİK'],
               ['YUKSEK', 'YÜKSEK'],
               ['NORMAL', 'NORMAL'],
               ['DUSUK', 'DÜŞÜK'],
             ]}
           />
         </div>
-        <Field label="termin (UTC+3)" error={errs.termin} className={pre('termin')}>
-          <input type="date" value={f.termin} min={todayISO()} disabled={role.rol === 'DRIVER'} onChange={set('termin')} />
-        </Field>
-        <Field label="atanan">
-          <select value={f.atanan} disabled={role.rol === 'DRIVER'} onChange={set('atanan')}>
-            {ATANAN.map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </Field>
+        {!isDriver && (
+          <Field label="termin (UTC+3)" error={errs.termin} className={pre('termin')}>
+            <input type="date" value={f.termin} min={todayISO()} onChange={set('termin')} />
+          </Field>
+        )}
+        {!isDriver && (
+          <Field label="atanan">
+            <select value={f.atanan} onChange={set('atanan')}>
+              {ATANAN.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="aciklama" className={`is-span ${pre('aciklama')}`}>
           <textarea rows={4} value={f.aciklama} onChange={set('aciklama')} placeholder="Bulgu, ölçüm, yapılacak iş…" />
         </Field>
@@ -118,8 +154,8 @@ export default function WoComposer({ prefill, assets, onDone }) {
               {out.message}
             </p>
           )}
-          <button type="submit" className="dx-btn dx-btn--solid" disabled={busy}>
-            {busy ? 'KAYDEDİLİYOR…' : 'İŞ EMRİNİ AÇ ↵'}
+          <button type="submit" className="dx-btn dx-btn--solid" disabled={busy || Boolean(openLockWo)}>
+            {busy ? 'KAYDEDİLİYOR…' : openLockWo ? `KİLİTLİ · ${openLockWo.id}` : 'İŞ EMRİNİ AÇ ↵'}
           </button>
         </div>
       </form>

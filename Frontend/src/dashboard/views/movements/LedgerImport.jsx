@@ -1,127 +1,191 @@
 import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
-import { Panel, Tag, Forbidden } from '../../shell/ui.jsx';
+import { Panel, Seg, Forbidden } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
-import { importLedger } from '../../data/api.js';
-import { validateLedger, HOSTILE_SAMPLE, LEDGER_HEADERS } from '../../data/csv.js';
+import { previewLedgerImport, commitLedgerImport } from '../../data/api.js';
+import { FUEL_CSV_HEADERS, BAKIM_CSV_HEADERS } from '../../data/csv.js';
 import { addDays } from '../../data/format.js';
+import LedgerImportPreview from './LedgerImportPreview.jsx';
 
-const statusTone = { OK: 'ok', NOTR: 'amb', RED: 'sig' };
-
-function hostile(assets, today) {
+function buildSampleCsv(mode, assets, today) {
   const active = assets.filter((a) => a.durum !== 'ARSIV');
-  const k1 = active[0]?.kod || '34 TRS 101';
-  const k2 = active[1]?.kod || k1;
-  const k3 = active[2]?.kod || k1;
-  const archKod = assets.find((a) => a.durum === 'ARSIV')?.kod || '34 TRS 999';
-  const byKod = new Map(assets.map((a) => [a.kod, a]));
-  const meter = (kod, add) => String((byKod.get(kod)?.guncel_sayac ?? 1000) + add);
-  return HOSTILE_SAMPLE.replace(/DMP-01/g, k1)
-    .replace(/EKS-02/g, k2)
-    .replace(/HFT-04/g, k3)
-    .replace(/HFT-12/g, archKod)
-    .replace(/__D1__/g, addDays(today, -1))
-    .replace(/__D2__/g, addDays(today, -2))
-    .replace(/__D3__/g, addDays(today, -3))
-    .replace('__S1__', meter(k1, 140))
-    .replace('__S2__', meter(k2, 6))
-    .replace('__S3__', meter(k3, 90));
+  const a1 = active[0] || { kod: '34 TRS 101', guncel_sayac: 184300, sayac_turu: 'KM' };
+  const a2 = active[1] || a1;
+  const d1 = addDays(today, -1);
+  const d2 = addDays(today, -2);
+  const s1 = a1.sayac_turu === 'SMH' ? +(Number(a1.guncel_sayac || 100) + 4.2).toFixed(1) : Math.round(Number(a1.guncel_sayac || 1000) + 120);
+  const s2 = a2.sayac_turu === 'SMH' ? +(Number(a2.guncel_sayac || 100) + 3.5).toFixed(1) : Math.round(Number(a2.guncel_sayac || 1000) + 95);
+
+  if (mode === 'BAKIM') {
+    return [
+      BAKIM_CSV_HEADERS.join(';'),
+      `${a1.kod};${d1};Periyodik Bakım;14.250,00;${s1};Gebze Yetkili Servis;BKM-90410;Filtre ve yağ değişimi`,
+      `${a2.kod};${d2};Fren Revizyonu;8.600,50;${s2};Mersin Ağır Vasıta;BKM-90411;Ön aks balata kontrolü`,
+    ].join('\n');
+  }
+  return [
+    FUEL_CSV_HEADERS.join(';'),
+    `${a1.kod};${d1};285,4;13.413,80;${s1};Opet Gebze İstasyonu;YKT-88210`,
+    `${a2.kod};${d2};190,0;8.930,00;${s2};Shell Mersin Liman;YKT-88211`,
+  ].join('\n');
 }
 
-export default function LedgerImport({ assets, today }) {
+/**
+ * KARAR-3 Atomik 2-Adımlı LedgerImport:
+ * Adım 1: Sunucu Önizleme (/api/yakitlar/toplu-onizleme | /api/bakimlar/toplu-onizleme)
+ * Adım 2: Kalıcı PostgreSQL Aktarımı (/api/yakitlar/toplu | /api/bakimlar/toplu)
+ */
+export default function LedgerImport({ assets, today, onDone = null }) {
   const { role, toast } = useDash();
+  const [mode, setMode] = useState('YAKIT');
   const [text, setText] = useState('');
-  const [result, setResult] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [errorOut, setErrorOut] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  const headers = mode === 'BAKIM' ? BAKIM_CSV_HEADERS : FUEL_CSV_HEADERS;
+  const endpointSub = mode === 'BAKIM'
+    ? `POST /api/bakimlar/toplu-onizleme → /toplu · ${headers.join(';')}`
+    : `POST /api/yakitlar/toplu-onizleme → /toplu · ${headers.join(';')}`;
 
   if (!can(role, 'hareket.ice_aktar')) {
     return (
-      <Panel code="LDG.02" title="CSV İçe Aktarım" sub="POST /api/yakitlar/toplu-aktar">
-        <Forbidden perm="hareket.ice_aktar">{role.etiket} rolü deftere toplu yazamaz. Dışa aktarım yalnız kendi zimmet kapsamınızla sınırlıdır.</Forbidden>
+      <Panel code="LDG.02" title="Toplu CSV İçe Aktarım" sub={endpointSub}>
+        <Forbidden perm="hareket.ice_aktar">{role.etiket} rolü deftere toplu CSV aktaramaz.</Forbidden>
       </Panel>
     );
   }
-  const run = (t = text) => setResult(validateLedger(t, assets, today));
+
+  const switchMode = (nextMode) => {
+    if (busy || nextMode === mode) return;
+    setMode(nextMode);
+    setPreview(null);
+    setErrorOut(null);
+  };
+
+  const runPreview = async (csvInput = text, targetMode = mode) => {
+    if (busy || !String(csvInput || '').trim()) return;
+    setBusy(true);
+    setErrorOut(null);
+    const r = await previewLedgerImport(role, targetMode, csvInput);
+    setBusy(false);
+    if (r.ok) {
+      setPreview(r.data);
+      setErrorOut(null);
+    } else {
+      setPreview(r.data?.satirlar ? r.data : null);
+      setErrorOut(r);
+      toast(r);
+    }
+  };
+
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const t = await file.text();
     setText(t);
-    run(t);
     e.target.value = '';
+    await runPreview(t, mode);
   };
+
   const commit = async () => {
-    if (busy || !result?.accepted.length) return;
+    const gecerli = preview?.ozet?.gecerli ?? 0;
+    if (busy || gecerli <= 0 || !text.trim()) return;
     setBusy(true);
-    const r = await importLedger(role, result.accepted);
+    const r = await commitLedgerImport(role, mode, text);
     setBusy(false);
     toast(r);
     if (r.ok) {
-      setResult(null);
+      setPreview(null);
+      setErrorOut(null);
       setText('');
+      if (typeof onDone === 'function') onDone(r.data);
+    } else {
+      setErrorOut(r);
+      if (r.data?.satirlar) setPreview(r.data);
     }
   };
-  const n = (s) => result?.report.filter((x) => x.status === s).length ?? 0;
+
+  const gecerliCount = preview?.ozet?.gecerli ?? 0;
 
   return (
-    <Panel code="LDG.02" title="CSV İçe Aktarım · OWASP" sub={`POST /api/yakitlar/toplu-aktar · başlık: ${LEDGER_HEADERS.join(';')}`}>
+    <Panel
+      code="LDG.02"
+      title="Atomik CSV İçe Aktarım · Sunucu Önizleme"
+      sub={endpointSub}
+      actions={
+        <div className="dx-ph__a">
+          <Seg
+            label="İçe aktarım türü"
+            value={mode}
+            onChange={switchMode}
+            options={[
+              ['YAKIT', 'YAKIT · 7 SÜTUN'],
+              ['BAKIM', 'BAKIM · TOPLU'],
+            ]}
+          />
+          {onDone && (
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => onDone(null)}>
+              KAPAT ×
+            </button>
+          )}
+        </div>
+      }
+    >
       <div className="dx-imp">
         <div className="dx-imp__in">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} spellCheck={false} placeholder={`${LEDGER_HEADERS.join(';')}\n${today};34 TRS 101;YAKIT;Opet · Gebze;312,4;184500;16494,72;FİŞ-88120`} aria-label="CSV içeriği" />
+          <textarea
+            data-testid="ledger-csv-textarea"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPreview(null);
+              setErrorOut(null);
+            }}
+            rows={8}
+            spellCheck={false}
+            placeholder={`${headers.join(';')}\n${mode === 'BAKIM' ? `34 TRS 101;${today};Periyodik Bakım;14250;184500;Gebze Servis;BKM-901;Yağ & filtre` : `34 TRS 101;${today};285,4;13413,80;184500;Opet Gebze;YKT-881`}`}
+            aria-label="CSV içeriği"
+          />
           <div className="dx-imp__a">
             <label className="dx-btn dx-btn--xs dx-btn--ghost dx-file">
               DOSYA SEÇ (.csv)
-              <input type="file" accept=".csv,text/csv" onChange={onFile} />
+              <input data-testid="ledger-csv-file" type="file" accept=".csv,text/csv" disabled={busy} onChange={onFile} />
             </label>
             <button
               type="button"
               className="dx-btn dx-btn--xs dx-btn--ghost"
+              disabled={busy}
               onClick={() => {
-                const t = hostile(assets, today);
-                setText(t);
-                run(t);
+                const sample = buildSampleCsv(mode, assets, today);
+                setText(sample);
+                runPreview(sample, mode);
               }}
             >
-              SALDIRGAN ÖRNEK YÜKLE
+              ÖRNEK {mode} CSV
             </button>
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={!text.trim()} onClick={() => run()}>
-              DOĞRULA
+            <button
+              type="button"
+              data-testid="ledger-preview-btn"
+              className="dx-btn dx-btn--xs dx-btn--line"
+              disabled={busy || !text.trim()}
+              onClick={() => runPreview(text, mode)}
+            >
+              {busy && !preview ? 'ÖNİZLENİYOR…' : '1 · SUNUCUDA ÖNİZLE'}
             </button>
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" disabled={busy || !result?.accepted.length} onClick={commit}>
-              DEFTERE YAZ · {result?.accepted.length ?? 0} KABUL
+            <button
+              type="button"
+              data-testid="ledger-commit-btn"
+              className="dx-btn dx-btn--xs dx-btn--solid"
+              disabled={busy || gecerliCount <= 0}
+              onClick={commit}
+            >
+              {busy && preview ? 'AKTARILIYOR…' : `2 · AKTARIMI ONAYLA (${gecerliCount})`}
             </button>
           </div>
         </div>
         <div className="dx-imp__out" aria-live="polite">
-          {result ? (
-            <>
-              <p className="dx-imp__sum">
-                <span>
-                  KABUL <b>{n('OK')}</b>
-                </span>
-                <span>
-                  NÖTRLENDİ <b className="is-amb">{n('NOTR')}</b>
-                </span>
-                <span>
-                  RED <b className="is-sig">{n('RED')}</b>
-                </span>
-              </p>
-              <ol className="dx-imp__rep">
-                {result.report.map((x) => (
-                  <li key={`${x.line}-${x.code}`}>
-                    <i>L{String(x.line).padStart(2, '0')}</i>
-                    <Tag tone={statusTone[x.status]}>{x.code}</Tag>
-                    <span>{x.msg}</span>
-                  </li>
-                ))}
-                {!result.report.length && <li className="dx-empty">Boş dosya.</li>}
-              </ol>
-            </>
-          ) : (
-            <p className="dx-hint">
-              Hücre <code>=</code> <code>+</code> <code>-</code> <code>@</code> <code>TAB</code> <code>CR</code> ile başlıyorsa tablo yazılımında formül olarak yürütülmesin diye başına <code>&apos;</code> eklenir. Dışa aktarım UTF-8 BOM ile yazılır; Excel Türkçe karakterleri bozmaz.
-            </p>
-          )}
+          <LedgerImportPreview mode={mode} preview={preview} errorOut={errorOut} />
         </div>
       </div>
     </Panel>

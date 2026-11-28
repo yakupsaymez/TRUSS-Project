@@ -138,8 +138,8 @@ export default function Parts() {
                       </td>
                       <td className="c-act">
                         {wo ? (
-                          <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => go('is-emirleri')} title={wo.baslik}>
-                            {wo.id} · {WO_LABEL[wo.durum]}
+                          <button type="button" className="dx-btn dx-btn--xs dx-btn--lock" onClick={() => go('is-emirleri')} title={`Mükerrer emir kilitli · ${wo.baslik}`} data-locked-wo={wo.id}>
+                            🔒 {wo.id} · {WO_LABEL[wo.durum]}
                           </button>
                         ) : (
                           <button type="button" className={`dx-btn dx-btn--xs ${p.kalan <= 0 ? 'dx-btn--sig' : 'dx-btn--line'}`} disabled={!canOpen} onClick={() => compose(prefillFromPart(p))}>

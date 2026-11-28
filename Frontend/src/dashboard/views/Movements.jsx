@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
+import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can } from '../data/rbac.js';
 import { zLabel } from '../data/derive.js';
 import { fmtDate, nf, moneyCell, addDays } from '../data/format.js';
 import { toCSV, downloadCSV, LEDGER_HEADERS } from '../data/csv.js';
+import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 import LedgerImport from './movements/LedgerImport.jsx';
 
@@ -35,7 +37,7 @@ function buildLedger(S, assets) {
     const zz = z.get(h.id);
     rows.push({ ...h, z: zz, flag: zz > 2 ? `YAKIT ${zLabel(zz)}` : zz < -2 ? `SAYAÇ ŞÜPHESİ ${zLabel(zz)}` : null });
   });
-  return rows.sort((x, y) => (x.tarih < y.tarih ? 1 : x.tarih > y.tarih ? -1 : 0));
+  return rows.sort((x, y) => compareTr(y.tarih, x.tarih) || compareTr(x.kod, y.kod));
 }
 
 /** /app/hareketler — Hareketler & Yakıt/Sayaç Defteri + OWASP korumalı CSV içe/dışa aktarım. */
@@ -49,6 +51,8 @@ export default function Movements() {
   const [onlyFlag, setOnlyFlag] = useState(false);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [impOpen, setImpOpen] = useState(false);
+  const canImport = can(role, 'hareket.ice_aktar');
   const from = range === 'ALL' ? '0000' : addDays(S.today, -Number(range));
   const f = fold(q.trim());
   const rows = all.filter((r) => (tur === 'ALL' || r.tur === tur) && r.tarih >= from && (!onlyFlag || r.flag) && (!f || fold(`${r.kod} ${r.aciklama} ${r.belge_no}`).includes(f)));
@@ -88,9 +92,16 @@ export default function Movements() {
         sub="GET /api/hareketler · yakıt fişi · KM/SMH okuması · zimmet devri · anomali bayrağı"
         bodyClass="dx-pb--flush"
         actions={
-          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={exportCSV}>
-            CSV DIŞA AKTAR ↓
-          </button>
+          <div className="dx-ph__a">
+            {canImport && (
+              <button type="button" data-testid="open-ledger-import-btn" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setImpOpen(true)}>
+                + İÇE AKTAR
+              </button>
+            )}
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={exportCSV}>
+              CSV DIŞA AKTAR ↓
+            </button>
+          </div>
         }
       >
         <div className="dx-filters">
@@ -167,7 +178,10 @@ export default function Movements() {
           </div>
         )}
       </Panel>
-      <LedgerImport assets={assets} today={S.today} />
+      <Drawer open={impOpen} onClose={() => setImpOpen(false)} label="Toplu CSV İçe Aktarım">
+        {impOpen && <LedgerImport assets={assets} today={S.today} onDone={() => setImpOpen(false)} />}
+      </Drawer>
+      {!impOpen && <LedgerImport assets={assets} today={S.today} />}
     </div>
   );
 }

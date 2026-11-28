@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useDash } from '../../shell/context.js';
-import { Panel, Tag, Money, Field } from '../../shell/ui.jsx';
-import { transitionWorkOrder, addCostItem } from '../../data/api.js';
+import { Panel, Tag, Money, Field, Locked } from '../../shell/ui.jsx';
+import { transitionWorkOrder, addCostItem, removeCostItem } from '../../data/api.js';
 import { can } from '../../data/rbac.js';
 import { WO_LABEL, WO_FLOW, WO_LIVE, WO_TONE, PRIO_LABEL, CAT_LABEL, COST_LABEL, woTotal, assetLabel } from '../../data/derive.js';
 import { dayDiff, fmtDate, fmtStamp, nf, todayISO } from '../../data/format.js';
 
 const NEXT = { ACIK: ['DEVAM_EDIYOR', 'BAŞLAT → DEVAM'], DEVAM_EDIYOR: ['TAMAMLANDI', 'TAMAMLA ✓'] };
 
-/** Emir detayı: canlı durum makinesi ('acik' → 'serviste' → 'tamamlandi' / 'iptal') + completeWorkOrderTx bakım kaydı. */
+/** Emir detayı: canlı durum makinesi + gerçek kalemler/durum_gecmisi JSONB kalıcılığı. */
 export default function WoDetail({ wo, asset }) {
   const { role, user, toast, finance, openVehicle } = useDash();
   const [k, setK] = useState({ ad: '', tur: 'PARCA', miktar: '1', birim_fiyat: '' });
@@ -37,6 +37,14 @@ export default function WoDetail({ wo, asset }) {
     setBusy(false);
     toast(r);
     if (r.ok) setK({ ad: '', tur: k.tur, miktar: '1', birim_fiyat: '' });
+  };
+
+  const delItem = async (kalemId) => {
+    if (busy || !kalemId) return;
+    setBusy(true);
+    const r = await removeCostItem(role, wo, kalemId);
+    setBusy(false);
+    toast(r);
   };
 
   return (
@@ -96,7 +104,7 @@ export default function WoDetail({ wo, asset }) {
         </div>
         <div>
           <dt>Öncelik</dt>
-          <dd className={wo.oncelik === 'YUKSEK' ? 'is-sig' : ''}>{PRIO_LABEL[wo.oncelik]}</dd>
+          <dd className={wo.oncelik === 'YUKSEK' || wo.oncelik === 'KRITIK' ? 'is-sig' : ''}>{PRIO_LABEL[wo.oncelik]}</dd>
         </div>
         <div>
           <dt>Termin · UTC+3</dt>
@@ -106,7 +114,7 @@ export default function WoDetail({ wo, asset }) {
         </div>
         <div>
           <dt>Atanan</dt>
-          <dd>{wo.atanan}</dd>
+          <dd data-testid="wo-detail-servis">{wo.atanan}</dd>
         </div>
         <div>
           <dt>Oluşturma</dt>
@@ -116,9 +124,9 @@ export default function WoDetail({ wo, asset }) {
       {wo.aciklama && <p className="dx-note">{wo.aciklama}</p>}
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>MALİYET</span> is_emirleri · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}
+          <span>KALEMLER</span> is_emirleri.kalemler · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}
         </h3>
-        <table className="dx-mini">
+        <table className="dx-mini" data-testid="wo-items-table">
           <thead>
             <tr>
               <th>Kalem</th>
@@ -126,26 +134,37 @@ export default function WoDetail({ wo, asset }) {
               <th className="c-num">Miktar</th>
               <th className="c-num">Birim</th>
               <th className="c-num">Tutar</th>
+              {live && canManageWo && !arch && <th className="c-act"><span className="dx-sr">Sil</span></th>}
             </tr>
           </thead>
           <tbody>
-            {wo.kalemler.map((x) => (
-              <tr key={x.id}>
-                <td>{x.ad}</td>
-                <td>{COST_LABEL[x.tur]}</td>
-                <td className="c-num">{nf(x.miktar)}</td>
-                <td className="c-num">
-                  <Money v={x.birim_fiyat} compact />
-                </td>
-                <td className="c-num">
-                  <Money v={x.miktar * x.birim_fiyat} compact />
-                </td>
-              </tr>
-            ))}
+            {wo.kalemler.map((x) => {
+              const lineTotal = x.tutar != null ? x.tutar : (x.birim_fiyat != null ? x.miktar * x.birim_fiyat : null);
+              return (
+                <tr key={x.kalem_id || x.id}>
+                  <td>{x.ad || x.aciklama}</td>
+                  <td>{COST_LABEL[x.tur] || x.tur}</td>
+                  <td className="c-num">{nf(x.miktar)}</td>
+                  <td className="c-num">
+                    <Money v={x.birim_fiyat} compact />
+                  </td>
+                  <td className="c-num">
+                    <Money v={lineTotal} compact />
+                  </td>
+                  {live && canManageWo && !arch && (
+                    <td className="c-act">
+                      <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => delItem(x.kalem_id || x.id)} aria-label={`${x.ad || x.aciklama} sil`}>
+                        ×
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
             {!wo.kalemler.length && (
               <tr>
-                <td colSpan={5} className="dx-empty">
-                  Henüz maliyet kalemi yok.
+                <td colSpan={live && canManageWo && !arch ? 6 : 5} className="dx-empty">
+                  Henüz iş emri kalemi eklenmedi.
                 </td>
               </tr>
             )}
@@ -156,29 +175,35 @@ export default function WoDetail({ wo, asset }) {
               <td className="c-num">
                 <Money v={woTotal(wo)} />
               </td>
+              {live && canManageWo && !arch && <td />}
             </tr>
           </tfoot>
         </table>
-        {live && canManageWo && finance && !arch && (
-          <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate>
+        {live && canManageWo && !arch && (
+          <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate data-testid="wo-add-item-form">
             <Field label="kalem">
-              <input value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Hidrolik hortum" />
+              <input name="kalem_ad" value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Fren Balata Seti" />
             </Field>
             <Field label="tur">
-              <select value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
+              <select name="kalem_tur" value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
                 {Object.entries(COST_LABEL).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
+                  <option key={v} value={v}>{l}</option>
                 ))}
               </select>
             </Field>
             <Field label="miktar">
-              <input inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} />
+              <input name="kalem_miktar" inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} />
             </Field>
-            <Field label={finance ? 'birim_fiyat ₺' : 'birim_fiyat · KİLİTLİ'}>
-              <input inputMode="decimal" value={k.birim_fiyat} disabled={!finance} placeholder={finance ? '0' : '₺ ••••·••'} onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} />
-            </Field>
+            {finance ? (
+              <Field label="birim_fiyat ₺">
+                <input name="kalem_birim_fiyat" inputMode="decimal" value={k.birim_fiyat} placeholder="0" onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} />
+              </Field>
+            ) : (
+              <div className="dx-field">
+                <span className="dx-field__l">birim_fiyat</span>
+                <Locked>FİYAT KORUMALI</Locked>
+              </div>
+            )}
             <button type="submit" className="dx-btn dx-btn--line" disabled={busy}>
               KALEM EKLE +
             </button>
@@ -187,15 +212,20 @@ export default function WoDetail({ wo, asset }) {
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>GEÇMİŞ</span> durum zinciri · Europe/Istanbul
+          <span>GEÇMİŞ</span> durum_gecmisi · Europe/Istanbul
         </h3>
-        <ol className="dx-trail">
+        <ol className="dx-trail" data-testid="wo-history-trail">
           {wo.gecmis.map((g, i) => (
-            <li key={i} className={g.durum === 'IPTAL' ? 'is-x' : ''}>
-              <b>{WO_LABEL[g.durum]}</b>
+            <li key={`${g.raw_durum || g.durum}-${g.zaman || i}`} className={g.durum === 'IPTAL' ? 'is-x' : ''}>
+              <span>
+                <b>{WO_LABEL[g.durum] || g.durum}</b>
+                {g.ad_soyad ? ` · ${g.ad_soyad}` : ''}
+                {g.aciklama ? ` — ${g.aciklama}` : ''}
+              </span>
               <span>{fmtStamp(g.zaman)}</span>
             </li>
           ))}
+          {!wo.gecmis.length && <li className="dx-empty">Durum geçmişi kaydı yok.</li>}
         </ol>
       </section>
     </Panel>

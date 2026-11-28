@@ -6,20 +6,30 @@ const MAX_METER = 99999999999.9;
 export function normalizeTrHeader(str) {
   return String(str ?? '')
     .replace(/^\uFEFF/, '')
+    .normalize('NFC')
     .trim()
     .replace(/^'+/, '')
-    .normalize('NFC')
-    .toLocaleLowerCase('tr-TR');
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\u0307/g, '');
 }
+
+export function normalizeTrPlate(str) {
+  return String(str ?? '')
+    .normalize('NFC')
+    .trim()
+    .replace(/^'+/, '')
+    .toLocaleUpperCase('tr-TR')
+    .replace(/[İIıi]/g, 'I')
+    .replace(/[\s\-_./]+/g, '');
+}
+
+const TR_COLLATOR = new Intl.Collator('tr-TR', { sensitivity: 'base', numeric: true });
 
 /**
  * Türkçe harf ve sayısal sıra duyarlı karşılaştırıcı (Ç, Ğ, İ, Ö, Ş, Ü doğru sırada).
  */
 export function compareTr(a, b) {
-  return String(a ?? '').localeCompare(String(b ?? ''), 'tr-TR', {
-    sensitivity: 'base',
-    numeric: true,
-  });
+  return TR_COLLATOR.compare(String(a ?? ''), String(b ?? ''));
 }
 
 /**

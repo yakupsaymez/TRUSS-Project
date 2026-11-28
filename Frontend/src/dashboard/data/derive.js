@@ -1,4 +1,5 @@
 import { dayDiff, addDays } from './format.js';
+import { compareTr } from '../lib/parseMeter.js';
 
 export const BUCKETS = [
   { id: 'GECIKMIS', ad: 'Gecikmiş', aralik: '< 0 g', tone: 'sig' },
@@ -16,8 +17,16 @@ export const WO_LABEL = { ACIK: 'Açık', DEVAM_EDIYOR: 'Devam ediyor', TAMAMLAN
 export const WO_FLOW = ['ACIK', 'DEVAM_EDIYOR', 'TAMAMLANDI'];
 export const WO_TONE = { ACIK: 'amb', DEVAM_EDIYOR: 'ok', TAMAMLANDI: 'mute', IPTAL: 'line' };
 export const WO_LIVE = (w) => w.durum === 'ACIK' || w.durum === 'DEVAM_EDIYOR';
-export const woTotal = (w) => (w.kalemler || []).reduce((s, k) => s + k.miktar * k.birim_fiyat, 0);
-export const PRIO_LABEL = { YUKSEK: 'YÜKSEK', NORMAL: 'NORMAL', DUSUK: 'DÜŞÜK' };
+export const woTotal = (w) => {
+  const items = Array.isArray(w?.kalemler) ? w.kalemler : [];
+  const priced = items.filter((k) => k?.tutar != null || k?.birim_fiyat != null);
+  if (priced.length > 0) {
+    return Math.round(priced.reduce((s, k) => s + (k.tutar != null ? Number(k.tutar) : Number(k.miktar || 0) * Number(k.birim_fiyat || 0)), 0) * 100) / 100;
+  }
+  const scalar = w?.gerceklesen_maliyet ?? w?.tahmini_maliyet;
+  return scalar != null && Number.isFinite(Number(scalar)) ? Number(scalar) : 0;
+};
+export const PRIO_LABEL = { KRITIK: 'KRİTİK', YUKSEK: 'YÜKSEK', NORMAL: 'NORMAL', DUSUK: 'DÜŞÜK' };
 export const CAT_LABEL = { ARIZA: 'Arıza', BAKIM: 'Bakım', BELGE: 'Belge', MUAYENE_KUSURU: 'Muayene kusuru' };
 export const COST_LABEL = { PARCA: 'Parça', ISCILIK: 'İşçilik', HARICI: 'Harici servis' };
 
@@ -123,5 +132,5 @@ export function calendarEvents(docs, parts, wos, byId, today) {
     const a = byId.get(w.arac_id);
     ev.push({ id: w.id, tarih: w.termin, kind: 'IS_EMRI', title: w.baslik, hedef: a ? `${a.kod} · ${w.id}` : w.id, days: dayDiff(today, w.termin), wo: w });
   }
-  return ev.sort((x, y) => (x.tarih < y.tarih ? -1 : x.tarih > y.tarih ? 1 : 0));
+  return ev.sort((x, y) => compareTr(x.tarih, y.tarih) || compareTr(x.title, y.title));
 }

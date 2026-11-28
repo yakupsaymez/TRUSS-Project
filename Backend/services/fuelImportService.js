@@ -1,12 +1,13 @@
 const pool = require('../db');
-const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { tarihStr, bugunTR } = require('../utils/dateUtils');
-const { araclariKilitle, sayacBirimi } = require('../utils/odometerGuard');
-const { parseFuelCsv, normalizePlate } = require('../utils/csvFuelParser');
+const { araclariKilitle } = require('../utils/odometerGuard');
+const { syncVehicleMeterTx } = require('./meterSyncService');
+const { hasFinanceAccess } = require('./docVaultService');
+const { parseFuelCsv, createCsvError } = require('../utils/csvFuelParser');
+const { round2, loadAccessibleVehicles, loadUnifiedOdometerPoints, checkChronologyPoint, applyLockedVehicles } = require('../utils/csvImportDbHelpers');
 const { toPosNum, evalTankOverflowRule, evalConsecutiveFillRule, evalHighConsumptionRule } = require('./fuelAnomalyRules');
 const { evaluateBatchFuelAnomalies } = require('./fuelAnomalyService');
 
-const round2 = (n) => Math.round(n * 100) / 100;
 const buildSig = (aracId, tarih, litre, tutar, km) =>
   `${aracId}|${tarih}|${Number(litre).toFixed(2)}|${Number(tutar).toFixed(2)}|${km !== null && km !== undefined && Number(km) >= 0 ? Number(km).toFixed(1) : '-1'}`;
 
@@ -16,20 +17,6 @@ const cmpImportOrder = (a, b) => {
   const bNull = b.km === null ? 1 : 0;
   if (aNull !== bNull) return aNull - bNull;
   return a.km !== null && a.km !== b.km ? a.km - b.km : a.satir_no - b.satir_no;
-};
-
-const loadAccessibleVehicles = async (db, user) => {
-  const { clause, params } = buildVehicleAccessFilter(user, 1);
-  const res = await db.query(
-    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi,
-            COALESCE(a.guncel_km, 0)::numeric(12,1) AS guncel_km,
-            COALESCE(a.guncel_calisma_saati, 0)::numeric(12,1) AS guncel_calisma_saati,
-            a.depo_kapasitesi_l, a.hedef_tuketim, v.yakit_tipi AS arac_yakit_tipi
-     FROM araclar a LEFT JOIN ref_arac_varyantlari v ON v.varyant_id = a.varyant_id
-     WHERE (${clause})`,
-    params
-  );
-  return new Map(res.rows.map((r) => [normalizePlate(r.plaka), r]));
 };
 
 const loadExistingSignatures = async (db, aracIds, minTarih, maxTarih) => {
@@ -44,28 +31,6 @@ const loadExistingSignatures = async (db, aracIds, minTarih, maxTarih) => {
   return sigs;
 };
 
-const loadOdometerPoints = async (db, aracIds) => {
-  const allPoints = new Map();
-  const fuelPoints = new Map();
-  if (aracIds.length === 0) return { allPoints, fuelPoints };
-  const res = await db.query(
-    `SELECT arac_id, tarih, km, 'yakit' AS kaynak FROM yakitlar WHERE arac_id = ANY($1::int[]) AND km IS NOT NULL
-     UNION ALL
-     SELECT arac_id, tarih, km, 'bakim' AS kaynak FROM bakimlar WHERE arac_id = ANY($1::int[]) AND km IS NOT NULL`,
-    [aracIds]
-  );
-  for (const r of res.rows) {
-    const pt = { tarih: tarihStr(r.tarih), km: Number(r.km) };
-    if (!allPoints.has(r.arac_id)) allPoints.set(r.arac_id, []);
-    allPoints.get(r.arac_id).push(pt);
-    if (r.kaynak === 'yakit' && pt.km > 0) {
-      if (!fuelPoints.has(r.arac_id)) fuelPoints.set(r.arac_id, []);
-      fuelPoints.get(r.arac_id).push(pt);
-    }
-  }
-  return { allPoints, fuelPoints };
-};
-
 const findPrevFuelPoint = (fuelPoints, tarih, km) => {
   let best = null;
   for (const p of fuelPoints) {
@@ -75,32 +40,34 @@ const findPrevFuelPoint = (fuelPoints, tarih, km) => {
   return best;
 };
 
-const formatRow = (row, durum, extra = {}) => ({
+const formatRow = (row, durum, extra = {}, canFinance = true) => ({
   satir_no: row.satir_no, plaka: row.plaka, plaka_ham: row.plaka_ham,
-  arac_id: extra.arac_id ?? null, tarih: row.tarih, litre: row.litre, tutar: row.tutar, km: row.km,
+  arac_id: extra.arac_id ?? null, tarih: row.tarih, litre: row.litre,
+  tutar: canFinance ? row.tutar : null, km: row.km, sayac: row.km,
   yakit_tipi: extra.yakit_tipi !== undefined ? extra.yakit_tipi : row.yakit_tipi,
-  istasyon: row.istasyon, fatura_no: row.fatura_no, durum,
+  istasyon: row.istasyon, fatura_no: canFinance ? row.fatura_no : null, durum,
   neden_kodu: extra.neden_kodu ?? row.neden_kodu ?? null,
   neden_mesaj: extra.neden_mesaj ?? row.neden_mesaj ?? null,
+  formul_notrlendi: row.formul_notrlendi || [],
   uyarilar: extra.uyarilar ?? [], yakit_id: extra.yakit_id ?? null,
 });
 
-const evaluateImportRows = async (db, parsedRows, byPlate) => {
+const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) => {
   const results = [];
   const plateMatched = [];
   for (const row of parsedRows) {
-    if (row.neden_kodu) { results.push(formatRow(row, 'hatali')); continue; }
+    if (row.neden_kodu) { results.push(formatRow(row, 'hatali', {}, canFinance)); continue; }
     const vehicle = byPlate.get(row.plaka);
     if (!vehicle) {
-      results.push(formatRow(row, 'hatali', { neden_kodu: 'TANIMSIZ_PLAKA', neden_mesaj: 'Plaka erişilebilir araçlar arasında bulunamadı.' }));
+      results.push(formatRow(row, 'hatali', { neden_kodu: 'PLAKA_BULUNAMADI', neden_mesaj: 'Plaka erişilebilir araçlar arasında bulunamadı.' }, canFinance));
       continue;
     }
     if (vehicle.arsivlendi_mi) {
-      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'ARAC_ARSIVLI', neden_mesaj: 'Arşivlenmiş araca yakıt kaydı aktarılamaz.' }));
+      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'ARAC_ARSIVLI', neden_mesaj: 'Arşivlenmiş araca yakıt kaydı aktarılamaz.' }, canFinance));
       continue;
     }
     if (vehicle.sayac_tipi !== 'SMH' && row.km !== null && !Number.isInteger(row.km)) {
-      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'GECERSIZ_KM', neden_mesaj: 'KM sayaçlı araçlarda sayaç değeri tam sayı olmalıdır.' }));
+      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'GECERSIZ_SAYI', neden_mesaj: 'KM sayaçlı araçlarda sayaç değeri tam sayı olmalıdır.' }, canFinance));
       continue;
     }
     const yakitTipi = row.yakit_tipi || (vehicle.arac_yakit_tipi ? String(vehicle.arac_yakit_tipi).trim().slice(0, 50) : null);
@@ -115,7 +82,7 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
     for (const item of plateMatched) {
       const sig = buildSig(item.vehicle.arac_id, item.row.tarih, item.row.litre, item.row.tutar, item.row.km);
       if (seen.has(sig)) {
-        results.push(formatRow(item.row, 'mukerrer', { arac_id: item.vehicle.arac_id, neden_kodu: 'MUKERRER_KAYIT', neden_mesaj: 'Aynı araç, tarih, litre, tutar ve sayaç değerine sahip kayıt zaten mevcut.' }));
+        results.push(formatRow(item.row, 'mukerrer', { arac_id: item.vehicle.arac_id, neden_kodu: 'MUKERRER_KAYIT', neden_mesaj: 'Aynı araç, tarih, litre, tutar ve sayaç değerine sahip kayıt zaten mevcut.' }, canFinance));
       } else {
         seen.add(sig);
         uniqueCandidates.push(item);
@@ -125,7 +92,7 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
 
   const accepted = [];
   if (uniqueCandidates.length > 0) {
-    const { allPoints, fuelPoints } = await loadOdometerPoints(db, [...new Set(uniqueCandidates.map((c) => c.vehicle.arac_id))]);
+    const { allPoints, fuelPoints } = await loadUnifiedOdometerPoints(db, [...new Set(uniqueCandidates.map((c) => c.vehicle.arac_id))]);
     const todayTR = bugunTR();
     const byArac = new Map();
     for (const item of uniqueCandidates) {
@@ -142,16 +109,9 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
       for (const { row, vehicle } of items) {
         const sayacTipi = vehicle.sayac_tipi === 'SMH' ? 'SMH' : 'KM';
         if (row.km !== null) {
-          let alt = 0;
-          let ust = null;
-          for (const p of pts) {
-            if (p.tarih <= row.tarih && p.km > alt) alt = p.km;
-            if (p.tarih > row.tarih && (ust === null || p.km < ust)) ust = p.km;
-          }
-          if (row.tarih === todayTR && pts.length === 0) alt = Math.max(alt, sayacTipi === 'SMH' ? vehicle.guncel_calisma_saati : vehicle.guncel_km);
-          if (row.km < alt || (ust !== null && row.km > ust)) {
-            const aralik = ust === null ? `en az ${alt} ${sayacBirimi(sayacTipi)}` : `${alt} - ${ust} ${sayacBirimi(sayacTipi)}`;
-            results.push(formatRow(row, 'hatali', { arac_id: aracId, neden_kodu: 'SAYAC_TUTARSIZ', neden_mesaj: `Sayaç (${row.km}) izin verilen aralığın dışında (${aralik}).` }));
+          const chk = checkChronologyPoint(pts, vehicle, row.tarih, row.km, todayTR);
+          if (!chk.ok) {
+            results.push(formatRow(row, 'hatali', { arac_id: aracId, neden_kodu: chk.neden_kodu, neden_mesaj: chk.neden_mesaj }, canFinance));
             continue;
           }
           pts.push({ tarih: row.tarih, km: row.km });
@@ -159,13 +119,16 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
 
         const prevFuel = row.km !== null && row.km > 0 ? findPrevFuelPoint(fPts, row.tarih, row.km) : null;
         const uyarilar = [
+          row.formul_notrlendi?.length ? { tip: 'formul_notrlendi', seviye: 'uyari', aciklama: `OWASP formül öneki nötrlendi (${row.formul_notrlendi.join(', ')}).` } : null,
           evalTankOverflowRule({ plaka: vehicle.plaka, depo: toPosNum(vehicle.depo_kapasitesi_l), litre: row.litre }),
           evalConsecutiveFillRule({ plaka: vehicle.plaka, curTarih: row.tarih, curKm: row.km, prev: prevFuel, sayacTipi }),
           evalHighConsumptionRule({ plaka: vehicle.plaka, curKm: row.km, prev: prevFuel, litre: row.litre, sayacTipi, hedef: toPosNum(vehicle.hedef_tuketim) }),
         ].filter(Boolean).map(({ tip, seviye, aciklama }) => ({ tip, seviye, aciklama }));
 
         if (row.km !== null && row.km > 0) fPts.push({ tarih: row.tarih, km: row.km });
-        const validRow = formatRow(row, 'gecerli', { arac_id: aracId, uyarilar });
+        const validRow = formatRow(row, 'gecerli', { arac_id: aracId, uyarilar }, canFinance);
+        validRow._rawTutar = row.tutar;
+        validRow._rawFaturaNo = row.fatura_no;
         accepted.push(validRow);
         results.push(validRow);
       }
@@ -177,43 +140,46 @@ const evaluateImportRows = async (db, parsedRows, byPlate) => {
   return { accepted, results };
 };
 
-const summarizeRows = (results, accepted) => ({
+const summarizeRows = (results, accepted, canFinance = true) => ({
   toplam: results.length,
   mukerrer: results.filter((r) => r.durum === 'mukerrer').length,
   hatali: results.filter((r) => r.durum === 'hatali').length,
   toplam_litre: round2(accepted.reduce((s, r) => s + Number(r.litre || 0), 0)),
-  toplam_tutar: round2(accepted.reduce((s, r) => s + Number(r.tutar || 0), 0)),
+  toplam_tutar: canFinance ? round2(accepted.reduce((s, r) => s + Number(r._rawTutar ?? r.tutar ?? 0), 0)) : null,
 });
 
+const stripInternal = (rows) => rows.map(({ _rawTutar, _rawFaturaNo, ...rest }) => { void _rawTutar; void _rawFaturaNo; return rest; });
+
 const previewFuelCsv = async (user, csvText) => {
+  const canFinance = hasFinanceAccess(user);
   const parsedRows = parseFuelCsv(csvText);
   const byPlate = await loadAccessibleVehicles(pool, user);
-  const { accepted, results } = await evaluateImportRows(pool, parsedRows, byPlate);
-  return { ozet: { ...summarizeRows(results, accepted), gecerli: accepted.length }, satirlar: results };
+  const { accepted, results } = await evaluateImportRows(pool, parsedRows, byPlate, canFinance);
+  return { ozet: { ...summarizeRows(results, accepted, canFinance), gecerli: accepted.length }, satirlar: stripInternal(results) };
 };
 
 const importFuelCsv = async (user, csvText) => {
+  const canFinance = hasFinanceAccess(user);
   const parsedRows = parseFuelCsv(csvText);
-  let client;
-  let accepted = [];
-  let results = [];
-  let insertedIds = [];
-  let insertedAracIds = [];
+  let client, accepted = [], results = [], insertedIds = [], insertedAracIds = [];
 
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     const byPlate = await loadAccessibleVehicles(client, user);
     const lockIds = [...new Set(parsedRows.filter((r) => !r.neden_kodu && byPlate.has(r.plaka)).map((r) => byPlate.get(r.plaka).arac_id))];
-    if (lockIds.length > 0) {
-      const lockMap = new Map((await araclariKilitle(client, lockIds)).map((l) => [l.arac_id, l]));
-      for (const v of byPlate.values()) {
-        const l = lockMap.get(v.arac_id);
-        if (l) Object.assign(v, { sayac_tipi: l.sayac_tipi, guncel_km: Number(l.guncel_km || 0), guncel_calisma_saati: Number(l.guncel_calisma_saati || 0), arsivlendi_mi: Boolean(l.arsivlendi_mi) });
-      }
+    const lockMap = lockIds.length > 0 ? new Map((await araclariKilitle(client, lockIds)).map((l) => [l.arac_id, l])) : new Map();
+    applyLockedVehicles(byPlate, lockMap);
+
+    ({ accepted, results } = await evaluateImportRows(client, parsedRows, byPlate, canFinance));
+    if (accepted.length === 0 && results.some((r) => r.durum === 'hatali')) {
+      const firstErr = results.find((r) => r.durum === 'hatali');
+      throw createCsvError(422, firstErr.neden_kodu || 'CSV_VALIDATION_FAILED', firstErr.neden_mesaj || 'Aktarılacak geçerli satır bulunamadı.', {
+        ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: 0 },
+        satirlar: stripInternal(results),
+      });
     }
 
-    ({ accepted, results } = await evaluateImportRows(client, parsedRows, byPlate));
     if (accepted.length > 0) {
       const ins = await client.query(
         `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, olusturan_user_id)
@@ -221,27 +187,27 @@ const importFuelCsv = async (user, csvText) => {
          RETURNING yakit_id, arac_id, tarih, km`,
         [
           accepted.map((r) => r.arac_id), accepted.map((r) => r.yakit_tipi), accepted.map((r) => r.tarih),
-          accepted.map((r) => r.litre), accepted.map((r) => r.tutar), accepted.map((r) => r.km),
+          accepted.map((r) => r.litre), accepted.map((r) => r._rawTutar), accepted.map((r) => r.km),
           accepted.map((r) => (r.istasyon ? `İstasyon: ${r.istasyon}`.slice(0, 2000) : null)),
-          accepted.map((r) => r.fatura_no), accepted.map(() => user.user_id || null),
+          accepted.map((r) => r._rawFaturaNo), accepted.map(() => user.user_id || null),
         ]
       );
       ins.rows.forEach((dbRow, i) => { accepted[i].yakit_id = dbRow.yakit_id; });
       insertedIds = ins.rows.map((r) => r.yakit_id);
       insertedAracIds = [...new Set(ins.rows.map((r) => r.arac_id))];
 
-      const maxKmMap = new Map();
       for (const r of accepted) {
-        if (r.km !== null && r.km > (maxKmMap.get(r.arac_id) ?? -1)) maxKmMap.set(r.arac_id, r.km);
-      }
-      if (maxKmMap.size > 0) {
-        await client.query(
-          `UPDATE araclar a
-           SET guncel_km = CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_km ELSE GREATEST(COALESCE(a.guncel_km, 0), v.max_km) END,
-               guncel_calisma_saati = CASE WHEN a.sayac_tipi = 'SMH' THEN GREATEST(COALESCE(a.guncel_calisma_saati, 0), v.max_km) ELSE a.guncel_calisma_saati END
-           FROM UNNEST($1::int[], $2::numeric[]) AS v(arac_id, max_km) WHERE a.arac_id = v.arac_id`,
-          [[...maxKmMap.keys()], [...maxKmMap.values()]]
-        );
+        if (r.km !== null && r.km !== undefined) {
+          const lockedArac = lockMap.get(r.arac_id);
+          await syncVehicleMeterTx(client, user, {
+            aracId: r.arac_id, sayacDegeri: r.km, okumaTarihi: r.tarih, kaynak: 'YAKIT',
+            notlar: r.istasyon ? `İstasyon: ${r.istasyon}` : 'Toplu yakıt CSV', lockedArac,
+          });
+          if (lockedArac) {
+            if (lockedArac.sayac_tipi === 'SMH') lockedArac.guncel_calisma_saati = Math.max(Number(lockedArac.guncel_calisma_saati || 0), r.km);
+            else lockedArac.guncel_km = Math.max(Number(lockedArac.guncel_km || 0), r.km);
+          }
+        }
       }
     }
     await client.query('COMMIT');
@@ -261,7 +227,7 @@ const importFuelCsv = async (user, csvText) => {
       console.error('Toplu yakıt anomali değerlendirme hatası:', anomErr);
     }
   }
-  return { ozet: { ...summarizeRows(results, accepted), eklenen: accepted.length, yeni_anomali: yeniAnomali }, satirlar: results };
+  return { ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: accepted.length, yeni_anomali: yeniAnomali }, satirlar: stripInternal(results) };
 };
 
 module.exports = { previewFuelCsv, importFuelCsv };

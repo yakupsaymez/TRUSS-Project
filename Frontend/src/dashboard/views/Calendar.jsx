@@ -157,8 +157,8 @@ export default function Calendar() {
                       {e.hedef} · {fmtDate(e.tarih)}
                     </small>
                   </span>
-                  <button type="button" className={`dx-btn dx-btn--xs ${w ? 'dx-btn--ghost' : e.days < 0 ? 'dx-btn--sig' : 'dx-btn--line'}`} disabled={!w && !can(role, 'is_emri.ac')} onClick={() => act(e)}>
-                    {w ? `${w.id} · ${WO_LABEL[w.durum]}` : 'İŞ EMRİ →'}
+                  <button type="button" className={`dx-btn dx-btn--xs ${w ? 'dx-btn--lock' : e.days < 0 ? 'dx-btn--sig' : 'dx-btn--line'}`} disabled={!w && !can(role, 'is_emri.ac')} onClick={() => act(e)} data-locked-wo={w?.id || undefined}>
+                    {w ? `🔒 ${w.id} · ${WO_LABEL[w.durum]}` : 'İŞ EMRİ →'}
                   </button>
                 </li>
               );

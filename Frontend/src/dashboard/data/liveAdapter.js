@@ -180,7 +180,8 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
       let z = +((tuketim - baz) / sigma).toFixed(2);
       if (anomByYakit.has(Number(y.yakit_id)) && z < 2.4) z = 2.6;
       const tutarVal = fin && y.tutar != null ? Number(y.tutar) : null;
-      const fillObj = { id: `YK-${y.yakit_id}`, yakit_id: y.yakit_id, arac_id: id, tarih: t, litre: +lit.toFixed(1), tutar: tutarVal, sayac: kmVal || guncel_sayac, tuketim: +tuketim.toFixed(2), z, istasyon: String(y.notlar || y.yakit_tipi || 'Saha İstasyonu').split('·')[0].trim() };
+      const rawStation = String(y.notlar || '').replace(/^İstasyon:\s*/i, '').trim();
+      const fillObj = { id: `YK-${y.yakit_id}`, yakit_id: y.yakit_id, arac_id: id, tarih: t, litre: +lit.toFixed(1), tutar: tutarVal, sayac: kmVal || guncel_sayac, tuketim: +tuketim.toFixed(2), z, istasyon: rawStation || String(y.yakit_tipi || 'Saha İstasyonu').trim(), fatura_no: y.fatura_no || null };
       rawFills.push(fillObj);
       hareketler.push({ id: fillObj.id, tarih: t, arac_id: id, kod: row.plaka, tur: 'YAKIT', aciklama: String(y.notlar || y.yakit_tipi || 'Yakıt alımı'), miktar: fillObj.litre, birim: 'L', sayac: fillObj.sayac, tutar: tutarVal, belge_no: y.fatura_no || `YKT-${y.yakit_id}`, kaynak: y.olusturan_ad || 'sistem' });
       const mb = monthAgg.get(ym);
@@ -216,8 +217,11 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
     ].filter((p) => p.deger > 0 && p.tarih).sort((a, b) => a.tarih.localeCompare(b.tarih) || a.deger - b.deger);
 
     if (!row.arsivlendi_mi) {
-      for (const [col, tur, pre] of [['muayene_tarihi', 'MUAYENE', 'MUA'], ['sigorta_tarihi', 'TRAFIK_SIGORTASI', 'TRF'], ['kasko_tarihi', 'KASKO', 'KSK']]) {
-        if (row[col]) belgeler.push({ id: `BLG-${pre}-${numId}`, belge_turu: tur, alt_tur: null, arac_id: id, surucu_id: null, belge_no: `${pre}-${numId}`, bitis_tarihi: String(row[col]).slice(0, 10), s3_anahtar: `org_${row.org_id || 0}/belge/${numId}/${pre.toLowerCase()}.pdf` });
+      for (const [col, tur, keyPre, pre] of [['muayene_tarihi', 'MUAYENE', 'MUAYENE', 'MUA'], ['sigorta_tarihi', 'TRAFIK_SIGORTASI', 'SIGORTA', 'TRF'], ['kasko_tarihi', 'KASKO', 'KASKO', 'KSK']]) {
+        if (row[col]) {
+          const docKey = `${keyPre}:${numId}`;
+          belgeler.push({ id: docKey, kaynak_belge_anahtari: docKey, belge_turu: tur, alt_tur: null, arac_id: id, surucu_id: null, belge_no: `${pre}-${numId}`, bitis_tarihi: String(row[col]).slice(0, 10), s3_anahtar: `org_${row.org_id || 0}/belge/${numId}/${pre.toLowerCase()}.pdf` });
+        }
       }
     }
 

@@ -60,7 +60,7 @@ export default function FuelCorridor({ assets, today }) {
   );
   const hotPt = hot ? pts.find((p) => p.id === hot) : null;
   const sel = hotPt?.asset.id ?? null;
-  const traj = sel ? pts.filter((p) => p.asset.id === sel).sort((a, b) => (a.tarih < b.tarih ? -1 : 1)) : [];
+  const traj = sel ? pts.filter((p) => p.asset.id === sel).sort((a, b) => a.tarih.localeCompare(b.tarih, 'tr-TR')) : [];
 
   const onMove = (e) => {
     const p = localPoint(e, e.currentTarget);

@@ -176,8 +176,8 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
                 <small>{d.hedef}</small>
               </span>
               <span className="dx-queue__d">{fmtDate(d.bitis_tarihi)}</span>
-              <button type="button" className={`dx-btn ${wo ? 'dx-btn--ghost' : d.bucket === 'GECIKMIS' ? 'dx-btn--sig' : 'dx-btn--line'}`} onClick={() => act(d)}>
-                {wo ? `${wo.id} · ${WO_LABEL[wo.durum]}` : 'İŞ EMRİ AÇ →'}
+              <button type="button" className={`dx-btn ${wo ? 'dx-btn--lock' : d.bucket === 'GECIKMIS' ? 'dx-btn--sig' : 'dx-btn--line'}`} onClick={() => act(d)} data-locked-wo={wo?.id || undefined}>
+                {wo ? `🔒 ${wo.id} · ${WO_LABEL[wo.durum]}` : 'İŞ EMRİ AÇ →'}
               </button>
             </li>
           );

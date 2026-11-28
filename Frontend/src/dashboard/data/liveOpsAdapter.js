@@ -2,8 +2,8 @@ import { todayISO } from './format.js';
 
 export const WO_TO_UI_STATE = Object.freeze({ acik: 'ACIK', serviste: 'DEVAM_EDIYOR', tamamlandi: 'TAMAMLANDI', iptal: 'IPTAL' });
 export const UI_TO_WO_STATE = Object.freeze({ ACIK: 'acik', DEVAM_EDIYOR: 'serviste', TAMAMLANDI: 'tamamlandi', IPTAL: 'iptal' });
-export const WO_TO_UI_PRIO = Object.freeze({ kritik: 'YUKSEK', yuksek: 'YUKSEK', normal: 'NORMAL', dusuk: 'DUSUK' });
-export const UI_TO_WO_PRIO = Object.freeze({ KRITIK: 'kritik', YUKSEK: 'yuksek', NORMAL: 'normal', DUSUK: 'dusuk' });
+export const WO_TO_UI_PRIO = Object.freeze({ kritik: 'KRITIK', yuksek: 'YUKSEK', normal: 'NORMAL', dusuk: 'DUSUK' });
+export const UI_TO_WO_PRIO = Object.freeze({ KRITIK: 'kritik', ACIL: 'kritik', YUKSEK: 'yuksek', NORMAL: 'normal', DUSUK: 'dusuk' });
 export const WO_TO_UI_CAT = Object.freeze({ ariza: 'ARIZA', periyodik_bakim: 'BAKIM', lastik: 'BAKIM', hasar: 'MUAYENE_KUSURU', diger: 'BELGE' });
 export const UI_TO_WO_CAT = Object.freeze({ ARIZA: 'ariza', BAKIM: 'periyodik_bakim', MUAYENE_KUSURU: 'hasar', BELGE: 'diger' });
 
@@ -12,25 +12,33 @@ export const VALID_BE_WO_PRIO = new Set(['dusuk', 'normal', 'yuksek', 'kritik'])
 export const VALID_BE_WO_STATE = new Set(['acik', 'serviste', 'tamamlandi', 'iptal']);
 export const MAX_TICKET_MESSAGES = 30;
 
+const TR_ASCII = { ı: 'i', ç: 'c', ğ: 'g', ö: 'o', ş: 's', ü: 'u' };
+function foldAscii(raw) {
+  return String(raw ?? '')
+    .normalize('NFC')
+    .trim()
+    .toLocaleLowerCase('tr-TR')
+    .replace(/\u0307/g, '')
+    .replace(/[ıçğöşü]/g, (c) => TR_ASCII[c] || c);
+}
+
 export function toBackendWoCategory(raw) {
-  const s = String(raw || '').trim();
-  const low = s.toLowerCase();
+  const low = foldAscii(raw);
   if (VALID_BE_WO_CAT.has(low)) return low;
-  return UI_TO_WO_CAT[s.toUpperCase()] || 'ariza';
+  return UI_TO_WO_CAT[low.toUpperCase()] || 'ariza';
 }
 
 export function toBackendWoPriority(raw) {
-  const s = String(raw || '').trim();
-  const low = s.toLowerCase();
+  const low = foldAscii(raw);
+  if (low === 'acil') return 'kritik';
   if (VALID_BE_WO_PRIO.has(low)) return low;
-  return UI_TO_WO_PRIO[s.toUpperCase()] || 'normal';
+  return UI_TO_WO_PRIO[low.toUpperCase()] || 'normal';
 }
 
 export function toBackendWoState(raw) {
-  const s = String(raw || '').trim();
-  const low = s.toLowerCase();
+  const low = foldAscii(raw);
   if (VALID_BE_WO_STATE.has(low)) return low;
-  return UI_TO_WO_STATE[s.toUpperCase()] || 'acik';
+  return UI_TO_WO_STATE[low.toUpperCase()] || 'acik';
 }
 
 export function parseNumericId(raw) {
@@ -75,24 +83,37 @@ export function adaptWorkOrders(woRows = [], { fin = false, today = todayISO() }
     const rawKat = VALID_BE_WO_CAT.has(String(w.kategori || '').toLowerCase()) ? String(w.kategori).toLowerCase() : 'ariza';
     const rawOnc = VALID_BE_WO_PRIO.has(String(w.oncelik || '').toLowerCase()) ? String(w.oncelik).toLowerCase() : 'normal';
     const uiDurum = WO_TO_UI_STATE[rawDurum] || 'ACIK';
-    const rawCost = w.gerceklesen_maliyet ?? w.tahmini_maliyet;
-    const cost = fin && rawCost != null && Number.isFinite(Number(rawCost)) ? Number(rawCost) : null;
-    const createdIso = w.olusturma_tarihi || `${today}T08:00:00+03:00`;
-    const gecmis = [{ durum: 'ACIK', zaman: createdIso }];
-    if (rawDurum === 'serviste' || (rawDurum === 'tamamlandi' && w.onaylayan_user_id)) {
-      gecmis.push({ durum: 'DEVAM_EDIYOR', zaman: w.guncelleme_tarihi || createdIso });
-    }
-    if (rawDurum === 'tamamlandi' || rawDurum === 'iptal') {
-      gecmis.push({ durum: uiDurum, zaman: w.kapanis_tarihi || w.guncelleme_tarihi || createdIso });
-    }
+    const kalemler = (Array.isArray(w.kalemler) ? w.kalemler : []).map((k, idx) => {
+      const miktar = Number(k?.miktar ?? k?.adet ?? 1);
+      const bf = fin && k?.birim_fiyat != null && Number.isFinite(Number(k.birim_fiyat)) ? Number(k.birim_fiyat) : null;
+      const tutar = fin && k?.tutar != null && Number.isFinite(Number(k.tutar)) ? Number(k.tutar) : (bf != null ? Math.round(miktar * bf * 100) / 100 : null);
+      const label = k?.ad || k?.aciklama || 'Kalem';
+      const id = k?.kalem_id || k?.id || `K-${w.is_emri_id}-${idx + 1}`;
+      return { id, kalem_id: id, ad: label, aciklama: k?.aciklama || label, tur: k?.tur || 'PARCA', miktar: Number.isFinite(miktar) ? miktar : 1, birim_fiyat: bf, tutar };
+    });
+    const gecmis = (Array.isArray(w.durum_gecmisi) ? w.durum_gecmisi : []).map((g) => {
+      const st = String(g?.durum || 'acik').toLowerCase();
+      return {
+        durum: WO_TO_UI_STATE[st] || 'ACIK',
+        raw_durum: st,
+        zaman: g?.tarih || g?.zaman || null,
+        user_id: g?.user_id != null ? Number(g.user_id) : null,
+        ad_soyad: g?.ad_soyad || null,
+        aciklama: g?.aciklama || null,
+      };
+    });
+    const docKey = w.kaynak_belge_anahtari ? String(w.kaynak_belge_anahtari).trim() : null;
+    const parcaNumId = w.parca_id != null && Number.isInteger(Number(w.parca_id)) && Number(w.parca_id) > 0 ? Number(w.parca_id) : null;
     return {
       id: `İE-${w.is_emri_id}`,
       is_emri_id: Number(w.is_emri_id),
       arac_num_id: w.arac_id ? Number(w.arac_id) : null,
       arac_id: w.arac_id ? `ARAC-${w.arac_id}` : null,
       surucu_id: null,
-      belge_id: null,
-      parca_id: null,
+      belge_id: docKey,
+      kaynak_belge_anahtari: docKey,
+      parca_num_id: parcaNumId,
+      parca_id: parcaNumId ? `PRC-${parcaNumId}` : null,
       baslik: w.baslik || 'İş emri',
       raw_kategori: rawKat,
       raw_oncelik: rawOnc,
@@ -104,7 +125,8 @@ export function adaptWorkOrders(woRows = [], { fin = false, today = todayISO() }
       termin: w.planlanan_tarih ? String(w.planlanan_tarih).slice(0, 10) : null,
       acan_user_id: w.acan_user_id != null ? Number(w.acan_user_id) : null,
       kaynak: w.acan_ad_soyad || 'Saha kaydı',
-      atanan: w.servis_adi || 'Merkez Atölye',
+      servis_adi: w.servis_adi || null,
+      atanan: w.servis_adi || 'Atanmadı',
       aciklama: w.aciklama || '',
       bildirilen_sayac: w.bildirilen_sayac != null ? Number(w.bildirilen_sayac) : null,
       olusulan_bakim_id: w.olusulan_bakim_id ? Number(w.olusulan_bakim_id) : null,
@@ -112,7 +134,7 @@ export function adaptWorkOrders(woRows = [], { fin = false, today = todayISO() }
       tahmini_maliyet: fin && w.tahmini_maliyet != null ? Number(w.tahmini_maliyet) : null,
       gerceklesen_maliyet: fin && w.gerceklesen_maliyet != null ? Number(w.gerceklesen_maliyet) : null,
       belgeler: Array.isArray(w.belgeler) ? w.belgeler : [],
-      kalemler: fin && cost != null && cost > 0 ? [{ id: `K-${w.is_emri_id}`, ad: w.servis_adi || w.baslik || 'Servis kalemi', tur: rawKat === 'periyodik_bakim' ? 'ISCILIK' : 'HARICI', miktar: 1, birim_fiyat: cost }] : [],
+      kalemler,
       gecmis,
     };
   });

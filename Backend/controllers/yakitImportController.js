@@ -21,11 +21,13 @@ const validateCsvBody = (body) => {
 };
 
 const handleImportError = (res, err, label) => {
-  if (err && (err.status === 400 || err.status === 413)) {
+  if (err && [400, 403, 413, 422].includes(err.status)) {
     return res.status(err.status).json({
       code: err.code || 'CSV_ERROR',
       message: err.message,
       ...(err.eksik_basliklar ? { eksik_basliklar: err.eksik_basliklar } : {}),
+      ...(err.ozet ? { ozet: err.ozet } : {}),
+      ...(err.satirlar ? { satirlar: err.satirlar } : {}),
     });
   }
   console.error(`${label}:`, err);
@@ -45,7 +47,7 @@ const previewYakitImport = async (req, res) => {
   }
 };
 
-// POST /api/yakitlar/toplu-aktar
+// POST /api/yakitlar/toplu (& /toplu-aktar)
 const commitYakitImport = async (req, res) => {
   const check = validateCsvBody(req.body);
   if (check.errorStatus) return res.status(check.errorStatus).json(check.errorBody);
@@ -55,6 +57,7 @@ const commitYakitImport = async (req, res) => {
     await logAuditEvent(req, {
       eylem: 'YAKIT_TOPLU_AKTARIM',
       varlik_tipi: 'yakit',
+      org_id: req.user?.org_id || null,
       ozet: `Toplu yakıt CSV aktarımı: ${data.ozet?.eklenen || 0} eklendi, ${data.ozet?.mukerrer || 0} mükerrer, ${data.ozet?.hatali || 0} hatalı.`,
       detay: data.ozet,
     });

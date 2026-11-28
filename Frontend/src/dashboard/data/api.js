@@ -4,16 +4,20 @@ import { getState, setState } from './store.js';
 import { can } from './rbac.js';
 import { todayISO, dayDiff, addDays } from './format.js';
 import { parseMeterValue } from '../lib/parseMeter.js';
+import { previewLedgerImport, commitLedgerImport } from './ledgerImportApi.js';
 import {
   normalizeApiError,
   createWorkOrderLive,
   transitionWorkOrderLive,
   addCostItemLive,
+  removeCostItemLive,
   assignDriverLive,
   toggleArchiveLive,
   updateUserLive,
   updateOrgLive,
 } from './useCommandMutations.js';
+
+export { previewLedgerImport, commitLedgerImport };
 
 export const ENDPOINTS = {
   araclar: 'GET /api/araclar',
@@ -141,27 +145,15 @@ export const toggleArchive = toggleArchiveLive;
 export const createWorkOrder = createWorkOrderLive;
 export const transitionWorkOrder = transitionWorkOrderLive;
 export const addCostItem = addCostItemLive;
+export const removeCostItem = removeCostItemLive;
 export const assignDriver = assignDriverLive;
 export const updateUser = updateUserLive;
 export const updateOrg = updateOrgLive;
 
-export async function importLedger(role, rows) {
-  if (!can(role, 'hareket.ice_aktar')) return res(403, 'YETKI_YOK', 'hareket.ice_aktar yetkisi yok');
-  const fuelRows = (rows || []).filter((r) => r.tur === 'YAKIT' && r.kod && r.miktar > 0);
-  if (fuelRows.length === 0) {
-    return res(422, 'DESTEKLENMEYEN_SATIR', 'Yalnız doğrulanmış YAKIT satırları toplu içe aktarılabilir.');
-  }
-  const csvLines = [
-    'plaka;tarih;litre;tutar;km;istasyon;fatura_no',
-    ...fuelRows.map((r) => `${r.kod};${r.tarih};${r.miktar};${r.tutar ?? 0};${r.sayac ?? ''};${(r.aciklama || '').replace(/;/g, ',')};${(r.belge_no || '').replace(/;/g, ',')}`),
-  ];
-  try {
-    const { data } = await api.post('/yakitlar/toplu-aktar', { csv_text: csvLines.join('\n') }, { silent403: true });
-    emitDataChanged(DATA_SCOPES.MOVEMENT);
-    return res(201, 'ICE_AKTARILDI', `${data?.ozet?.eklenen ?? 0} yakıt satırı PostgreSQL defterine yazıldı`);
-  } catch (err) {
-    return normalizeApiError(err, 'CSV_IMPORT_FAILED');
-  }
+export async function importLedger(role, modeOrText, maybeCsvText) {
+  const mode = maybeCsvText !== undefined ? modeOrText : 'YAKIT';
+  const csvText = maybeCsvText !== undefined ? maybeCsvText : modeOrText;
+  return commitLedgerImport(role, mode, csvText);
 }
 
 export const defaultTermin = (days) => addDays(todayISO(), days);

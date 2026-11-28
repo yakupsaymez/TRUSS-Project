@@ -3,6 +3,32 @@ const AppError = require('../utils/AppError');
 const { bugunTR } = require('../utils/dateUtils');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { hasFinanceAccess } = require('./docVaultService');
+const { maskWorkOrderRow } = require('./workOrderItemsService');
+
+const attachDocsAndMask = async (rows, actor) => {
+  const woIds = rows.map((r) => r.is_emri_id);
+  const docMap = new Map();
+  if (woIds.length > 0) {
+    const docRes = await pool.query(
+      `SELECT belge_id, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, olusturma_tarihi
+       FROM belge_kasasi
+       WHERE varlik_tipi = 'is_emri' AND varlik_id = ANY($1::int[]) AND durum = 'aktif'
+       ORDER BY olusturma_tarihi ASC, belge_id ASC`,
+      [woIds]
+    );
+    for (const d of docRes.rows) {
+      const arr = docMap.get(d.varlik_id) || [];
+      arr.push(d);
+      docMap.set(d.varlik_id, arr);
+    }
+  }
+  const canSeeFinance = hasFinanceAccess(actor);
+  return rows.map((r) => ({
+    ...maskWorkOrderRow(r, canSeeFinance),
+    bakim_belge_url: canSeeFinance ? (r.bakim_belge_url || null) : null,
+    belgeler: docMap.get(r.is_emri_id) || [],
+  }));
+};
 
 const listWorkOrders = async (actor, filters = {}) => {
   if (!actor?.org_id) {
@@ -42,6 +68,7 @@ const listWorkOrders = async (actor, filters = {}) => {
               ie.bildirilen_sayac, ie.servis_adi, ie.tahmini_maliyet, ie.gerceklesen_maliyet,
               ie.planlanan_tarih::text AS planlanan_tarih, ie.red_iptal_nedeni,
               ie.kapanis_tarihi, ie.olusturma_tarihi, ie.guncelleme_tarihi,
+              ie.kalemler, ie.durum_gecmisi, ie.parca_id, ie.kaynak_belge_anahtari,
               a.plaka, a.marka, a.model, a.sayac_tipi,
               au.ad_soyad AS acan_ad_soyad,
               ou.ad_soyad AS onaylayan_ad_soyad,
@@ -78,36 +105,44 @@ const listWorkOrders = async (actor, filters = {}) => {
     ),
   ]);
 
-  const woIds = listRes.rows.map((r) => r.is_emri_id);
-  const docMap = new Map();
-  if (woIds.length > 0) {
-    const docRes = await pool.query(
-      `SELECT belge_id, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, olusturma_tarihi
-       FROM belge_kasasi
-       WHERE varlik_tipi = 'is_emri' AND varlik_id = ANY($1::int[]) AND durum = 'aktif'
-       ORDER BY olusturma_tarihi ASC, belge_id ASC`,
-      [woIds]
-    );
-    for (const d of docRes.rows) {
-      const arr = docMap.get(d.varlik_id) || [];
-      arr.push(d);
-      docMap.set(d.varlik_id, arr);
-    }
-  }
-  const canSeeFinance = hasFinanceAccess(actor);
-  const isEmirleri = listRes.rows.map((r) => ({
-    ...r,
-    tahmini_maliyet: canSeeFinance ? r.tahmini_maliyet : null,
-    gerceklesen_maliyet: canSeeFinance ? r.gerceklesen_maliyet : null,
-    bakim_belge_url: canSeeFinance ? (r.bakim_belge_url || null) : null,
-    belgeler: docMap.get(r.is_emri_id) || [],
-  }));
-
+  const isEmirleri = await attachDocsAndMask(listRes.rows, actor);
   return {
     is_emirleri: isEmirleri,
     toplam: countRes.rows[0]?.toplam || 0,
     ozet: summaryRes.rows[0] || { acik: 0, serviste: 0, tamamlandi_bu_ay: 0 },
   };
+};
+
+const getWorkOrderById = async (actor, isEmriId) => {
+  if (!actor?.org_id) {
+    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  }
+  const access = buildVehicleAccessFilter(actor, 2);
+  const res = await pool.query(
+    `SELECT ie.is_emri_id, ie.org_id, ie.arac_id, ie.acan_user_id, ie.onaylayan_user_id,
+            ie.olusulan_bakim_id, ie.baslik, ie.aciklama, ie.kategori, ie.oncelik, ie.durum,
+            ie.bildirilen_sayac, ie.servis_adi, ie.tahmini_maliyet, ie.gerceklesen_maliyet,
+            ie.planlanan_tarih::text AS planlanan_tarih, ie.red_iptal_nedeni,
+            ie.kapanis_tarihi, ie.olusturma_tarihi, ie.guncelleme_tarihi,
+            ie.kalemler, ie.durum_gecmisi, ie.parca_id, ie.kaynak_belge_anahtari,
+            a.plaka, a.marka, a.model, a.sayac_tipi,
+            au.ad_soyad AS acan_ad_soyad,
+            ou.ad_soyad AS onaylayan_ad_soyad,
+            b.belge_url AS bakim_belge_url
+     FROM is_emirleri ie
+     INNER JOIN araclar a ON a.arac_id = ie.arac_id
+     LEFT JOIN users au ON au.user_id = ie.acan_user_id
+     LEFT JOIN users ou ON ou.user_id = ie.onaylayan_user_id
+     LEFT JOIN bakimlar b ON b.bakim_id = ie.olusulan_bakim_id
+     WHERE ie.is_emri_id = $1 AND (${access.clause})
+     LIMIT 1`,
+    [Number(isEmriId), ...access.params]
+  );
+  if (res.rowCount === 0) {
+    throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
+  }
+  const [masked] = await attachDocsAndMask(res.rows, actor);
+  return masked;
 };
 
 const fetchOpenWorkOrderActionItems = async (actor, accessFilter) => {
@@ -146,5 +181,6 @@ const fetchOpenWorkOrderActionItems = async (actor, accessFilter) => {
 
 module.exports = {
   listWorkOrders,
+  getWorkOrderById,
   fetchOpenWorkOrderActionItems,
 };

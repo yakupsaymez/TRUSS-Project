@@ -52,7 +52,7 @@ export default function WorkOrders() {
   const rows = list.filter(
     (w) =>
       match(tab, w) &&
-      (prio === 'ALL' || w.oncelik === prio) &&
+      (prio === 'ALL' || w.oncelik === prio || (prio === 'YUKSEK' && w.oncelik === 'KRITIK')) &&
       (cat === 'ALL' || w.kategori === cat) &&
       (!f || fold(`${w.id} ${w.baslik} ${byId.get(w.arac_id)?.kod || ''} ${w.atanan} ${w.kaynak} ${w.raw_durum || ''} ${w.raw_kategori || ''}`).includes(f))
   );
@@ -77,7 +77,7 @@ export default function WorkOrders() {
               AÇIK <b>{count('ACIK')}</b> · DEVAM <b>{count('DEVAM_EDIYOR')}</b>
             </span>
             <span>
-              YÜKSEK <b className="is-sig">{list.filter((w) => match('AKTIF', w) && w.oncelik === 'YUKSEK').length}</b>
+              YÜKSEK <b className="is-sig">{list.filter((w) => match('AKTIF', w) && (w.oncelik === 'YUKSEK' || w.oncelik === 'KRITIK')).length}</b>
             </span>
             <span>
               MALİYET · 12a <Money v={list.reduce((s, w) => s + woTotal(w), 0)} compact />
@@ -139,7 +139,7 @@ export default function WorkOrders() {
                       {a?.durum === 'ARSIV' && ' · ⊘ ARŞİV'}
                     </span>
                     <span className="dx-wo__r">
-                      <i className={`dx-prio is-${w.oncelik.toLowerCase()}`}>{PRIO_LABEL[w.oncelik]}</i>
+                      <i className={`dx-prio is-${w.oncelik === 'KRITIK' ? 'yuksek' : w.oncelik.toLowerCase()}`}>{PRIO_LABEL[w.oncelik]}</i>
                       <small className={late ? 'is-sig' : ''}>
                         {hasTermin ? `${fmtShort(w.termin)} · ${late ? `${-left} g gecikti` : `${left} g`}` : 'Planlanmadı'}
                       </small>
@@ -156,7 +156,7 @@ export default function WorkOrders() {
           {composing ? (
             <WoComposer key={prefill?._t || 'manual'} prefill={prefill} assets={scoped} onDone={done} />
           ) : sel ? (
-            <WoDetail key={`${sel.id}-${sel.durum}-${woTotal(sel)}`} wo={sel} asset={byId.get(sel.arac_id)} />
+            <WoDetail key={`${sel.id}-${sel.durum}-${sel.kalemler.length}-${woTotal(sel)}`} wo={sel} asset={byId.get(sel.arac_id)} />
           ) : (
             <Panel code="WO.00" title="Emir seçin" sub="Soldan bir emir seçin ya da yeni emir açın">
               <p className="dx-hint">

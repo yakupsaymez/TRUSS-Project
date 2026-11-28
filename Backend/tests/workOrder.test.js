@@ -91,10 +91,16 @@ describe('FORGE Work Orders (is_emirleri) E2E Tests', () => {
 
     const mgrField = await requestJson(srv.baseUrl, '/api/is-emirleri', {
       method: 'POST', token: tokDrvA,
-      body: { arac_id: aracAssigned, baslik: 'Yetkisiz servis', servis_adi: 'ABC' },
+      body: { arac_id: aracAssigned, baslik: 'Yetkisiz servis yoksayildi', oncelik: 'kritik', servis_adi: 'ABC', tahmini_maliyet: 9999, planlanan_tarih: '2026-03-01' },
     });
-    assert.equal(mgrField.status, 403);
-    assert.equal(mgrField.body.code, 'FORBIDDEN_ROLE');
+    assert.equal(mgrField.status, 201);
+    assert.equal(mgrField.body.is_emri.oncelik, 'kritik');
+    assert.equal(mgrField.body.is_emri.servis_adi, null);
+    assert.equal(mgrField.body.is_emri.tahmini_maliyet, null);
+    assert.equal(mgrField.body.is_emri.planlanan_tarih, null);
+    await requestJson(srv.baseUrl, `/api/is-emirleri/${mgrField.body.is_emri.is_emri_id}/iptal`, {
+      method: 'POST', token: tokDrvA, body: { red_iptal_nedeni: 'Test temizliği' },
+    });
 
     const unass = await requestJson(srv.baseUrl, '/api/is-emirleri', {
       method: 'POST', token: tokDrvA, body: { arac_id: aracUnassigned, baslik: 'Zimmetsiz' },

@@ -5,7 +5,7 @@ import { useStore } from '../../data/store.js';
 import { consUnit, zLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
 import { dayDiff, fmtDate, nf, todayISO, addDays } from '../../data/format.js';
 import { postMeterReading, validateMeter, fetchVehicleMeterHistory, METER_LIMIT } from '../../data/api.js';
-import { parseMeterValue } from '../../lib/parseMeter.js';
+import { parseMeterValue, compareTr } from '../../lib/parseMeter.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
 
 /** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç + canlı bakım/iş emri/zimmet + yakıt defteri (finans maskeli). */
@@ -37,8 +37,8 @@ export function MeterTab({ a }) {
     return () => ctrl.abort();
   }, [a.arac_id, a.guncel_sayac]);
 
-  const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).slice(0, 6);
-  const assetBakims = (a.bakim_gecmisi || []).slice().reverse().slice(0, 6);
+  const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).sort((x, y) => compareTr(y.olusturma, x.olusturma)).slice(0, 6);
+  const assetBakims = (a.bakim_gecmisi || []).slice().sort((x, y) => compareTr(y.tarih, x.tarih)).slice(0, 6);
   const assetZimmets = zimmetDevirleri.filter((z) => z.arac_id === a.id).slice(0, 5);
 
   const submit = async (e) => {

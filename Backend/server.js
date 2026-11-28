@@ -67,7 +67,7 @@ function createApp({
   app.use((req, res, next) => {
     if (
       req.originalUrl
-      && (req.originalUrl.startsWith('/api/yakitlar/toplu-') || req.originalUrl.startsWith('/api/belgeler/local-nesne'))
+      && (/^\/api\/(?:yakitlar|bakimlar)\/toplu(?:-|$|\?)/.test(req.originalUrl) || req.originalUrl.startsWith('/api/belgeler/local-nesne'))
     ) {
       return next();
     }

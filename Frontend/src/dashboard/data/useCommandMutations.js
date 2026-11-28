@@ -3,129 +3,25 @@ import useAuthStore from '@/store/useAuthStore';
 import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
 import { getState } from './store.js';
 import { can } from './rbac.js';
-import { todayISO, parseNum } from './format.js';
-import { woTotal, WO_LABEL } from './derive.js';
+import { parseNumericId } from './liveOpsAdapter.js';
 import {
-  parseNumericId,
-  toBackendWoCategory,
-  toBackendWoPriority,
-  toBackendWoState,
-} from './liveOpsAdapter.js';
+  normalizeApiError,
+  createWorkOrderLive,
+  transitionWorkOrderLive,
+  addCostItemLive,
+  removeCostItemLive,
+} from './workOrderMutations.js';
+
+export {
+  normalizeApiError,
+  createWorkOrderLive,
+  transitionWorkOrderLive,
+  addCostItemLive,
+  removeCostItemLive,
+};
 
 const res = (status, code, message, data = null) => ({ ok: status < 300, status, code, message, data });
-
-export function normalizeApiError(err, fallbackCode = 'API_ERROR') {
-  const status = err?.response?.status || 500;
-  const data = err?.response?.data || {};
-  const code =
-    data.code ||
-    (status === 409 ? 'CONFLICT' : status === 403 ? 'FORBIDDEN_ROLE' : status === 422 ? 'VALIDATION_ERROR' : status === 400 ? 'BAD_REQUEST' : fallbackCode);
-  return res(status, code, data.message || err?.message || 'İşlem tamamlanamadı.', data);
-}
-
 const findAsset = (id) => getState().assets.find((a) => a.id === id || a.arac_id === Number(id));
-const findWo = (id) => getState().is_emirleri.find((w) => w.id === id || w.is_emri_id === Number(id));
-
-export async function createWorkOrderLive(role, p = {}) {
-  if (!can(role, 'is_emri.ac')) return res(403, 'YETKI_YOK', 'is_emri.ac yetkisi yok');
-  const errs = {};
-  const baslik = String(p.baslik || '').trim();
-  if (baslik.length < 3) errs.baslik = 'Başlık en az 3 karakter olmalı';
-  const aracNumId = parseNumericId(p.arac_id);
-  if (!aracNumId) errs.arac_id = 'Varlık seçilmeli';
-  if (p.termin && !/^\d{4}-\d{2}-\d{2}$/.test(p.termin)) errs.termin = 'Termin tarihi YYYY-AA-GG olmalı';
-  if (Object.keys(errs).length) return res(422, 'DOGRULAMA', Object.values(errs)[0], { errs });
-
-  const a = findAsset(p.arac_id);
-  const isDriver = role.rol === 'DRIVER';
-  const body = {
-    arac_id: aracNumId,
-    baslik,
-    kategori: toBackendWoCategory(p.kategori),
-    oncelik: toBackendWoPriority(p.oncelik),
-    aciklama: String(p.aciklama || '').trim() || undefined,
-    bildirilen_sayac: a?.guncel_sayac ?? undefined,
-    ...(isDriver ? {} : { servis_adi: p.atanan || undefined, planlanan_tarih: p.termin || undefined }),
-  };
-
-  try {
-    const { data } = await api.post('/is-emirleri', body, { silent403: true });
-    const row = data?.is_emri;
-    emitDataChanged(DATA_SCOPES.WORK_ORDER);
-    const uiId = row?.is_emri_id ? `İE-${row.is_emri_id}` : 'İE';
-    return res(201, 'OLUSTURULDU', `${uiId} açıldı`, { ...row, id: uiId });
-  } catch (err) {
-    return normalizeApiError(err, 'WORKORDER_CREATE_FAILED');
-  }
-}
-
-export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = {}) {
-  const wo = typeof idOrWo === 'object' ? idOrWo : findWo(idOrWo);
-  if (!wo) return res(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı');
-  const targetBe = toBackendWoState(nextUiState);
-  if (targetBe !== 'iptal' && !can(role, 'is_emri.yonet')) {
-    return res(403, 'YETKI_YOK', 'is_emri.yonet yetkisi yok · DRIVER durum değiştiremez');
-  }
-  const woNumId = wo.is_emri_id || parseNumericId(wo.id);
-  const asset = wo.arac_id ? findAsset(wo.arac_id) : null;
-
-  try {
-    if (targetBe === 'serviste') {
-      await api.patch(`/is-emirleri/${woNumId}`, { durum: 'serviste' }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.WORK_ORDER);
-      return res(200, 'DURUM_GUNCELLENDI', `${wo.id} → ${WO_LABEL.DEVAM_EDIYOR}`);
-    }
-    if (targetBe === 'tamamlandi') {
-      const sayac = opts.sayac_degeri != null ? Number(opts.sayac_degeri) : Math.max(Number(asset?.guncel_sayac || 0), Number(wo.bildirilen_sayac || 0));
-      const tutarPayload = role.finans
-        ? { tutar: opts.tutar != null ? Number(opts.tutar) : (woTotal(wo) || Number(wo.tahmini_maliyet || 0)) }
-        : {};
-      const { data } = await api.post(
-        `/is-emirleri/${woNumId}/tamamla`,
-        {
-          tarih: opts.tarih || todayISO(),
-          sayac_degeri: sayac,
-          ...tutarPayload,
-          islem_tipi: wo.baslik,
-          servis_adi: wo.atanan || undefined,
-          notlar: opts.notlar ?? (wo.aciklama || undefined),
-        },
-        { silent403: true }
-      );
-      emitDataChanged(DATA_SCOPES.WORK_ORDER);
-      return res(200, 'TAMAMLANDI', `${wo.id} tamamlandı · Bakım #${data?.bakim?.bakim_id || '—'} üretildi`, data);
-    }
-    if (targetBe === 'iptal') {
-      await api.post(`/is-emirleri/${woNumId}/iptal`, { red_iptal_nedeni: opts.red_iptal_nedeni || 'Komuta panelinden iptal edildi' }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.WORK_ORDER);
-      return res(200, 'IPTAL_EDILDI', `${wo.id} → ${WO_LABEL.IPTAL}`);
-    }
-    return res(400, 'INVALID_TRANSITION', 'Geçersiz durum geçişi');
-  } catch (err) {
-    return normalizeApiError(err, 'WORKORDER_TRANSITION_FAILED');
-  }
-}
-
-export async function addCostItemLive(role, idOrWo, item = {}) {
-  if (!can(role, 'is_emri.yonet')) return res(403, 'YETKI_YOK', 'is_emri.yonet yetkisi yok');
-  if (!role.finans) return res(403, 'FINANS_YETKISI_YOK', 'hasFinanceAccess = false · maliyet kalemi yazılamaz');
-  const wo = typeof idOrWo === 'object' ? idOrWo : findWo(idOrWo);
-  if (!wo) return res(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı');
-  const miktar = parseNum(item.miktar);
-  const birim_fiyat = parseNum(item.birim_fiyat);
-  const ad = String(item.ad || '').trim();
-  if (ad.length < 3) return res(422, 'DOGRULAMA', 'Kalem adı en az 3 karakter');
-  if (!(miktar > 0) || !(birim_fiyat >= 0)) return res(422, 'DOGRULAMA', 'Miktar > 0 ve birim fiyat ≥ 0 olmalı');
-  const nextTotal = +(woTotal(wo) + miktar * birim_fiyat).toFixed(2);
-  const woNumId = wo.is_emri_id || parseNumericId(wo.id);
-  try {
-    await api.patch(`/is-emirleri/${woNumId}`, { tahmini_maliyet: nextTotal, servis_adi: ad.slice(0, 120) }, { silent403: true });
-    emitDataChanged(DATA_SCOPES.WORK_ORDER);
-    return res(200, 'KALEM_EKLENDI', `${wo.id} · ${ad} güncellendi`);
-  } catch (err) {
-    return normalizeApiError(err, 'WORKORDER_COST_FAILED');
-  }
-}
 
 export async function assignDriverLive(role, aracId, surucuId) {
   if (!can(role, 'zimmet.devret')) return res(403, 'YETKI_YOK', 'zimmet.devret yetkisi yok');

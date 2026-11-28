@@ -231,19 +231,20 @@ export async function seedDemoEnvironment(options = {}) {
        histA.rows[0].atama_id, aracIds.A_TRK_2, userIds.DRV_IDLE_A, addDaysISO(today, -45)]
     );
 
+    const mkHist = (entries) => JSON.stringify(entries);
     const wos = [
-      [orgIds.ORG_A, aracIds.A_TRK_2, userIds.FM_FIN_A, null, 'Ön aks fren balatası ömür aşımı değişimi', 'ariza', 'kritik', 'acik', 246800, 'Mersin Ağır Vasıta Servisi', 22500, null, addDaysISO(today, 3), null],
-      [orgIds.ORG_A, aracIds.A_KMY_1, userIds.FM_NOFIN_A, null, 'Şanzıman basınç sensörü ve periyodik revizyon', 'periyodik_bakim', 'yuksek', 'serviste', 96400, 'Gaziantep Yetkili Atölye', 34800, null, addDaysISO(today, 2), null],
-      [orgIds.ORG_A, aracIds.A_EKS_1, userIds.DRV_SMH_A, null, 'Hidrolik pompa filtresi basınç uyarısı (500 SMH)', 'periyodik_bakim', 'kritik', 'acik', 6420, 'Kazan Saha Atölyesi', 16400, null, addDaysISO(today, 4), null],
-      [orgIds.ORG_A, aracIds.A_TRK_1, userIds.FM_FIN_A, latestBakimByVKey.A_TRK_1, '180.000 km ağır bakım ve yağ seti yenileme', 'periyodik_bakim', 'normal', 'tamamlandi', 180500, 'Gebze Merkez Servis', 24000, 24800, addDaysISO(today, -6), `${addDaysISO(today, -6)}T16:00:00+03:00`],
-      [orgIds.ORG_A, aracIds.A_TNK_1, userIds.FM_NOFIN_A, null, 'ADR vana sızdırmazlık kontrol talebi (mükerrer)', 'diger', 'dusuk', 'iptal', 310000, null, 4500, null, addDaysISO(today, -12), `${addDaysISO(today, -11)}T11:00:00+03:00`],
-      [orgIds.ORG_B, aracIds.B_TRK_1, userIds.FM_B, null, 'ORG-B periyodik filtre kontrolü', 'periyodik_bakim', 'normal', 'acik', 152000, 'Bursa Servis', 12000, null, addDaysISO(today, 7), null],
+      [orgIds.ORG_A, aracIds.A_TRK_2, userIds.FM_FIN_A, null, 'Ön aks fren balatası ömür aşımı değişimi', 'ariza', 'kritik', 'acik', 246800, 'Mersin Ağır Vasıta Servisi', 22500, null, addDaysISO(today, 3), null, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -1)}T09:15:00+03:00`, user_id: userIds.FM_FIN_A, ad_soyad: 'Selin Aksoy', aciklama: 'İş emri açıldı' }])],
+      [orgIds.ORG_A, aracIds.A_KMY_1, userIds.FM_NOFIN_A, null, 'Şanzıman basınç sensörü ve periyodik revizyon', 'periyodik_bakim', 'yuksek', 'serviste', 96400, 'Gaziantep Yetkili Atölye', 34800, null, addDaysISO(today, 2), null, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -2)}T10:00:00+03:00`, user_id: userIds.FM_NOFIN_A, ad_soyad: 'Deniz Yıldırım', aciklama: 'İş emri açıldı' }, { durum: 'serviste', tarih: `${addDaysISO(today, -1)}T14:30:00+03:00`, user_id: userIds.FM_NOFIN_A, ad_soyad: 'Deniz Yıldırım', aciklama: 'İş emri servise alındı' }])],
+      [orgIds.ORG_A, aracIds.A_EKS_1, userIds.DRV_SMH_A, null, 'Hidrolik pompa filtresi basınç uyarısı (500 SMH)', 'periyodik_bakim', 'kritik', 'acik', 6420, 'Kazan Saha Atölyesi', 16400, null, addDaysISO(today, 4), null, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -1)}T08:20:00+03:00`, user_id: userIds.DRV_SMH_A, ad_soyad: 'Hakan Demir', aciklama: 'İş emri açıldı' }])],
+      [orgIds.ORG_A, aracIds.A_TRK_1, userIds.FM_FIN_A, latestBakimByVKey.A_TRK_1, '180.000 km ağır bakım ve yağ seti yenileme', 'periyodik_bakim', 'normal', 'tamamlandi', 180500, 'Gebze Merkez Servis', 24000, 24800, addDaysISO(today, -6), `${addDaysISO(today, -6)}T16:00:00+03:00`, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -8)}T09:00:00+03:00`, user_id: userIds.FM_FIN_A, ad_soyad: 'Selin Aksoy', aciklama: 'İş emri açıldı' }, { durum: 'serviste', tarih: `${addDaysISO(today, -7)}T11:00:00+03:00`, user_id: userIds.FM_FIN_A, ad_soyad: 'Selin Aksoy', aciklama: 'İş emri servise alındı' }, { durum: 'tamamlandi', tarih: `${addDaysISO(today, -6)}T16:00:00+03:00`, user_id: userIds.FM_FIN_A, ad_soyad: 'Selin Aksoy', aciklama: 'Ağır bakım tamamlandı' }])],
+      [orgIds.ORG_A, aracIds.A_TNK_1, userIds.FM_NOFIN_A, null, 'ADR vana sızdırmazlık kontrol talebi (mükerrer)', 'diger', 'dusuk', 'iptal', 310000, null, 4500, null, addDaysISO(today, -12), `${addDaysISO(today, -11)}T11:00:00+03:00`, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -12)}T09:30:00+03:00`, user_id: userIds.FM_NOFIN_A, ad_soyad: 'Deniz Yıldırım', aciklama: 'İş emri açıldı' }, { durum: 'iptal', tarih: `${addDaysISO(today, -11)}T11:00:00+03:00`, user_id: userIds.FM_NOFIN_A, ad_soyad: 'Deniz Yıldırım', aciklama: 'Mükerrer kayıt kapatıldı' }])],
+      [orgIds.ORG_B, aracIds.B_TRK_1, userIds.FM_B, null, 'ORG-B periyodik filtre kontrolü', 'periyodik_bakim', 'normal', 'acik', 152000, 'Bursa Servis', 12000, null, addDaysISO(today, 7), null, mkHist([{ durum: 'acik', tarih: `${addDaysISO(today, -1)}T10:10:00+03:00`, user_id: userIds.FM_B, ad_soyad: 'Kemal Özkan', aciklama: 'İş emri açıldı' }])],
     ];
     const woIds = [];
     for (const w of wos) {
       const wr = await client.query(
-        `INSERT INTO is_emirleri (org_id, arac_id, acan_user_id, olusulan_bakim_id, baslik, kategori, oncelik, durum, bildirilen_sayac, servis_adi, tahmini_maliyet, gerceklesen_maliyet, planlanan_tarih, kapanis_tarihi, red_iptal_nedeni)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::varchar,$9,$10,$11,$12,$13,$14::timestamptz, CASE WHEN $8::text='iptal' THEN 'Mükerrer kayıt kapatıldı' ELSE NULL END) RETURNING is_emri_id`,
+        `INSERT INTO is_emirleri (org_id, arac_id, acan_user_id, olusulan_bakim_id, baslik, kategori, oncelik, durum, bildirilen_sayac, servis_adi, tahmini_maliyet, gerceklesen_maliyet, planlanan_tarih, kapanis_tarihi, durum_gecmisi, red_iptal_nedeni)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::varchar,$9,$10,$11,$12,$13,$14::timestamptz,$15::jsonb, CASE WHEN $8::text='iptal' THEN 'Mükerrer kayıt kapatıldı' ELSE NULL END) RETURNING is_emri_id`,
         w
       );
       woIds.push(wr.rows[0].is_emri_id);

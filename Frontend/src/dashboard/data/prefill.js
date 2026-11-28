@@ -10,15 +10,17 @@ const dlabel = (d) => (d < 0 ? `${Math.abs(d)} g gecikti` : d === 0 ? 'bugün' :
 
 export function prefillFromDoc(d) {
   const tur = d.alt_tur ? `${DOC_LABEL[d.belge_turu]} · ${d.alt_tur}` : DOC_LABEL[d.belge_turu];
+  const docKey = d.kaynak_belge_anahtari || d.id;
   return {
     arac_id: d.arac_id,
     surucu_id: d.surucu_id,
-    belge_id: d.id,
+    belge_id: docKey,
+    kaynak_belge_anahtari: docKey,
     baslik: `${tur} yenileme — ${d.asset ? d.asset.plaka || d.asset.kod : d.driver?.ad}`,
     kategori: 'BELGE',
     oncelik: d.days <= 15 ? 'YUKSEK' : 'NORMAL',
     termin: d.days < 3 ? defaultTermin(3) : d.bitis_tarihi,
-    kaynak: `Uyumluluk ufku · ${d.id}`,
+    kaynak: `Uyumluluk ufku · ${docKey}`,
     aciklama: `${tur} ${fmtDate(d.bitis_tarihi)} tarihinde ${d.days < 0 ? 'süresi doldu' : 'doluyor'} (${dlabel(d.days)}, UTC+3 takvim günü). Belge no ${d.belge_no}.`,
   };
 }

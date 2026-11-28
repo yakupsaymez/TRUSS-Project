@@ -39,12 +39,21 @@ const closeActiveAssignments = async (client, aracId) => {
   return r.rowCount || 0;
 };
 
-const closeOpenWorkOrders = async (client, aracId) => {
+const closeOpenWorkOrders = async (client, aracId, user) => {
+  const entry = JSON.stringify({
+    durum: 'iptal',
+    tarih: new Date().toISOString(),
+    user_id: user?.user_id ? Number(user.user_id) : null,
+    ad_soyad: user?.ad_soyad || user?.email || null,
+    aciklama: 'Araç arşivlendi',
+  });
   const r = await client.query(
     `UPDATE is_emirleri
-     SET durum = 'iptal', red_iptal_nedeni = 'Araç arşivlendi', kapanis_tarihi = NOW(), guncelleme_tarihi = NOW()
+     SET durum = 'iptal', red_iptal_nedeni = 'Araç arşivlendi',
+         durum_gecmisi = COALESCE(durum_gecmisi, '[]'::jsonb) || jsonb_build_array($2::jsonb),
+         kapanis_tarihi = NOW(), guncelleme_tarihi = NOW()
      WHERE arac_id = $1 AND durum IN ('acik', 'serviste')`,
-    [aracId]
+    [aracId, entry]
   );
   return r.rowCount || 0;
 };
@@ -113,7 +122,7 @@ const archiveArac = (req, res) => {
   if (error) return res.status(400).json({ message: error.details[0].message });
   return withTx(req, res, 'Araç Arşivleme Hatası', async (client, aracId, mevcut) => {
     const kapatilan = await closeActiveAssignments(client, aracId);
-    const kapatilanIsEmri = await closeOpenWorkOrders(client, aracId);
+    const kapatilanIsEmri = await closeOpenWorkOrders(client, aracId, req.user);
     const updRes = await client.query(
       `UPDATE araclar
        SET arsivlendi_mi = TRUE, arsiv_tarihi = COALESCE(arsiv_tarihi, NOW()), arsiv_nedeni = COALESCE($2, arsiv_nedeni)
