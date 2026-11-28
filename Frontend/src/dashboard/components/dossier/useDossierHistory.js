@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import api from '@/services/api';
+import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
+import { isoDateTR } from '../../data/format.js';
+import { computePartWear } from '../../data/liveAdapter.js';
+import { projectFuelFill } from '../../data/liveProjectionHelpers.js';
+import { isAbortError } from '../../data/liveScopeFetchers.js';
+
+const METER_SOURCE_LABELS = Object.freeze({
+  MANUEL: 'Saha okuması',
+  YAKIT: 'Yakıt fişi',
+  BAKIM: 'Bakım kaydı',
+  MUAYENE: 'Zimmet muayenesi',
+  IS_EMRI: 'İş emri kapanışı',
+});
+
+function adaptRawVaultRows(docRows = [], fin = false) {
+  if (!Array.isArray(docRows)) return [];
+  return docRows
+    .filter((d) => fin || (d.varlik_tipi !== 'yakit' && d.varlik_tipi !== 'bakim'))
+    .map((d) => ({
+      belge_id: Number(d.belge_id),
+      arac_id: Number(d.arac_id),
+      varlik_tipi: d.varlik_tipi,
+      varlik_id: d.varlik_id ? Number(d.varlik_id) : null,
+      nesne_anahtari: d.nesne_anahtari,
+      orijinal_ad: d.orijinal_ad,
+      mime_tipi: d.mime_tipi,
+      boyut_bayt: Number(d.boyut_bayt || 0),
+      durum: d.durum,
+      yukleyen_ad: d.yukleyen_ad || 'Sistem',
+      olusturma_tarihi: d.olusturma_tarihi || new Date().toISOString(),
+    }));
+}
+
+/**
+ * ADD-25: Seçili varlık için LIMIT 250 küresel sayfalamadan bağımsız tam tarihçeyi
+ * (yakıt, bakım, parça, sayaç geçmişi, belge kasası) AbortController + requestSeq ile paralel çeker.
+ */
+export function useDossierHistory(asset, { finance = false } = {}) {
+  const aracNumId = asset?.arac_id;
+  const [snap, setSnap] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const reqSeqRef = useRef(0);
+  const ctrlRef = useRef(null);
+
+  const loadAll = useCallback(async () => {
+    if (!aracNumId) return;
+    if (ctrlRef.current) ctrlRef.current.abort();
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    const seq = ++reqSeqRef.current;
+    const cfg = { signal: ctrl.signal, silent403: true };
+    setLoading(true);
+    setError(null);
+
+    try {
+      const [yRes, bRes, pRes, mRes, dRes] = await Promise.all([
+        api.get(`/yakitlar/arac/${aracNumId}`, cfg),
+        api.get(`/bakimlar/arac/${aracNumId}`, cfg),
+        api.get(`/parcalar/arac/${aracNumId}`, cfg),
+        api.get(`/araclar/${aracNumId}/sayac-gecmisi?limit=500`, cfg),
+        api.get(`/belgeler?arac_id=${aracNumId}&limit=200`, cfg),
+      ]);
+      if (ctrl.signal.aborted || seq !== reqSeqRef.current) return;
+
+      setSnap({
+        aracNumId,
+        yakitRows: Array.isArray(yRes.data?.yakitlar) ? yRes.data.yakitlar : [],
+        bakimRows: Array.isArray(bRes.data?.bakimlar) ? bRes.data.bakimlar : [],
+        parcaRows: Array.isArray(pRes.data?.parcalar) ? pRes.data.parcalar : [],
+        meterRows: Array.isArray(mRes.data?.okumalar) ? mRes.data.okumalar : [],
+        docRows: Array.isArray(dRes.data?.belgeler) ? dRes.data.belgeler : [],
+      });
+      setLoading(false);
+    } catch (err) {
+      if (ctrl.signal.aborted || seq !== reqSeqRef.current || isAbortError(err)) return;
+      setLoading(false);
+      setError({
+        status: err?.response?.status || 503,
+        code: err?.response?.data?.code || 'DOSSIER_HISTORY_FAILED',
+        message: err?.response?.data?.message || 'Varlık tam tarihçesi yüklenemedi.',
+      });
+    }
+  }, [aracNumId]);
+
+  useEffect(() => {
+    setSnap(null);
+    setError(null);
+    loadAll();
+    const unsub = subscribeDataChanged(
+      [DATA_SCOPES.VEHICLE, DATA_SCOPES.MOVEMENT, DATA_SCOPES.COMPONENT, DATA_SCOPES.DOCUMENT, DATA_SCOPES.WORK_ORDER, DATA_SCOPES.HANDOVER],
+      () => { loadAll(); }
+    );
+    return () => {
+      if (ctrlRef.current) ctrlRef.current.abort();
+      unsub();
+    };
+  }, [loadAll]);
+
+  const projected = useMemo(() => {
+    if (!asset || !snap || snap.aracNumId !== asset.arac_id) {
+      return { enrichedAsset: asset, vaultDocs: null };
+    }
+    const existingAnomByYakit = new Map();
+    for (const f of asset.dolumlar || []) {
+      if (f.yakit_id && f.anomali_durum) {
+        existingAnomByYakit.set(Number(f.yakit_id), {
+          durum: f.anomali_durum,
+          primary: { tip: f.anomali_tipi, beklenen_esik: f.beklenen_esik, sapma_yuzdesi: f.sapma_yuzdesi },
+        });
+      }
+    }
+
+    const yAsc = snap.yakitRows.slice().sort((x, y) => String(x.tarih).localeCompare(String(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
+    const dolumlar = [];
+    for (let i = 0; i < yAsc.length; i += 1) {
+      const y = yAsc[i];
+      const prev = i > 0 ? yAsc[i - 1] : null;
+      const { fillObj } = projectFuelFill({
+        y,
+        prev,
+        id: asset.id,
+        sayac_turu: asset.sayac_turu,
+        guncel_sayac: asset.guncel_sayac,
+        hedef: asset.sinif?.baz ?? null,
+        fin: finance,
+        anomEntry: existingAnomByYakit.get(Number(y.yakit_id)) || null,
+      });
+      dolumlar.push(fillObj);
+    }
+
+    const bAsc = snap.bakimRows.slice().sort((x, y) => String(x.tarih).localeCompare(String(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
+    const bakim_gecmisi = bAsc.map((b) => ({
+      id: `BK-${b.bakim_id}`,
+      bakim_id: Number(b.bakim_id),
+      tarih: isoDateTR(b.tarih),
+      bakim_tipi: b.bakim_tipi,
+      sayac: Number(b.km || asset.guncel_sayac),
+      tutar: finance && b.maliyet != null ? Number(b.maliyet) : null,
+      fatura_no: b.fatura_no || `BKM-${b.bakim_id}`,
+      notlar: b.notlar || '',
+    }));
+
+    const parca_takip = snap.parcaRows
+      .map((p) => computePartWear(p, asset.guncel_sayac, finance))
+      .filter((p) => p.valid);
+
+    const okumalar = snap.meterRows
+      .map((r) => ({
+        id: r.ref_id ? `OK-${r.kaynak}-${r.ref_id}` : undefined,
+        tarih: String(r.okuma_tarihi || '').slice(0, 10),
+        deger: Number(r.sayac_degeri),
+        kaynak: METER_SOURCE_LABELS[r.kaynak] || r.kaynak || 'Okuma',
+      }))
+      .filter((p) => p.tarih && Number.isFinite(p.deger))
+      .sort((x, y) => x.tarih.localeCompare(y.tarih) || x.deger - y.deger);
+
+    return {
+      enrichedAsset: { ...asset, dolumlar, bakim_gecmisi, parca_takip, okumalar },
+      vaultDocs: adaptRawVaultRows(snap.docRows, finance),
+    };
+  }, [asset, snap, finance]);
+
+  return {
+    enrichedAsset: projected.enrichedAsset,
+    vaultDocs: projected.vaultDocs,
+    loading,
+    error,
+    reload: loadAll,
+  };
+}

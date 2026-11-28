@@ -3,7 +3,7 @@ const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { resolveDocVaultConfig } = require('../utils/validateEnv');
 const { presignPutObject, presignGetObject, sanitizeDispositionFilename } = require('../utils/s3Presigner');
 const { createLocalPutUrl, createLocalGetUrl } = require('../utils/localVaultDriver');
-const { WORKORDER_MAX_DOCS, HANDOVER_MAX_DOCS } = require('../utils/docVaultSchema');
+const { WORKORDER_MAX_DOCS, HANDOVER_MAX_DOCS, VEHICLE_MAX_DOCS } = require('../utils/docVaultSchema');
 
 const isMgr = (a) => a?.role === 'SYSTEM_ADMIN' || a?.role === 'FLEET_MANAGER';
 const hasPermission = (a, key) => {
@@ -43,7 +43,16 @@ const assertWoDocCapacity = (c, id, add = 1) =>
 const assertHandoverDocCapacity = (c, id, add = 1) =>
   assertDocCap(c, 'zimmet', id, HANDOVER_MAX_DOCS, 'HANDOVER_DOC_LIMIT_EXCEEDED', 'Zimmet muayenesine en fazla 4 görsel eklenebilir.', add);
 
+const assertVehicleDocCapacity = (c, id, add = 1) =>
+  assertDocCap(c, 'arac', id, VEHICLE_MAX_DOCS, 'VEHICLE_DOC_LIMIT_EXCEEDED', 'Araca doğrudan en fazla 20 yasal belge eklenebilir.', add);
+
 const lockParentEntity = async (client, varlikTipi, varlikId, { aracId, orgId } = {}) => {
+  if (varlikTipi === 'arac') {
+    if (Number(varlikId) !== Number(aracId)) {
+      throw new AppError(422, 'DOCUMENT_BIND_MISMATCH', 'Araç belgesi hedef araç kimliği ile uyuşmuyor.');
+    }
+    return { id: Number(aracId), arac_id: Number(aracId), org_id: orgId };
+  }
   if (varlikTipi === 'is_emri') {
     const r = await client.query(
       'SELECT is_emri_id, org_id, arac_id, acan_user_id, durum FROM is_emirleri WHERE is_emri_id = $1 AND org_id = $2 AND arac_id = $3 FOR UPDATE',
@@ -85,5 +94,5 @@ const signGetUrl = (cfg, { baseUrl, row, indir }) => {
 
 module.exports = {
   isMgr, hasPermission, hasFinanceAccess, assertActor, requireVaultDriver, assertNotArchivedDoc,
-  assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
+  assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, assertVehicleDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
 };

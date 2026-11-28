@@ -1,0 +1,10 @@
+import { runEvre2P1Checks } from './live-e2e-evre2-p1-checks.mjs';
+
+/**
+ * EVRE 2 Canlı CDP + F5 Dağıtıcısı.
+ * live-e2e-smoke.mjs tavanını (<= 293L) korumak için E2-P1..P9 paketleri buradan çağrılır.
+ */
+export async function runEvre2Checks(ctx) {
+  const p1 = await runEvre2P1Checks(ctx);
+  return { p1 };
+}

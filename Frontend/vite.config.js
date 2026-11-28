@@ -11,6 +11,14 @@ function manualChunks(id) {
   if (norm.endsWith('/src/showcase/lib/store.js') || norm.endsWith('/src/showcase/lib/rand.js')) {
     return 'shared-state';
   }
+  if (
+    norm.includes('/src/dashboard/shell/') ||
+    norm.includes('/src/dashboard/data/') ||
+    norm.includes('/src/dashboard/lib/') ||
+    norm.includes('/src/hooks/')
+  ) {
+    return 'dash-core';
+  }
   if (!id.includes('node_modules')) return undefined;
 
   if (

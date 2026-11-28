@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Seg, Tag } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
-import { scopeAssets } from '../data/rbac.js';
+import { can, scopeAssets } from '../data/rbac.js';
 import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL, sapmaLabel } from '../data/derive.js';
 import { dayDiff, fmtDate, nf } from '../data/format.js';
 import { assertWritable } from '../data/api.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
+
+const LazyAssetCreateDrawer = lazy(() => import('../components/drawers/AssetCreateDrawer.jsx'));
 
 const STATUSES = ['AKTIF', 'BOSTA', 'BAKIMDA', 'ARSIV'];
 const statusTone = { AKTIF: 'ok', BOSTA: 'mute', BAKIMDA: 'amb', ARSIV: 'line' };
@@ -35,6 +37,8 @@ export default function Fleet() {
   const [durum, setDurum] = useState(() => new Set(STATUSES));
   const [onlyAlert, setOnlyAlert] = useState(false);
   const [sort, setSort] = useState({ k: 'uyari', dir: -1 });
+  const [createOpen, setCreateOpen] = useState(false);
+  const canWriteAsset = can(role, 'arac.yaz');
 
   const rows = useMemo(() => {
     const f = fold(q.trim());
@@ -114,7 +118,24 @@ export default function Fleet() {
           </>
         }
       />
-      <Panel code="REG.01" title="Varlık Sicili" sub="Satıra tıkla → Teknik Araç Dosyası" bodyClass="dx-pb--flush">
+      <Panel
+        code="REG.01"
+        title="Varlık Sicili"
+        sub="Satıra tıkla → Teknik Araç Dosyası"
+        bodyClass="dx-pb--flush"
+        actions={
+          canWriteAsset ? (
+            <button
+              type="button"
+              className="dx-btn dx-btn--solid dx-btn--xs"
+              onClick={() => setCreateOpen(true)}
+              data-testid="btn-open-asset-create"
+            >
+              + YENİ VARLIK
+            </button>
+          ) : null
+        }
+      >
         <div className="dx-filters">
           <label className="dx-search">
             <span aria-hidden="true">⌕</span>
@@ -240,6 +261,20 @@ export default function Fleet() {
           </table>
         </div>
       </Panel>
+      {createOpen && (
+        <Suspense fallback={null}>
+          <LazyAssetCreateDrawer
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            onCreated={() => {
+              setQ('');
+              setTip('ALL');
+              setSaha('ALL');
+              setOnlyAlert(false);
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

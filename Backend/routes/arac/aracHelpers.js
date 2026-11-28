@@ -5,6 +5,8 @@ const {
   seedVehicleDefaultPartsTx,
 } = require('../../services/parcaSablonService');
 
+const optDate = Joi.date().iso().raw().optional().allow(null, '');
+
 const aracSchema = Joi.object({
   plaka: Joi.string().trim().min(4).max(20).required(),
   kategori_id: Joi.number().integer().optional().allow(null, ''),
@@ -19,11 +21,19 @@ const aracSchema = Joi.object({
   onerilen_bakim_km: Joi.number().precision(1).positive().max(99999999999.9).optional().allow(null, ''),
   triger_degisim_km: Joi.number().integer().min(0).optional().allow(null, ''),
   calisma_saati_bakim: Joi.number().precision(1).positive().max(99999999999.9).optional().allow(null, ''),
-  muayene_tarihi: Joi.date().iso().raw().optional().allow(null, ''),
-  kasko_tarihi: Joi.date().iso().raw().optional().allow(null, ''),
-  sigorta_tarihi: Joi.date().iso().raw().optional().allow(null, ''),
+  muayene_tarihi: optDate,
+  kasko_tarihi: optDate,
+  sigorta_tarihi: optDate,
+  muayene: optDate,
+  kasko: optDate,
+  sigorta: optDate,
   depo_kapasitesi_l: Joi.number().min(0.1).max(99999.9).optional().allow(null, ''),
   hedef_tuketim: Joi.number().min(0.01).max(9999.99).optional().allow(null, ''),
+  son_konum_adi: Joi.string().trim().max(160).optional().allow(null, ''),
+  mulkiyet_tipi: Joi.string().trim().max(40).optional().allow(null, ''),
+  sasi_no: Joi.string().trim().max(40).optional().allow(null, ''),
+  notlar: Joi.string().trim().max(1000).optional().allow(null, ''),
+  aciklama: Joi.string().trim().max(1000).optional().allow(null, ''),
 });
 
 const cozumleVaryantBilgileri = async (client, {
@@ -91,6 +101,55 @@ const dogrulaKategoriId = async (client, kategoriId) => {
   }
 };
 
+const isUntouchedTemplatePartsOnlyTx = async (client, mevcut) => {
+  const pRes = await client.query(
+    'SELECT parca_id, parca_adi, son_degisim_km, degisim_araligi_km, maliyet, notlar FROM parca_takip WHERE arac_id = $1 ORDER BY parca_id ASC FOR UPDATE',
+    [mevcut.arac_id]
+  );
+  if (pRes.rowCount === 0) return true;
+
+  let yakitTipi = null;
+  let trigerRaw = mevcut.triger_degisim_km === null ? undefined : mevcut.triger_degisim_km;
+  if (mevcut.varyant_id) {
+    const vRes = await client.query('SELECT yakit_tipi, triger_degisim_km FROM ref_arac_varyantlari WHERE varyant_id = $1 LIMIT 1', [mevcut.varyant_id]);
+    if (vRes.rowCount > 0) {
+      yakitTipi = vRes.rows[0].yakit_tipi || null;
+      if (mevcut.triger_degisim_km === null) trigerRaw = vRes.rows[0].triger_degisim_km;
+    }
+  }
+  const sayacTipi = mevcut.sayac_tipi === 'SMH' ? 'SMH' : 'KM';
+  const expectedScalar = Number(sayacTipi === 'SMH' ? mevcut.guncel_calisma_saati || 0 : mevcut.guncel_km || 0);
+  const tpl = olusturDinamikParcaSablonu({
+    yakitTipi,
+    kategoriAdi: mevcut.kategori || 'Otomobil',
+    sayacTipi,
+    onerilenBakimKm: mevcut.onerilen_bakim_km,
+    trigerDegisimKm: trigerRaw,
+    calismaSaatiBakim: mevcut.calisma_saati_bakim,
+  });
+  const tplMap = new Map(tpl.map((t) => [t.parca_adi, t.degisim_araligi_km == null ? null : Number(t.degisim_araligi_km)]));
+  if (pRes.rowCount > tplMap.size) return false;
+  const openingScalar = Number(pRes.rows[0].son_degisim_km ?? 0);
+  if (openingScalar < 0 || openingScalar > expectedScalar + 1e-6) return false;
+
+  for (const row of pRes.rows) {
+    if (!tplMap.has(row.parca_adi)) return false;
+    if (Number(row.maliyet || 0) !== 0) return false;
+    if (row.notlar !== null && String(row.notlar).trim() !== '') return false;
+    if (Math.abs(Number(row.son_degisim_km ?? 0) - openingScalar) > 1e-6) return false;
+    const expInterval = tplMap.get(row.parca_adi);
+    const curInterval = row.degisim_araligi_km == null ? null : Number(row.degisim_araligi_km);
+    if (expInterval !== curInterval) return false;
+  }
+
+  const parcaIds = pRes.rows.map((r) => Number(r.parca_id));
+  const audRes = await client.query(
+    "SELECT 1 FROM denetim_kayitlari WHERE varlik_tipi = 'parca' AND varlik_id = ANY($1::int[]) LIMIT 1",
+    [parcaIds]
+  );
+  return audRes.rowCount === 0;
+};
+
 module.exports = {
   normalizePlakaTR,
   olusturDinamikParcaSablonu,
@@ -98,4 +157,5 @@ module.exports = {
   aracSchema,
   cozumleVaryantBilgileri,
   dogrulaKategoriId,
+  isUntouchedTemplatePartsOnlyTx,
 };

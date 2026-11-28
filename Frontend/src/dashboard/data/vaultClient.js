@@ -27,6 +27,7 @@ const errRes = (err, fallbackCode = 'VAULT_ERROR') => {
 };
 
 export const VAULT_ENTITY_LABELS = Object.freeze({
+  arac: 'Araç Belgesi',
   is_emri: 'İş Emri',
   bakim: 'Bakım Kaydı',
   yakit: 'Yakıt Fişi',
@@ -94,12 +95,13 @@ export async function getVaultSignedAccess(belgeId, { indir = false } = {}) {
  * FE-BUG-15: Dosya boyutu ve MIME/uzantı kontrolü arrayBuffer() çağrısından ÖNCE yapılır;
  * yükleme (PUT) veya bağlama (POST /bagla) adımı hata verirse sunucudaki 'yukleniyor' satırı atomik silinir.
  */
-export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlikId, file }) {
+export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlikId, file, orijinalAd }) {
   if (!varlikId) {
     return { ok: false, status: 422, code: 'ENTITY_REQUIRED', message: 'Belgenin bağlanacağı hedef kayıt seçilmelidir.' };
   }
   const precheck = validateVaultFileBeforeRead(file, varlikTipi);
   if (!precheck.ok) return precheck;
+  const docName = String(orijinalAd || file.name || 'belge.pdf').trim().slice(0, 180) || 'belge.pdf';
 
   let createdBelgeId = null;
   const cleanupOrphanDraft = async () => {
@@ -117,7 +119,7 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
         arac_id: Number(aracNumId),
         varlik_tipi: varlikTipi,
         varlik_id: Number(varlikId),
-        orijinal_ad: file.name || 'belge.pdf',
+        orijinal_ad: docName,
         mime_tipi: precheck.mime,
         boyut_bayt: rawBytes.byteLength,
       },

@@ -227,6 +227,13 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
     return {
       id, arac_id: numId, kod: row.plaka, plaka: row.plaka, seri_no: null, alt_etiket: `${row.kategori || sinif.ad} · ${row.yil}`,
       marka: row.marka, model: row.model, kategori_id: row.kategori_id || null, kategori_adi: row.kategori || sinif.ad,
+      varyant_id: row.varyant_id ? Number(row.varyant_id) : null,
+      muayene_tarihi: row.muayene_tarihi ? isoDateTR(row.muayene_tarihi) : null,
+      sigorta_tarihi: row.sigorta_tarihi ? isoDateTR(row.sigorta_tarihi) : null,
+      kasko_tarihi: row.kasko_tarihi ? isoDateTR(row.kasko_tarihi) : null,
+      guncel_km: Number(row.guncel_km || 0), guncel_calisma_saati: Number(row.guncel_calisma_saati || 0),
+      depo_kapasitesi_l: row.depo_kapasitesi_l != null ? Number(row.depo_kapasitesi_l) : null,
+      hedef_tuketim: hedef, son_konum_adi: row.son_konum_adi || null,
       tip: sinif.tip, sinif, sayac_turu, marka_model: `${row.marka} ${row.model}`.trim(), model_yili: Number(row.yil || 2024),
       saha, durum,
       zimmetli_surucu: row.zimmetli_sofor_id ? { id: `DRV-${row.zimmetli_sofor_id}`, user_id: Number(row.zimmetli_sofor_id), ad: row.zimmetli_sofor_ad || 'Atanmış Sürücü' } : { id: `UNASSIGNED-${numId}`, user_id: null, ad: 'Atanmadı' },

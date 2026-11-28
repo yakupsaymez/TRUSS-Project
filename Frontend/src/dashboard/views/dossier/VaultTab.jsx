@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
 import { useDash } from '../../shell/context.js';
 import { Tag, Field } from '../../shell/ui.jsx';
+import { can } from '../../data/rbac.js';
 import { DOC_LABEL, bucketOf, WO_LIVE } from '../../data/derive.js';
 import { dayDiff, fmtDate, fmtStamp, isoDateTR, nf } from '../../data/format.js';
 import {
@@ -12,10 +13,13 @@ import {
   deleteVaultDocument,
 } from '../../data/vaultClient.js';
 
+const LazyVaultAssetUploader = lazy(() => import('../../components/dossier/VaultAssetUploader.jsx'));
+
 /** S3 SigV4 / HMAC belge kasası (`belge_kasasi`): listeleme, imzalı yükleme/bağlama, imzalı erişim ve silme. */
-export default function VaultTab({ a, S }) {
+export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) {
   const { toast, finance, role } = useDash();
-  const [vaultDocs, setVaultDocs] = useState([]);
+  const [localDocs, setLocalDocs] = useState(null);
+  const vaultDocs = localDocs ?? externalDocs ?? [];
   const [signed, setSigned] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [varlikTipi, setVarlikTipi] = useState('is_emri');
@@ -54,25 +58,30 @@ export default function VaultTab({ a, S }) {
       const seq = ++reqSeqRef.current;
       const list = await fetchVehicleVaultDocs(a.arac_id, { fin: finance, signal });
       if (!signal?.aborted && seq === reqSeqRef.current) {
-        setVaultDocs(list);
+        setLocalDocs(list);
       }
     },
     [a.arac_id, finance]
   );
 
   useEffect(() => {
-    let ctrl = new AbortController();
-    loadVault(ctrl.signal);
+    let ctrl = null;
+    if (externalDocs === null) {
+      ctrl = new AbortController();
+      loadVault(ctrl.signal);
+    } else {
+      setLocalDocs(null);
+    }
     const unsub = subscribeDataChanged([DATA_SCOPES.DOCUMENT, DATA_SCOPES.VEHICLE], () => {
-      ctrl.abort();
+      if (ctrl) ctrl.abort();
       ctrl = new AbortController();
       loadVault(ctrl.signal);
     });
     return () => {
-      ctrl.abort();
+      if (ctrl) ctrl.abort();
       unsub();
     };
-  }, [loadVault]);
+  }, [loadVault, externalDocs]);
 
   useEffect(() => {
     if (!signed) return undefined;
@@ -104,7 +113,10 @@ export default function VaultTab({ a, S }) {
         file,
       });
       toast(r);
-      if (r.ok) await loadVault();
+      if (r.ok) {
+        await loadVault();
+        onVaultChanged?.();
+      }
     } finally {
       inputEl.value = '';
       setBusy(false);
@@ -120,6 +132,7 @@ export default function VaultTab({ a, S }) {
     if (r.ok) {
       if (signed?.doc?.belge_id === doc.belge_id) setSigned(null);
       await loadVault();
+      onVaultChanged?.();
     }
   };
 
@@ -127,9 +140,22 @@ export default function VaultTab({ a, S }) {
   const allowedTypes = finance
     ? [['is_emri', 'İş Emri'], ['bakim', 'Bakım'], ['yakit', 'Yakıt'], ['zimmet', 'Zimmet (Görsel)']]
     : [['is_emri', 'İş Emri'], ['zimmet', 'Zimmet (Görsel)']];
+  const canManageVehicleDoc = can(role, 'arac.yaz') && a.durum !== 'ARSIV';
 
   return (
     <div className="dx-stack">
+      {canManageVehicleDoc && (
+        <Suspense fallback={null}>
+          <LazyVaultAssetUploader
+            aracNumId={a.arac_id}
+            plaka={a.kod}
+            onUploaded={async () => {
+              await loadVault();
+              onVaultChanged?.();
+            }}
+          />
+        </Suspense>
+      )}
       <section className="dx-sub">
         <h3 className="dx-h3">
           <span>YÜKLE</span> S3 SigV4 / HMAC belge kasası · POST /api/belgeler/yukleme-url
@@ -182,11 +208,11 @@ export default function VaultTab({ a, S }) {
                 </small>
               </span>
               <span className="dx-vault__d">
-                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)}>
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)} data-testid={`btn-vault-sign-${d.belge_id}`}>
                   İMZALI BAĞLANTI
                 </button>
-                {role.rol !== 'DRIVER' && (
-                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)}>
+                {(d.varlik_tipi === 'arac' ? canManageVehicleDoc : role.rol !== 'DRIVER' && a.durum !== 'ARSIV') && (
+                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)} data-testid={`btn-vault-delete-${d.belge_id}`}>
                     SİL
                   </button>
                 )}

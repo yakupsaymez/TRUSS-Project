@@ -55,6 +55,9 @@ const listParcalarByArac = async (db, actor, aracIdInput) => {
     [aracId, ...params]
   );
   if (sahiplik.rowCount === 0) {
+    if (actor?.role === 'DRIVER') {
+      throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araca erişim yetkiniz yoktur.');
+    }
     throw new AppError(404, null, 'Arac bulunamadi');
   }
 

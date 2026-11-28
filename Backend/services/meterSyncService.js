@@ -185,7 +185,12 @@ const listVehicleMeterHistory = async (db, actor, aracId, { limit = 100 } = {}) 
      FROM araclar a WHERE a.arac_id = $1 AND (${clause})`,
     [Number(aracId), ...params]
   );
-  if (aracRes.rowCount === 0) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
+  if (aracRes.rowCount === 0) {
+    if (actor?.role === 'DRIVER') {
+      throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araca erişim yetkiniz yoktur.');
+    }
+    throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
+  }
   const arac = aracRes.rows[0];
   const safeLimit = Math.min(500, Math.max(1, Number(limit) || 100));
 

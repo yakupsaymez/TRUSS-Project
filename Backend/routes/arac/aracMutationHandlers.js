@@ -15,29 +15,21 @@ const updateArac = async (req, res) => {
     return res.status(400).json({ message: 'Geçersiz araç kimliği.' });
   }
 
-  const { error, value } = aracSchema.validate(req.body);
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  const { error, value } = aracSchema.validate(req.body || {}, { convert: false });
+  const validated = error ? aracSchema.validate(req.body || {}, { convert: true }) : { error: null, value };
+  if (validated.error) return res.status(400).json({ message: validated.error.details[0].message });
+  const rawBody = req.body || {};
 
   const {
-    plaka,
-    kategori_id,
-    kategori,
-    marka,
-    model,
-    yil,
-    guncel_km,
-    guncel_calisma_saati,
-    sayac_tipi,
-    varyant_id,
-    onerilen_bakim_km,
-    triger_degisim_km,
-    calisma_saati_bakim,
-    muayene_tarihi,
-    kasko_tarihi,
-    sigorta_tarihi,
-    depo_kapasitesi_l,
-    hedef_tuketim,
-  } = value;
+    plaka, kategori_id, kategori, marka, model, yil,
+    guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
+    onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
+    muayene_tarihi, kasko_tarihi, sigorta_tarihi, muayene, kasko, sigorta,
+    depo_kapasitesi_l, hedef_tuketim, son_konum_adi, mulkiyet_tipi, sasi_no, notlar, aciklama,
+  } = validated.value;
+  const effMuayene = muayene_tarihi !== undefined ? muayene_tarihi : muayene;
+  const effKasko = kasko_tarihi !== undefined ? kasko_tarihi : kasko;
+  const effSigorta = sigorta_tarihi !== undefined ? sigorta_tarihi : sigorta;
 
   let client = null;
   try {
@@ -125,13 +117,15 @@ const updateArac = async (req, res) => {
       varyantBilgi.trigerDegisimKm = null;
     }
 
+    const rawKmVal = rawBody.guncel_km !== undefined ? rawBody.guncel_km : guncel_km;
+    const rawSaatVal = rawBody.guncel_calisma_saati !== undefined ? rawBody.guncel_calisma_saati : guncel_calisma_saati;
     const hamKm =
-      guncel_km !== undefined && guncel_km !== '' && guncel_km !== null
-        ? Number(guncel_km)
+      rawKmVal !== undefined && rawKmVal !== '' && rawKmVal !== null
+        ? rawKmVal
         : Number(mevcut.guncel_km || 0);
     const hamSaat =
-      guncel_calisma_saati !== undefined && guncel_calisma_saati !== '' && guncel_calisma_saati !== null
-        ? Number(guncel_calisma_saati)
+      rawSaatVal !== undefined && rawSaatVal !== '' && rawSaatVal !== null
+        ? rawSaatVal
         : Number(mevcut.guncel_calisma_saati || 0);
 
     // PG-BUG-10: Aktif sayacı 4 tarihçe tablosu + mevcut araç skalerine karşı doğrula; karşı sayacı asla 0 ile ezme
@@ -143,6 +137,18 @@ const updateArac = async (req, res) => {
     );
     const yeniGuncelKm = sayacTipi === 'KM' ? dogrulanmisAktifSayac : Number(mevcut.guncel_km || 0);
     const yeniGuncelSaat = sayacTipi === 'SMH' ? dogrulanmisAktifSayac : Number(mevcut.guncel_calisma_saati || 0);
+
+    const resolvePatchDate = (eff, prev, label) => {
+      if (eff === undefined) return prev ? tarihStr(prev) : null;
+      if (eff === null || eff === '') return null;
+      const d = tarihStr(eff);
+      if (!d) throw new AppError(400, 'INVALID_DATE', `Geçersiz ${label} tarihi.`);
+      return d;
+    };
+    const nextMuayene = resolvePatchDate(effMuayene, mevcut.muayene_tarihi, 'muayene');
+    const nextKasko = resolvePatchDate(effKasko, mevcut.kasko_tarihi, 'kasko');
+    const nextSigorta = resolvePatchDate(effSigorta, mevcut.sigorta_tarihi, 'sigorta');
+    const nextKonumAdi = son_konum_adi !== undefined ? (son_konum_adi ? String(son_konum_adi).trim() || null : null) : mevcut.son_konum_adi;
 
     const nextDepoKapasitesi =
       depo_kapasitesi_l !== undefined
@@ -159,68 +165,46 @@ const updateArac = async (req, res) => {
 
     const updateQuery = `
       UPDATE araclar
-      SET plaka = $1,
-          kategori_id = $2,
-          kategori = $3,
-          marka = $4,
-          model = $5,
-          yil = $6,
-          guncel_km = $7,
-          guncel_calisma_saati = $8,
-          sayac_tipi = $9,
-          varyant_id = $10,
-          onerilen_bakim_km = $11,
-          triger_degisim_km = $12,
-          calisma_saati_bakim = $13,
-          muayene_tarihi = $14,
-          kasko_tarihi = $15,
-          sigorta_tarihi = $16,
-          depo_kapasitesi_l = $17,
-          hedef_tuketim = $18
-      WHERE arac_id = $19
+      SET plaka = $1, kategori_id = $2, kategori = $3, marka = $4, model = $5, yil = $6,
+          guncel_km = $7, guncel_calisma_saati = $8, sayac_tipi = $9, varyant_id = $10,
+          onerilen_bakim_km = $11, triger_degisim_km = $12, calisma_saati_bakim = $13,
+          muayene_tarihi = $14, kasko_tarihi = $15, sigorta_tarihi = $16,
+          depo_kapasitesi_l = $17, hedef_tuketim = $18, son_konum_adi = $19
+      WHERE arac_id = $20
       RETURNING *
     `;
 
     const result = await client.query(updateQuery, [
-      normalizePlakaTR(plaka),
-      nextKategoriId,
-      kategori || mevcut.kategori || 'Otomobil',
-      marka.trim(),
-      model.trim(),
-      yil,
-      yeniGuncelKm,
-      yeniGuncelSaat,
-      sayacTipi,
-      varyantBilgi.varyantId,
-      varyantBilgi.onerilenBakimKm,
-      varyantBilgi.trigerDegisimKm,
-      varyantBilgi.calismaSaatiBakim,
-      muayene_tarihi !== undefined ? (muayene_tarihi ? tarihStr(muayene_tarihi) : null) : mevcut.muayene_tarihi,
-      kasko_tarihi !== undefined ? (kasko_tarihi ? tarihStr(kasko_tarihi) : null) : mevcut.kasko_tarihi,
-      sigorta_tarihi !== undefined ? (sigorta_tarihi ? tarihStr(sigorta_tarihi) : null) : mevcut.sigorta_tarihi,
-      nextDepoKapasitesi,
-      nextHedefTuketim,
-      aracId,
+      normalizePlakaTR(plaka), nextKategoriId, kategori || mevcut.kategori || 'Otomobil',
+      marka.trim(), model.trim(), yil, yeniGuncelKm, yeniGuncelSaat, sayacTipi,
+      varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.trigerDegisimKm, varyantBilgi.calismaSaatiBakim,
+      nextMuayene, nextKasko, nextSigorta, nextDepoKapasitesi, nextHedefTuketim, nextKonumAdi, aracId,
     ]);
 
     await client.query('COMMIT');
     const updated = result.rows[0];
+    const ekNot = notlar || aciklama || undefined;
     await logAuditEvent(req, {
       eylem: 'ARAC_GUNCELLENDI',
       varlik_tipi: 'arac',
       varlik_id: aracId,
       org_id: updated.org_id ?? mevcut.org_id,
       ozet: `${updated.plaka} plakalı araç bilgileri güncellendi.`,
-      detay: { eski_plaka: mevcut.plaka, yeni_plaka: updated.plaka, sayac_tipi: sayacTipi, guncel_km: yeniGuncelKm, guncel_calisma_saati: yeniGuncelSaat },
+      detay: {
+        eski_plaka: mevcut.plaka, yeni_plaka: updated.plaka, sayac_tipi: sayacTipi,
+        guncel_km: yeniGuncelKm, guncel_calisma_saati: yeniGuncelSaat,
+        muayene_tarihi: nextMuayene, sigorta_tarihi: nextSigorta, kasko_tarihi: nextKasko,
+        ...(mulkiyet_tipi ? { mulkiyet_tipi } : {}), ...(sasi_no ? { sasi_no } : {}), ...(ekNot ? { notlar: ekNot } : {}),
+      },
     });
     res.status(200).json({ message: 'Araç güncellendi', arac: updated });
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
     if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
-    console.error('Araç Güncelleme Hatası:', err);
     if (err.status === 400) return res.status(400).json({ code: err.code, message: err.message });
     if (err.code === '23503') return res.status(400).json({ message: 'Geçersiz kategori veya varyant kimliği.' });
     if (err.code === '23505') return res.status(409).json({ code: 'PLATE_ALREADY_EXISTS', message: 'Bu plaka zaten kayıtlı.' });
+    console.error('Araç Güncelleme Hatası:', err);
     res.status(500).json({ message: 'Sunucu hatası' });
   } finally {
     if (client) client.release();

@@ -2,7 +2,7 @@ const AppError = require('../utils/AppError');
 const { resolveDocVaultConfig } = require('../utils/validateEnv');
 const { deleteLocalObjectIfExists } = require('../utils/localVaultDriver');
 const {
-  isMgr, assertActor, assertNotArchivedDoc, assertVehicleAccess, lockParentEntity,
+  isMgr, hasPermission, assertActor, assertNotArchivedDoc, assertVehicleAccess, lockParentEntity,
 } = require('./docVaultHelpers');
 
 /**
@@ -66,6 +66,10 @@ const deleteDocumentTx = async (client, actor, { belgeId }) => {
     if (!isMgr(actor) && !driverOk) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu belgeyi silme yetkiniz yoktur.');
   } else if (bk.varlik_tipi === 'zimmet') {
     if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
+  } else if (bk.varlik_tipi === 'arac') {
+    if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+    }
   } else if (!isMgr(actor)) {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
   } else {

@@ -9,7 +9,7 @@ import { parseMeterValue, compareTr } from '../../lib/parseMeter.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
 
 /** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç + canlı bakım/iş emri/zimmet + yakıt defteri (finans maskeli). */
-export function MeterTab({ a }) {
+export function MeterTab({ a, onHistorySaved }) {
   const { role, toast } = useDash();
   const isEmirleri = useStore((s) => s.is_emirleri);
   const zimmetDevirleri = useStore((s) => s.zimmet_devirleri);
@@ -28,18 +28,17 @@ export function MeterTab({ a }) {
   useEffect(() => {
     setLiveReadings(null);
     setOut(null);
+    if (onHistorySaved || !a.arac_id) return undefined;
     const ctrl = new AbortController();
-    if (a.arac_id) {
-      fetchVehicleMeterHistory(a.arac_id, ctrl.signal)
-        .then((pts) => { if (!ctrl.signal.aborted) setLiveReadings(pts); })
-        .catch(() => null);
-    }
+    fetchVehicleMeterHistory(a.arac_id, ctrl.signal)
+      .then((pts) => { if (!ctrl.signal.aborted) setLiveReadings(pts); })
+      .catch(() => null);
     return () => ctrl.abort();
-  }, [a.arac_id, a.guncel_sayac]);
+  }, [a.arac_id, a.guncel_sayac, onHistorySaved]);
 
-  const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).sort((x, y) => compareTr(y.olusturma, x.olusturma)).slice(0, 6);
-  const assetBakims = (a.bakim_gecmisi || []).slice().sort((x, y) => compareTr(y.tarih, x.tarih)).slice(0, 6);
-  const assetZimmets = zimmetDevirleri.filter((z) => z.arac_id === a.id).slice(0, 5);
+  const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).sort((x, y) => compareTr(y.olusturma, x.olusturma));
+  const assetBakims = (a.bakim_gecmisi || []).slice().sort((x, y) => compareTr(y.tarih, x.tarih));
+  const assetZimmets = zimmetDevirleri.filter((z) => z.arac_id === a.id).slice(0, 10);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -51,7 +50,8 @@ export function MeterTab({ a }) {
     toast(r);
     if (r.ok) {
       setF({ tarih: today, deger: '' });
-      fetchVehicleMeterHistory(a.arac_id).then(setLiveReadings).catch(() => null);
+      if (onHistorySaved) onHistorySaved();
+      else fetchVehicleMeterHistory(a.arac_id).then(setLiveReadings).catch(() => null);
     }
   };
 

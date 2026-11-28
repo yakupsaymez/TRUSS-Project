@@ -15,6 +15,7 @@ import { runEvre1ARealityChecks } from './live-e2e-evre1a-checks.mjs';
 import { runEvre1BP1Checks } from './live-e2e-evre1b-p1-checks.mjs';
 import { runEvre1BP2Checks } from './live-e2e-evre1b-p2-checks.mjs';
 import { runEvre1BP3Checks } from './live-e2e-evre1b-p3-checks.mjs';
+import { runEvre2Checks } from './live-e2e-evre2-runner.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -262,9 +263,10 @@ async function main() {
     const evre1bP1Proof = await runEvre1BP1Checks({ browser, feOrigin, pool, resetAllRateLimiters });
     const evre1bP2Proof = await runEvre1BP2Checks({ browser, feOrigin, resetAllRateLimiters });
     const evre1bP3Proof = await runEvre1BP3Checks({ browser, feOrigin, pool, resetAllRateLimiters });
+    const evre2Proof = await runEvre2Checks({ browser, feOrigin, pool, resetAllRateLimiters });
     await seedDemoEnvironment({ env: { ...process.env, NODE_ENV: 'test', DB_HOST: '127.0.0.1', DB_NAME: process.env.DB_NAME || 'truss_db' }, pool, ensureMigrations: false });
 
-    console.log('\n=== TRUSS V3.0.9 ROOT-SEALED LIVE E2E: 7 ANAYASAL SENARYO + DUAL SEAL + WEBGL + F5 ===');
+    console.log('\n=== TRUSS V3.0.9 ROOT-SEALED LIVE E2E: 10 ANAYASAL AŞAMA + DUAL SEAL + WEBGL + F5 ===');
     console.log(`[PASS] 1. Safari Marka Ikonlari: truss-mark-32/16/180.png (image/png, #ff5b14+#0b0b0a), truss-mask.svg (#000000 seffaf), favicon.ico (${icoBuf.length}B), DOM #1=32x32`);
     console.log('[PASS] 2. V3 Sistem Kabuklari: 404 & /kvkk rgba(12,12,11,0.8) + blur(14px) + #ff5b14 L-kanca, 0 3D sizintisi, 0 hata');
     console.log(`[PASS] 3. Aktif WebGL (/ & /app): "${appGl.version}", .panel === .fig, 10/10 sekme, SPA dongusu 0 hata`);
@@ -273,7 +275,8 @@ async function main() {
     console.log(`[PASS] 6. Evre 1B-P1 (W1+W2) CDP + F5: ${JSON.stringify(evre1bP1Proof)}`);
     console.log(`[PASS] 7. Evre 1B-P2 (W3) CDP + F5: ${JSON.stringify(evre1bP2Proof)}`);
     console.log(`[PASS] 8. Evre 1B-P3 (W4+W5 7 Senaryo) CDP + F5: ${JSON.stringify(evre1bP3Proof)}`);
-    console.log(`[PASS] 9. ${dualSeal.summary}\n`);
+    console.log(`[PASS] 9. Evre 2 (E2-P1 6 Senaryo) CDP + F5: ${JSON.stringify(evre2Proof)}`);
+    console.log(`[PASS] 10. ${dualSeal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();
     if (browser?.proc) browser.proc.kill('SIGKILL');

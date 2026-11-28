@@ -1,6 +1,8 @@
 const pool = require('../../db');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { tarihStr, bugunTR } = require('../../utils/dateUtils');
+const AppError = require('../../utils/AppError');
+const { normalizeMeterValue } = require('../../services/meterSyncService');
 const Joi = require('joi');
 const {
   normalizePlakaTR,
@@ -14,18 +16,28 @@ const { logAuditEvent } = require('../../services/auditService');
 const { updateArac } = require('./aracMutationHandlers');
 const { listAraclar } = require('./aracListQuery');
 
-// POST /api/araclar/ekle — ARAÇ EKLE (Sadece SYSTEM_ADMIN ve FLEET_MANAGER)
+const resolveOptDate = (primary, alias, label) => {
+  const raw = primary !== undefined ? primary : alias;
+  if (raw === undefined || raw === null || raw === '') return null;
+  const parsed = tarihStr(raw);
+  if (!parsed) throw new AppError(400, 'INVALID_DATE', `Geçersiz ${label} tarihi.`);
+  return parsed;
+};
+
+// POST /api/araclar/ekle — ARAÇ EKLE (Sadece SYSTEM_ADMIN ve envanter yetkili FLEET_MANAGER)
 const createArac = async (req, res) => {
-  const { error, value } = aracSchema.validate(req.body);
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  const { error, value } = aracSchema.validate(req.body || {}, { convert: false });
+  const validated = error ? aracSchema.validate(req.body || {}, { convert: true }) : { error: null, value };
+  if (validated.error) return res.status(400).json({ message: validated.error.details[0].message });
+  const rawBody = req.body || {};
 
   const {
     plaka, kategori_id, kategori, marka, model, yil,
     guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
     onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
-    muayene_tarihi, kasko_tarihi, sigorta_tarihi,
-    depo_kapasitesi_l, hedef_tuketim,
-  } = value;
+    muayene_tarihi, kasko_tarihi, sigorta_tarihi, muayene, kasko, sigorta,
+    depo_kapasitesi_l, hedef_tuketim, son_konum_adi, mulkiyet_tipi, sasi_no, notlar, aciklama,
+  } = validated.value;
   const normalizedPlaka = normalizePlakaTR(plaka);
   if (!normalizedPlaka) {
     return res.status(400).json({ message: 'Geçerli bir araç plakası girin.' });
@@ -42,6 +54,10 @@ const createArac = async (req, res) => {
 
   let client = null;
   try {
+    const muayeneSql = resolveOptDate(muayene_tarihi, muayene, 'muayene');
+    const kaskoSql = resolveOptDate(kasko_tarihi, kasko, 'kasko');
+    const sigortaSql = resolveOptDate(sigorta_tarihi, sigorta, 'sigorta');
+
     client = await pool.connect();
     await client.query('BEGIN');
 
@@ -71,31 +87,37 @@ const createArac = async (req, res) => {
       varyantBilgi.trigerDegisimKmRaw = null;
     }
 
-    const baslangicKm = guncel_km !== undefined && guncel_km !== '' && guncel_km !== null ? Number(guncel_km) : 0;
-    const baslangicSaat =
-      guncel_calisma_saati !== undefined && guncel_calisma_saati !== '' && guncel_calisma_saati !== null
-        ? Number(guncel_calisma_saati)
-        : sayacTipi === 'SMH' ? baslangicKm : 0;
+    const rawKmIn = rawBody.guncel_km !== undefined && rawBody.guncel_km !== '' && rawBody.guncel_km !== null ? rawBody.guncel_km : guncel_km;
+    const rawSaatIn = rawBody.guncel_calisma_saati !== undefined && rawBody.guncel_calisma_saati !== '' && rawBody.guncel_calisma_saati !== null ? rawBody.guncel_calisma_saati : guncel_calisma_saati;
 
-    const parcaBaslangicSayaci = sayacTipi === 'SMH' ? baslangicSaat : baslangicKm;
+    const baslangicKm = rawKmIn !== undefined && rawKmIn !== '' && rawKmIn !== null
+      ? normalizeMeterValue(rawKmIn, sayacTipi === 'SMH' && (rawSaatIn === undefined || rawSaatIn === '' || rawSaatIn === null) ? 'SMH' : 'KM')
+      : 0;
+    const baslangicSaat =
+      rawSaatIn !== undefined && rawSaatIn !== '' && rawSaatIn !== null
+        ? normalizeMeterValue(rawSaatIn, 'SMH')
+        : sayacTipi === 'SMH' ? baslangicKm : 0;
+    const safeKm = sayacTipi === 'SMH' && (rawSaatIn === undefined || rawSaatIn === '' || rawSaatIn === null) ? 0 : baslangicKm;
+
+    const parcaBaslangicSayaci = sayacTipi === 'SMH' ? baslangicSaat : safeKm;
     const depoKapasitesi = depo_kapasitesi_l !== undefined && depo_kapasitesi_l !== '' && depo_kapasitesi_l !== null ? Number(depo_kapasitesi_l) : null;
     const hedefTuketim = hedef_tuketim !== undefined && hedef_tuketim !== '' && hedef_tuketim !== null ? Number(hedef_tuketim) : null;
+    const konumAdi = son_konum_adi ? String(son_konum_adi).trim() || null : null;
 
     const result = await client.query(
       `INSERT INTO araclar (
          plaka, kategori_id, kategori, marka, model, yil, kullanici_id, org_id,
          guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
          onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
-         muayene_tarihi, kasko_tarihi, sigorta_tarihi, depo_kapasitesi_l, hedef_tuketim
+         muayene_tarihi, kasko_tarihi, sigorta_tarihi, depo_kapasitesi_l, hedef_tuketim, son_konum_adi
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
        RETURNING *`,
       [
         normalizedPlaka, kategori_id ? Number(kategori_id) : null, kategori || 'Otomobil',
-        marka.trim(), model.trim(), yil, kullanici_id, orgId, baslangicKm, baslangicSaat, sayacTipi,
+        marka.trim(), model.trim(), yil, kullanici_id, orgId, safeKm, baslangicSaat, sayacTipi,
         varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.trigerDegisimKm, varyantBilgi.calismaSaatiBakim,
-        muayene_tarihi ? tarihStr(muayene_tarihi) : null, kasko_tarihi ? tarihStr(kasko_tarihi) : null,
-        sigorta_tarihi ? tarihStr(sigorta_tarihi) : null, depoKapasitesi, hedefTuketim,
+        muayeneSql, kaskoSql, sigortaSql, depoKapasitesi, hedefTuketim, konumAdi,
       ]
     );
 
@@ -108,21 +130,26 @@ const createArac = async (req, res) => {
     });
 
     await client.query('COMMIT');
+    const ekNot = notlar || aciklama || undefined;
     await logAuditEvent(req, {
       eylem: 'ARAC_EKLENDI',
       varlik_tipi: 'arac',
       varlik_id: created.arac_id,
       org_id: orgId,
       ozet: `${created.plaka} plakalı araç (${created.marka} ${created.model}) filoya eklendi.`,
-      detay: { plaka: created.plaka, marka: created.marka, model: created.model, yil: created.yil, sayac_tipi: sayacTipi },
+      detay: {
+        plaka: created.plaka, marka: created.marka, model: created.model, yil: created.yil, sayac_tipi: sayacTipi,
+        ...(mulkiyet_tipi ? { mulkiyet_tipi } : {}), ...(sasi_no ? { sasi_no } : {}), ...(ekNot ? { notlar: ekNot } : {}),
+      },
     });
     return res.status(201).json({ message: 'Araç eklendi', arac: created });
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
-    console.error('Araç Ekleme Hatası:', err);
+    if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
     if (err.status === 400) return res.status(400).json({ code: err.code, message: err.message });
     if (err.code === '23503') return res.status(400).json({ message: 'Geçersiz kategori veya varyant kimliği.' });
-    if (err.code === '23505') return res.status(409).json({ message: 'Bu plaka zaten kayıtlı.' });
+    if (err.code === '23505') return res.status(409).json({ code: 'PLATE_ALREADY_EXISTS', message: 'Bu plaka zaten kayıtlı.' });
+    console.error('Araç Ekleme Hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatası' });
   } finally {
     if (client) client.release();

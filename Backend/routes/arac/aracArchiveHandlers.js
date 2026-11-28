@@ -3,6 +3,9 @@ const pool = require('../../db');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { logAuditEvent } = require('../../services/auditService');
 const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
+const { resolveDocVaultConfig } = require('../../utils/validateEnv');
+const { deleteLocalObjectIfExists } = require('../../utils/localVaultDriver');
+const { isUntouchedTemplatePartsOnlyTx } = require('./aracHelpers');
 
 const archiveBodySchema = Joi.object({
   arsiv_nedeni: Joi.string().trim().max(240).allow('', null).optional(),
@@ -79,7 +82,7 @@ const withTx = async (req, res, label, handler) => {
   }
 };
 
-// DELETE /api/araclar/:arac_id — 7+1 alt tabloda geçmişi yoksa fiziksel siler; varsa 409 VEHICLE_HAS_HISTORY döner
+// DELETE /api/araclar/:arac_id — Operasyonel geçmişi yoksa (yalnız açılış parça şablonu dahil) atomik siler; varsa 409 VEHICLE_HAS_HISTORY döner
 const deleteArac = (req, res) =>
   withTx(req, res, 'Araç Silme Hatası', async (client, aracId, mevcut) => {
     const histRes = await client.query(
@@ -87,9 +90,8 @@ const deleteArac = (req, res) =>
          EXISTS (SELECT 1 FROM yakitlar WHERE arac_id = $1) OR
          EXISTS (SELECT 1 FROM bakimlar WHERE arac_id = $1) OR
          EXISTS (SELECT 1 FROM is_emirleri WHERE arac_id = $1) OR
-         EXISTS (SELECT 1 FROM parca_takip WHERE arac_id = $1) OR
          EXISTS (SELECT 1 FROM arac_sofor_atamalari WHERE arac_id = $1) OR
-         EXISTS (SELECT 1 FROM belge_kasasi WHERE arac_id = $1) OR
+         EXISTS (SELECT 1 FROM belge_kasasi WHERE arac_id = $1 AND durum <> 'silindi') OR
          EXISTS (SELECT 1 FROM sayac_okumalari WHERE arac_id = $1) OR
          EXISTS (SELECT 1 FROM zimmet_muayeneleri zm WHERE zm.arac_id = $1 OR EXISTS (
            SELECT 1 FROM arac_sofor_atamalari asa WHERE asa.atama_id = zm.atama_id AND asa.arac_id = $1
@@ -98,16 +100,31 @@ const deleteArac = (req, res) =>
        ) AS has_history`,
       [aracId]
     );
-    if (histRes.rows[0]?.has_history) {
+    const sendHasHistory = async () => {
       await client.query('ROLLBACK');
       return res.status(409).json({
         code: 'VEHICLE_HAS_HISTORY',
         message: 'Geçmiş operasyonel, finansal veya zimmet kaydı bulunan araç fiziksel olarak silinemez. Lütfen aracı arşive alın (PATCH /api/araclar/:id/arsiv).',
       });
-    }
+    };
+    if (histRes.rows[0]?.has_history) return sendHasHistory();
 
+    const templateOnly = await isUntouchedTemplatePartsOnlyTx(client, mevcut);
+    if (!templateOnly) return sendHasHistory();
+
+    const softDocs = await client.query(
+      "SELECT belge_id, nesne_anahtari FROM belge_kasasi WHERE arac_id = $1 AND durum = 'silindi' ORDER BY belge_id ASC FOR UPDATE",
+      [aracId]
+    );
+    if (softDocs.rowCount > 0) {
+      await client.query("DELETE FROM belge_kasasi WHERE arac_id = $1 AND durum = 'silindi'", [aracId]);
+    }
+    await client.query('DELETE FROM parca_takip WHERE arac_id = $1', [aracId]);
     await client.query('DELETE FROM araclar WHERE arac_id = $1', [aracId]);
     await client.query('COMMIT');
+    if (softDocs.rowCount > 0 && resolveDocVaultConfig(process.env).driver === 'local') {
+      for (const d of softDocs.rows) await deleteLocalObjectIfExists(d.nesne_anahtari).catch(() => null);
+    }
     await logAuditEvent(req, {
       eylem: 'ARAC_SILINDI', varlik_tipi: 'arac', varlik_id: aracId, org_id: mevcut.org_id,
       ozet: `${mevcut.plaka} plakalı araç silindi.`,

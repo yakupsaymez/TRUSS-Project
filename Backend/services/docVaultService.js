@@ -8,7 +8,7 @@ const { assertLocalFileUploaded } = require('../utils/localVaultDriver');
 const { ALLOWED_MIME_EXT, HANDOVER_MIME_EXT, MAX_FILE_BYTES, isVaultKey, isPresignedUrl } = require('../utils/docVaultSchema');
 const {
   isMgr, hasPermission, hasFinanceAccess, assertActor, requireVaultDriver, assertNotArchivedDoc,
-  assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
+  assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, assertVehicleDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
 } = require('./docVaultHelpers');
 const { deleteDocumentTx, softDeleteEntityDocumentsTx } = require('./docVaultCleanupService');
 
@@ -34,7 +34,15 @@ const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) =
     throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${varlikTipi}' yetkiniz bulunmamaktadır.`);
   }
   const varlikId = input.varlik_id ? Number(input.varlik_id) : null;
-  if (varlikTipi === 'is_emri' && varlikId) {
+  if (varlikTipi === 'arac') {
+    if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+    }
+    if (varlikId !== null && Number(varlikId) !== aracId) {
+      throw new AppError(422, 'DOCUMENT_BIND_MISMATCH', 'Araç belgesi hedef araç kimliği ile uyuşmuyor.');
+    }
+    await assertVehicleDocCapacity(client, aracId, 1);
+  } else if (varlikTipi === 'is_emri' && varlikId) {
     const wo = await client.query('SELECT is_emri_id, durum FROM is_emirleri WHERE is_emri_id = $1 AND arac_id = $2', [varlikId, aracId]);
     if (wo.rowCount === 0) throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
     if (wo.rows[0].durum === 'tamamlandi' || wo.rows[0].durum === 'iptal') throw new AppError(409, 'WORKORDER_ALREADY_CLOSED', 'Kapalı iş emrine belge eklenemez.');
@@ -139,7 +147,11 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
   assertNotArchivedDoc(arac, 'bağlanamaz');
 
   const parent = await lockParentEntity(client, varlikTipi, varlikId, { aracId: pre.arac_id, orgId: arac.org_id });
-  if (varlikTipi === 'is_emri' && actor.role === 'DRIVER' && parent.durum !== 'acik') {
+  if (varlikTipi === 'arac') {
+    if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+    }
+  } else if (varlikTipi === 'is_emri' && actor.role === 'DRIVER' && parent.durum !== 'acik') {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Şoförler yalnızca açık iş emirlerine belge bağlayabilir.');
   } else if (varlikTipi === 'zimmet' && !isMgr(actor) && Number(parent.sofor_user_id) !== Number(actor.user_id)) {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu zimmet muayenesine görsel bağlama yetkiniz yoktur.');
@@ -152,6 +164,7 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
   }
   if (bk.durum === 'silindi') throw new AppError(409, 'DOCUMENT_DELETED', 'Silinmiş belge bağlanamaz.');
   if (bk.durum !== 'yukleniyor') throw new AppError(409, 'DOCUMENT_ALREADY_BOUND', 'Belge zaten bağlanmış.');
+  if (varlikTipi === 'arac') await assertVehicleDocCapacity(client, varlikId, 1);
   if (varlikTipi === 'is_emri') await assertWoDocCapacity(client, varlikId, 1);
   if (varlikTipi === 'zimmet') {
     if (!HANDOVER_MIME_EXT[bk.mime_tipi]) throw new AppError(400, 'INVALID_MIME_TYPE', 'Zimmet muayenesine yalnızca görsel bağlanabilir.');
@@ -176,20 +189,26 @@ const listDocuments = async (actor, filters = {}) => {
   if ((filters.varlik_tipi === 'yakit' || filters.varlik_tipi === 'bakim') && !hasFinanceAccess(actor)) {
     throw new AppError(403, 'FORBIDDEN_FINANCE_ACCESS', 'Finansal belgelere erişim yetkiniz bulunmamaktadır.');
   }
+  const targetAracId = filters.arac_id
+    ? Number(filters.arac_id)
+    : (filters.varlik_tipi === 'arac' && filters.varlik_id ? Number(filters.varlik_id) : null);
+  if (targetAracId) {
+    await assertVehicleAccess(pool, actor, targetAracId);
+  }
   const access = buildVehicleAccessFilter(actor, 1);
   const params = [...access.params, filters.durum || 'aktif'];
   const conds = [`bk.durum = $${params.length}`];
   if (isMgr(actor)) {
     conds.push(`(${access.clause})`);
     if (!hasFinanceAccess(actor)) {
-      conds.push("bk.varlik_tipi IN ('is_emri', 'zimmet') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari)");
+      conds.push("bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari)");
     }
   } else {
     params.push(actor.user_id);
     const u = params.length;
     const baseWo = hasFinanceAccess(actor)
-      ? `((${access.clause}) AND bk.varlik_tipi IN ('yakit','bakim','is_emri'))`
-      : `((${access.clause}) AND bk.varlik_tipi = 'is_emri' AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari))`;
+      ? `((${access.clause}) AND bk.varlik_tipi IN ('arac','yakit','bakim','is_emri'))`
+      : `((${access.clause}) AND bk.varlik_tipi IN ('arac','is_emri') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari))`;
     conds.push(`(${baseWo} OR (bk.varlik_tipi = 'zimmet' AND ((bk.durum = 'aktif' AND zm.sofor_user_id = $${u}) OR (bk.durum = 'yukleniyor' AND bk.yukleyen_user_id = $${u}))))`);
     if (actor.org_id) { params.push(actor.org_id); conds.push(`a.org_id = $${params.length}`); }
   }
