@@ -13,6 +13,10 @@ const FIELDS = [
   ['iletisim', 'iletisim', 'E-posta / Telefon', 'text', 'email'],
 ];
 
+const pad2 = (n) => String(n).padStart(2, '0');
+export const formatTerminalUtc = (d = new Date()) =>
+  `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} UTC`;
+
 /** Sahneye gömülü, alt-orta kenetli kompakt talep terminali (yan paneli kaplamaz). */
 export default function Terminal({ term, setTerm, navigate }) {
   const { open, tab } = term;
@@ -21,7 +25,7 @@ export default function Terminal({ term, setTerm, navigate }) {
   const [phase, setPhase] = useState('idle');
   const [lines, setLines] = useState([]);
   const [website, setWebsite] = useState('');
-  const [lastRef, setLastRef] = useState(null);
+  const [utcNow, setUtcNow] = useState(() => new Date());
   const openedAt = useRef(0);
   const firstRef = useRef(null);
   const rootRef = useRef(null);
@@ -38,7 +42,11 @@ export default function Terminal({ term, setTerm, navigate }) {
   }, [setTerm]);
 
   useEffect(() => {
-    if (open) openedAt.current = Date.now();
+    if (!open) return undefined;
+    openedAt.current = Date.now();
+    setUtcNow(new Date());
+    const tickId = setInterval(() => setUtcNow(new Date()), 1000);
+    return () => clearInterval(tickId);
   }, [open]);
 
   useEffect(() => {
@@ -66,16 +74,13 @@ export default function Terminal({ term, setTerm, navigate }) {
     }
     const elapsed_ms = Date.now() - openedAt.current;
     setPhase('sending');
-    setLines([{ t: 'in', s: `POST ${LEAD_ENDPOINT} · tur=${tab} · elapsed_ms=${elapsed_ms}` }]);
+    setLines([{ t: 'in', s: `[${formatTerminalUtc()}] POST ${LEAD_ENDPOINT} · tur=${tab} · elapsed_ms=${elapsed_ms}` }]);
     const res = await submitLead({ ...payload, website, elapsed_ms });
     if (res.ok) {
-      setLastRef(res.mode === 'preview' ? res.ref : null);
       setLines((l) => [
         ...l,
-        { t: 'ok', s: `${res.status} · referans ${res.ref ?? '—'}` },
-        res.mode === 'preview'
-          ? { t: 'sys', s: `ADR-43 önizleme defteri: ${res.ref} yerel store'a yazıldı → /app/talepler konsoluna canlı düştü.` }
-          : { t: 'sys', s: 'Talebiniz alındı. Ekibimiz sizinle iletişime geçecek.' },
+        { t: 'ok', s: `${res.status} · referans ${res.ref ?? '—'} · ${formatTerminalUtc()}` },
+        { t: 'sys', s: 'Talebiniz alındı. Ekibimiz sizinle iletişime geçecek.' },
       ]);
       setPhase('done');
       setForm({ adSoyad: '', firma: '', iletisim: '', mesaj: '' });
@@ -153,16 +158,19 @@ export default function Terminal({ term, setTerm, navigate }) {
           </ol>
           <div className="term__actions">
             <a
-              href={lastRef ? '/app/talepler' : '/login'}
+              href="/login"
               className="term__login mono"
               title={`Bot kalkanı: website honeypot boş · elapsed_ms ≥ ${MIN_ELAPSED_MS}`}
               onClick={(e) => {
                 e.preventDefault();
-                navigate(lastRef ? '/app/talepler' : '/login');
+                navigate('/login');
               }}
             >
-              {lastRef ? `${lastRef} · /app/talepler →` : 'Sisteme giriş /login →'}
+              Sisteme giriş /login →
             </a>
+            <span className="term__key mono" data-testid="terminal-utc-clock">
+              {formatTerminalUtc(utcNow)}
+            </span>
             <button type="submit" className="btn btn--sodium" disabled={phase === 'sending'}>
               {phase === 'sending' ? 'GÖNDERİLİYOR…' : 'GÖNDER ↵'}
             </button>

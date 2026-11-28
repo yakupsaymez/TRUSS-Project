@@ -16,11 +16,13 @@ export function useLiveCommandData(authUser, token, navigate) {
   const rawCacheRef = useRef(null);
   const activeCtrlRef = useRef(null);
   const reloadFnRef = useRef(null);
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     const activeToken = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null);
     if (!activeToken) {
-      navigate('/login');
+      navigateRef.current('/login');
       return undefined;
     }
 
@@ -47,8 +49,8 @@ export function useLiveCommandData(authUser, token, navigate) {
         const meRes = await useAuthStore.getState().refreshUser();
         if (unmounted || controller.signal.aborted || seq !== reqSeqRef.current) return;
         if (!meRes?.ok) {
-          if (meRes?.reason === 'disabled') { navigate('/login?reason=disabled'); return; }
-          if (meRes?.reason === 'expired' || meRes?.reason === 'missing') { navigate('/login?reason=expired'); return; }
+          if (meRes?.reason === 'disabled') { navigateRef.current('/login?reason=disabled'); return; }
+          if (meRes?.reason === 'expired' || meRes?.reason === 'missing') { navigateRef.current('/login?reason=expired'); return; }
           setState((prev) => ({
             ...(prev.liveReady ? prev : createEmptyLiveState(verifiedUser, todayISO())),
             liveReady: true,
@@ -112,7 +114,7 @@ export function useLiveCommandData(authUser, token, navigate) {
       if (activeCtrlRef.current) activeCtrlRef.current.abort();
       unsubscribe();
     };
-  }, [authUser?.user_id, authUser?.role, token, navigate]);
+  }, [authUser?.user_id, authUser?.role, token]);
 
   return useCallback(() => {
     if (reloadFnRef.current) reloadFnRef.current();

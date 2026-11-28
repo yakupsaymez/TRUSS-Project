@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyDualDesignSeals } from './seal-command-theme.mjs';
+import { verifyRootInvariants } from './seal-root-invariants.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -197,6 +198,20 @@ export async function auditProdReadiness(options = {}) {
   else checks.push(...checkBuildAndBrand(env, buildDir));
   if (options.skipDb) checks.push({ id: 'db.skipped', status: 'SKIP', message: '--skip-db aktif.' });
   else checks.push(...(await checkDatabase(env, options.pool || null)));
+
+  const inv = await verifyRootInvariants({
+    rootDir: ROOT_DIR,
+    pool: options.pool || null,
+    skipDb: Boolean(options.skipDb || (!options.pool && !env.DATABASE_URL && !env.DB_HOST)),
+    skipDist: Boolean(options.skipBuild || buildDir !== DEFAULT_BUILD_DIR),
+  });
+  checks.push({
+    id: 'root.invariants',
+    status: inv.ok ? 'PASS' : 'FAIL',
+    message: inv.ok
+      ? '4-sutunlu kok anayasa muhru (seal:invariants) gecerli.'
+      : `Kok anayasa ihlali: ${inv.checks.filter((c) => c.status === 'FAIL').map((c) => c.id).join(', ')}`,
+  });
 
   const failed = checks.filter((c) => c.status === 'FAIL').length;
   const passed = checks.filter((c) => c.status === 'PASS').length;

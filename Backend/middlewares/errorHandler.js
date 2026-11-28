@@ -24,7 +24,7 @@ function mapPgErrorToAppError(err) {
     };
     return new AppError(409, mapped.code, mapped.message);
   }
-  if (err.code === '23503') {
+  if (err.code === '23503' || err.code === '23001') {
     return new AppError(409, 'REFERENCED_RECORD_LOCKED', 'İlişkili kayıtlar bulunduğu veya referans geçersiz olduğu için işlem tamamlanamadı.');
   }
   if (err.code === '23514') {

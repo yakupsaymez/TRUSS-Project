@@ -1,13 +1,20 @@
 const pool = require('../db');
 const { bugunTR, gunEkleTR, gunFarkiTR, trTarihFormatla } = require('../utils/dateUtils');
 
+const AppError = require('../utils/AppError');
+
 /**
  * Araçların tahmini bakım hesabı için gerekli son bakım ve son 2 hareket verisini tek sorguda çeker.
  */
 const fetchPredictiveCandidates = async (options = {}) => {
-  const accessFilter = options.accessFilter && options.accessFilter.clause
-    ? options.accessFilter
-    : { clause: '1=1', params: [] };
+  let accessFilter = null;
+  if (options.accessFilter && options.accessFilter.clause) {
+    accessFilter = options.accessFilter;
+  } else if (options.systemCronScope === true) {
+    accessFilter = { clause: 'a.org_id IS NOT NULL', params: [] };
+  } else {
+    throw new AppError(403, 'TENANT_FILTER_REQUIRED', 'Tahmini bakım sorgusu için kiracı erişim filtresi zorunludur.');
+  }
 
   const query = `
     SELECT

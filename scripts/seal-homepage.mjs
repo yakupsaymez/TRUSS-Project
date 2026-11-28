@@ -183,7 +183,7 @@ export function verifyHomepageSeal(options = {}) {
 
 function runCli() {
   const args = new Set(process.argv.slice(2));
-  if (args.has('--verify')) {
+  if (!args.has('--write')) {
     const res = verifyHomepageSeal();
     console.log(`[seal-homepage] ${res.status}: ${res.summary}`);
     for (const d of res.details) console.log(`  -> ${d}`);

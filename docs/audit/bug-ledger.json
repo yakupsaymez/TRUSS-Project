@@ -1,0 +1,841 @@
+{
+  "version": "3.0.9-root-sealed",
+  "source_matrix": "docs/audit/07_UNIFIED_3LAYER_CROSS_MATRIX.md",
+  "summary": {
+    "total_cataloged_ids": 64,
+    "root_bugs_total": 60,
+    "root_bugs_closed": 60,
+    "root_bugs_open": 0,
+    "split_items_total": 4
+  },
+  "root_bugs": [
+    {
+      "id": "BUG-01",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "DRIVER sayaç girişindeki sahte 0-HTTP yerel 201 simülatörü kaldırılıp gerçek POST /api/araclar/:id/sayac ve sayac_okumalari tarihçesine bağlandı.",
+      "files": [
+        "Backend/controllers/aracSayacController.js",
+        "Backend/services/meterSyncService.js",
+        "Frontend/src/dashboard/data/api.js",
+        "Frontend/src/dashboard/data/useCommandMutations.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-02",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "/register akışına zorunlu kurum unvan alanı eklendi ve kurucu kullanıcı tam yetkili SYSTEM_ADMIN olarak açıldı.",
+      "files": [
+        "Backend/controllers/userController.js",
+        "Frontend/src/pages/RegisterPage.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-04",
+      "severity": "P0",
+      "wave": "W1",
+      "status": "CLOSED",
+      "summary": "İş emri kalem ekleme işleminde servis_adi sütununun ezilmesi sonlandırıldı; is_emirleri.kalemler ve durum_gecmisi JSONB kalıcılığı devreye alındı.",
+      "files": [
+        "Backend/services/workOrderItemsService.js",
+        "Backend/services/workOrderWriteService.js",
+        "Frontend/src/dashboard/data/workOrderMutations.js",
+        "Frontend/src/dashboard/data/liveOpsAdapter.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "BUG-05",
+      "severity": "P0",
+      "wave": "W1",
+      "status": "CLOSED",
+      "summary": "finans:false yöneticinin iş emri güncelleme ve tamamlama adımlarında tahmini_maliyet ile bakimlar.maliyet değerlerini 0 ile ezmesi engellendi.",
+      "files": [
+        "Backend/services/workOrderWriteService.js",
+        "Backend/services/workOrderItemsService.js",
+        "Frontend/src/dashboard/data/workOrderMutations.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "BUG-06",
+      "severity": "P0",
+      "wave": "W2",
+      "status": "CLOSED",
+      "summary": "LedgerImport 2-adımlı sunucu doğrulamalı 7-sütunlu YAKIT ve kalıcı toplu BAKIM içe aktarma uçlarına bağlandı; sahte yerel BAKIM dalı silindi.",
+      "files": [
+        "Backend/controllers/yakitImportController.js",
+        "Backend/controllers/bakimImportController.js",
+        "Backend/services/bakimImportService.js",
+        "Frontend/src/dashboard/data/ledgerImportApi.js",
+        "Frontend/src/dashboard/views/movements/LedgerImport.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "BUG-07",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "DELETE /api/users/settings/account işlemine FOR UPDATE kilitli 409 LAST_SYSTEM_ADMIN koruması eklendi.",
+      "files": [
+        "Backend/services/userSettingsService.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-08",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "PUT /api/raporlar/butce, POST /api/yakitlar/anomaliler/tara ve PATCH /api/yakitlar/anomaliler/:id rotalarına requirePermission('finans') eklendi.",
+      "files": [
+        "Backend/routes/raporRoutes.js",
+        "Backend/routes/yakitRoutes.js"
+      ],
+      "regression_test": "Backend/tests/securityFortress.test.js"
+    },
+    {
+      "id": "BUG-09",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "PUT/DELETE /api/yakitlar/:id ve /api/bakimlar/:id rotalarına yetki kontrolü, finans:false maliyet korunumu ve maskeleme eklendi.",
+      "files": [
+        "Backend/routes/yakitRoutes.js",
+        "Backend/routes/bakimRoutes.js",
+        "Backend/controllers/yakitController.js",
+        "Backend/controllers/bakimController.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-10",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "İstemci rbac.js ve komuta mutasyon kalkanları Backend FLEET_MANAGER granüler yetkileriyle (envanter, zimmet, ekip, finans) hizalandı.",
+      "files": [
+        "Frontend/src/dashboard/data/rbac.js",
+        "Frontend/src/dashboard/data/useCommandMutations.js",
+        "Frontend/src/dashboard/views/Team.jsx",
+        "Frontend/src/dashboard/views/Settings.jsx"
+      ],
+      "regression_test": "Backend/tests/v3s2LiveBridge.test.js"
+    },
+    {
+      "id": "BUG-11",
+      "severity": "P1",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Sabit ORG-A SITES dayatması kaldırıldı; kiracının kendi araç konumlarından dinamik saha üretimi ve <=15 km yakınlık dürüstlüğü sağlandı.",
+      "files": [
+        "Frontend/src/dashboard/data/liveAdapter.js",
+        "Frontend/src/dashboard/data/liveProjectionHelpers.js",
+        "Frontend/src/dashboard/views/FieldMap.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-12",
+      "severity": "P1",
+      "wave": "W1",
+      "status": "CLOSED",
+      "summary": "is_emirleri.parca_id ve kaynak_belge_anahtari sütunları ile 409 OPEN_WORK_ORDER_EXISTS kilidi ve F5 sonrası kalıcılık sağlandı.",
+      "files": [
+        "Backend/services/workOrderWriteService.js",
+        "Frontend/src/dashboard/data/liveOpsAdapter.js",
+        "Frontend/src/dashboard/data/prefill.js",
+        "Frontend/src/dashboard/views/Parts.jsx",
+        "Frontend/src/dashboard/views/Calendar.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "BUG-14",
+      "severity": "P1",
+      "wave": "W4",
+      "status": "CLOSED",
+      "summary": "/login ekranındaki sahte organizasyon_kodu girdisi ve /app -> /login yönlendirme döngüsü yaratan Önizleme Oturumu Aç bağlantısı kaldırıldı.",
+      "files": [
+        "Frontend/src/showcase/Login.jsx"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "BUG-16",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Tüm sayaç sütunları NUMERIC(12,1) hassasiyetine yükseltildi ve 19 Backend ::int/Joi.integer()/Math.round kırpma noktası SMH 0.1 uyumlu yapıldı.",
+      "files": [
+        "Backend/database.sql",
+        "Backend/scripts/v013Evre1SchemaSql.js",
+        "Backend/utils/odometerGuard.js",
+        "Backend/services/workOrderWriteService.js",
+        "Backend/services/meterSyncService.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-17",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Backend/database.sql saf DDL haline getirildi; SMH iş makinelerine otomobil parçası ekleyen CROSS JOIN INSERT bloğu kaldırıldı.",
+      "files": [
+        "Backend/database.sql",
+        "Backend/scripts/v013Evre1SchemaSql.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-18",
+      "severity": "P1",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Overview, TcoSpectrum ve rapor servislerinde KM ve SMH kullanım paydaları kesin ayrıldı; karma ₺/(KM+SMH) hesabı sonlandırıldı.",
+      "files": [
+        "Backend/services/tcoService.js",
+        "Backend/services/raporQueryService.js",
+        "Frontend/src/dashboard/data/derive.js",
+        "Frontend/src/dashboard/charts/TcoSpectrum.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-19",
+      "severity": "P1",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "FuelCorridor uydurma sigma hesabı kaldırıldı; gerçek olculen_deger/beklenen_esik bağlandı ve yalnız durum='acik' anomaliler alarma alındı.",
+      "files": [
+        "Frontend/src/dashboard/data/liveAdapter.js",
+        "Frontend/src/dashboard/charts/FuelCorridor.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-20",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Yönetici ve sürücü geçmiş tarihli sayaç okumaları sayac_okumalari tablosunda gerçek okuma_tarihi ile F5-kalıcı saklandı.",
+      "files": [
+        "Backend/controllers/aracSayacController.js",
+        "Backend/services/meterSyncService.js",
+        "Frontend/src/dashboard/data/liveAdapter.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-21",
+      "severity": "P1",
+      "wave": "W1",
+      "status": "CLOSED",
+      "summary": "DRIVER iş emri oluşturmada seçilen oncelik sunucuda kabul edildi; yalnız yöneticiye ait planlanan_tarih ve servis_adi DRIVER formundan gizlendi.",
+      "files": [
+        "Backend/services/workOrderWriteService.js",
+        "Frontend/src/dashboard/views/workorders/WoComposer.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "BUG-22",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Bildirim ve e-posta alıcı sorgularının tamamına aktif_mi = TRUE filtresi eklenerek pasif/anonim hesaplara gönderim engellendi.",
+      "files": [
+        "Backend/services/notificationService.js",
+        "Backend/services/notificationBatchHelpers.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-23",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Tüm rapor uçlarında arsiv_dahil (varsayılan false) filtresi eşitlendi ve şema dışı ölü iş emri durum sabitleri temizlendi.",
+      "files": [
+        "Backend/services/raporQueryService.js",
+        "Backend/services/tcoService.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-24",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Yakıt birim_fiyat_sapma kuralı 30 günlük medyan pencereye daraltıldı; gece yarısı geçişli ve sıfır-delta ardışık dolum tespiti eklendi.",
+      "files": [
+        "Backend/services/fuelAnomalyRules.js",
+        "Backend/services/fuelAnomalyService.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-26",
+      "severity": "P2",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Canlı komuta kabuğundaki sahte RoleSim ve OTURUM DENE prototip kontrolleri kaldırıldı.",
+      "files": [
+        "Frontend/src/dashboard/shell/TopBar.jsx",
+        "Frontend/src/dashboard/shell/Shell.jsx",
+        "Frontend/src/dashboard/views/Team.jsx",
+        "Frontend/src/dashboard/views/Settings.jsx"
+      ],
+      "regression_test": "Backend/tests/v3s3FinalSeal.test.js"
+    },
+    {
+      "id": "BUG-27",
+      "severity": "P2",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "seed-demo-env.mjs yetim .local-vault PDF temizliği eklendi ve ORG-B için SYSTEM_ADMIN kurumsal yöneticisi tanımlandı.",
+      "files": [
+        "scripts/seed-demo-env.mjs",
+        "scripts/seed-data/demoBlueprint.mjs"
+      ],
+      "regression_test": "Backend/tests/v3s3FinalSeal.test.js"
+    },
+    {
+      "id": "BUG-28",
+      "severity": "P2",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Küresel araclar_plaka_key kaldırılıp kiracı-kapsamlı uq_araclar_org_plaka UNIQUE (org_id, plaka) kısıtına geçildi.",
+      "files": [
+        "Backend/database.sql",
+        "Backend/scripts/v013Evre1ConstraintsSql.js"
+      ],
+      "regression_test": "Backend/tests/coreDbIntegrity.test.js"
+    },
+    {
+      "id": "FE-BUG-01",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "parseNum 10x noktalı ondalık büyütme hatası parseMeter.js birim-duyarlı (KM/SMH + tr-TR/EN ondalık) ayrıştırıcısıyla giderildi.",
+      "files": [
+        "Frontend/src/dashboard/lib/parseMeter.js",
+        "Frontend/src/dashboard/data/format.js",
+        "Frontend/src/dashboard/views/dossier/LedgerTabs.jsx"
+      ],
+      "regression_test": "Backend/tests/corePure.test.js"
+    },
+    {
+      "id": "FE-BUG-02",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Geçersiz sayaç/tarih girişinde reddedilen dizisine NaN sızması engellendi; geom.js ve MeterChrono.jsx Number.isFinite zırhına alındı.",
+      "files": [
+        "Frontend/src/dashboard/data/api.js",
+        "Frontend/src/dashboard/charts/MeterChrono.jsx",
+        "Frontend/src/dashboard/charts/geom.js"
+      ],
+      "regression_test": "Backend/tests/corePure.test.js"
+    },
+    {
+      "id": "FE-BUG-03",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Spark.jsx tek elemanlı dizide (length === 1) 0/0 = NaN koordinat üretimi yatay merkez çizgisi korumasıyla giderildi.",
+      "files": [
+        "Frontend/src/dashboard/charts/Spark.jsx"
+      ],
+      "regression_test": "Backend/tests/corePure.test.js"
+    },
+    {
+      "id": "FE-BUG-04",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "MeterChrono.jsx ve Fleet.jsx içinde boş okumalar ([]) durumunda pts[0].tarih TypeError çökmesi boş durum korumasıyla kapatıldı.",
+      "files": [
+        "Frontend/src/dashboard/charts/MeterChrono.jsx",
+        "Frontend/src/dashboard/views/Fleet.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "FE-BUG-05",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Yönetici sayaç kaydının PUT /araclar/:id üzerinden kategori ezmesi, SMH yuvarlaması ve karşı sayacı sıfırlaması özel POST /sayac ucuyla bitirildi.",
+      "files": [
+        "Frontend/src/dashboard/data/api.js",
+        "Frontend/src/dashboard/data/useCommandMutations.js",
+        "Backend/controllers/aracSayacController.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "FE-BUG-06",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "useLiveCommandData sessiz 429/500 yutma ve önbelleksiz ağ hatasında sonsuz yükleme kilidi dürüst loadError şeridi ve Yeniden Dene ile çözüldü.",
+      "files": [
+        "Frontend/src/dashboard/data/useLiveCommandData.js",
+        "Frontend/src/dashboard/data/liveScopeFetchers.js",
+        "Frontend/src/store/useAuthStore.js"
+      ],
+      "regression_test": "Backend/tests/v3s2LiveBridge.test.js"
+    },
+    {
+      "id": "FE-BUG-07",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "dataEvents kapsam-bazlı hedefli yenilemeye geçirildi; useLiveCommandData ve VaultTab içine AbortController + requestSeq yarışı koruması eklendi.",
+      "files": [
+        "Frontend/src/dashboard/data/useLiveCommandData.js",
+        "Frontend/src/dashboard/data/liveScopeFetchers.js",
+        "Frontend/src/dashboard/views/dossier/VaultTab.jsx",
+        "Frontend/src/utils/dataEvents.js"
+      ],
+      "regression_test": "Backend/tests/v3s2LiveBridge.test.js"
+    },
+    {
+      "id": "FE-BUG-08",
+      "severity": "P1",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Soğuk açılışta TcoSpectrum birim seçiminin SMH üzerinde kilitlenmesi giderilip kiracının yüklü araç sayaç tipine otomatik senkronlandı.",
+      "files": [
+        "Frontend/src/dashboard/charts/TcoSpectrum.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "FE-BUG-09",
+      "severity": "P1",
+      "wave": "W2",
+      "status": "CLOSED",
+      "summary": "Türkçe NFC + tr-TR büyük/küçük harf normalizasyonu (TARİH, İSTASYON, İ/ı plaka) ve Intl.Collator('tr-TR') sıralaması uygulandı.",
+      "files": [
+        "Backend/utils/csvTrHelpers.js",
+        "Frontend/src/dashboard/lib/parseMeter.js",
+        "Frontend/src/dashboard/data/csv.js",
+        "Frontend/src/dashboard/views/Fleet.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w1-w2.test.js"
+    },
+    {
+      "id": "FE-BUG-10",
+      "severity": "P2",
+      "wave": "W4",
+      "status": "CLOSED",
+      "summary": "VaultTab Europe/Istanbul tarih biçimleme, LedgerTabs max=todayIso() sınırı ve vitrin Terminal gerçek getUTCHours/Minutes/Seconds saati tamamlandı.",
+      "files": [
+        "Frontend/src/dashboard/data/format.js",
+        "Frontend/src/dashboard/views/dossier/VaultTab.jsx",
+        "Frontend/src/dashboard/views/dossier/LedgerTabs.jsx",
+        "Frontend/src/showcase/components/Terminal.jsx"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "FE-BUG-11",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "useOverlayStack LIFO Escape katman yönetimi, Drawer/Modal arka plan scroll kilidi ve saf state kapatma akışı kuruldu.",
+      "files": [
+        "Frontend/src/hooks/useOverlayStack.js",
+        "Frontend/src/dashboard/shell/Shell.jsx",
+        "Frontend/src/dashboard/Dashboard.jsx",
+        "Frontend/src/components/LegalDocsModal.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "FE-BUG-12",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Team, CommandPalette ve DossierHead aksiyonlarına uçuş-içi busy kilidi eklendi; Settings yetkisiz KURUMU KAYDET düğmesi gizlendi.",
+      "files": [
+        "Frontend/src/dashboard/views/Team.jsx",
+        "Frontend/src/dashboard/shell/Shell.jsx",
+        "Frontend/src/dashboard/views/dossier/DossierHead.jsx",
+        "Frontend/src/dashboard/views/Settings.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "FE-BUG-13",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "DRIVER rolüne açık kalan ARŞİVE AL, zimmet devri ve iş emri yönetim butonları RBAC ile kapatıldı; MeterTab prototip çipleri silindi.",
+      "files": [
+        "Frontend/src/dashboard/views/dossier/DossierHead.jsx",
+        "Frontend/src/dashboard/views/workorders/WoDetail.jsx",
+        "Frontend/src/dashboard/views/dossier/LedgerTabs.jsx"
+      ],
+      "regression_test": "Backend/tests/v3s3FinalSeal.test.js"
+    },
+    {
+      "id": "FE-BUG-14",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Adaptörlerdeki sentetik -100/-50 okuma, sahte 15dk konum zamanı, sahte +7g termin, 90g anomali kırpması ve Son giriş etiketi kaldırıldı.",
+      "files": [
+        "Frontend/src/dashboard/data/liveAdapter.js",
+        "Frontend/src/dashboard/data/liveOpsAdapter.js",
+        "Frontend/src/dashboard/views/Team.jsx",
+        "Frontend/src/dashboard/views/Movements.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "FE-BUG-15",
+      "severity": "P1",
+      "wave": "W3 + W4",
+      "status": "CLOSED",
+      "summary": "services/api.js 25s timeout + 401 muafiyeti, /register tek-istek token dönüşü, vaultClient ön-kontrol + yetim temizliği ve /login SPA linkleri tamamlandı.",
+      "files": [
+        "Frontend/src/services/api.js",
+        "Frontend/src/pages/RegisterPage.jsx",
+        "Frontend/src/dashboard/data/vaultClient.js",
+        "Frontend/src/showcase/Login.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "FE-BUG-16",
+      "severity": "P2",
+      "wave": "W3 + W4",
+      "status": "CLOSED",
+      "summary": "TopoMap getScreenCTM null zırhı, topo.js 0.08° sınır tamponu ve Stage.js webglcontextlost cancelAnimationFrame + depthTexture.dispose() tamamlandı.",
+      "files": [
+        "Frontend/src/dashboard/charts/TopoMap.jsx",
+        "Frontend/src/dashboard/charts/topo.js",
+        "Frontend/src/showcase/gl/Stage.js"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "PG-BUG-01",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Tüm pg_constraint sorguları connamespace = current_schema()::regnamespace ve to_regclass ile çoklu-şema güvenli hale getirildi.",
+      "files": [
+        "Backend/scripts/migrations.js",
+        "Backend/scripts/handoverSchemaSql.js",
+        "Backend/scripts/v251SupportChatSchemaSql.js",
+        "Backend/database.sql"
+      ],
+      "regression_test": "Backend/tests/prodShield.test.js"
+    },
+    {
+      "id": "PG-BUG-02",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "database.sql ve 000..013 migrasyonları arasında FK adları ve GENERATED ALWAYS AS IDENTITY kimlik rejimleri birebir eşitlendi.",
+      "files": [
+        "Backend/database.sql",
+        "Backend/scripts/v013Evre1SchemaSql.js",
+        "Backend/scripts/v013Evre1ConstraintsSql.js"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "PG-BUG-03",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Finansal ve yasal alt tablolarda ON DELETE CASCADE -> RESTRICT yapıldı; geçmişi olan araç silimi 409 VEHICLE_HAS_HISTORY ile kilitlendi.",
+      "files": [
+        "Backend/routes/arac/aracArchiveHandlers.js",
+        "Backend/scripts/v013Evre1ConstraintsSql.js",
+        "Backend/database.sql"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-04",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "arac_sofor_atamalari ve zimmet_muayeneleri FK zinciri RESTRICT yapıldı; sicili olan kullanıcı hesap kapatmada KVKK PII anonimleştirmesine alındı.",
+      "files": [
+        "Backend/services/userSettingsService.js",
+        "Backend/scripts/v013Evre1ConstraintsSql.js",
+        "Backend/database.sql"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-05",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "errorHandler içine tablo/kısıt adı sızdırmayan merkezi SQLSTATE (23503, 23505, 23514, 22P02, 40P01) -> AppError eşlemesi eklendi.",
+      "files": [
+        "Backend/middlewares/errorHandler.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-06",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Eksik FK kaynak indeksleri eklendi ve 7 mükerrer sol-önek/kısmi B-Tree indeksi düşürüldü.",
+      "files": [
+        "Backend/scripts/v013Evre1ConstraintsSql.js",
+        "Backend/database.sql"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "PG-BUG-07",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "SYSTEM_ADMIN dahil her aktör katı biçimde kendi org_id kiracısına kilitlendi; 1=1 dalı silindi ve users/araclar org_id NOT NULL yapıldı.",
+      "files": [
+        "Backend/middlewares/rbacMiddleware.js",
+        "Backend/services/adminUserStatusService.js",
+        "Backend/services/geriBildirimHelpers.js",
+        "Backend/services/geriBildirimService.js",
+        "Backend/controllers/denetimController.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-08",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "lockParentEntity ve araclariKilitle sorguları kiracı/araç sahipliğini doğrudan FOR UPDATE kilidi içinde doğrulayacak şekilde birleştirildi.",
+      "files": [
+        "Backend/services/docVaultHelpers.js",
+        "Backend/services/docVaultService.js",
+        "Backend/utils/odometerGuard.js",
+        "Backend/services/yakitWriteService.js",
+        "Backend/services/bakimWriteService.js"
+      ],
+      "regression_test": "Backend/tests/docVault.test.js"
+    },
+    {
+      "id": "PG-BUG-09",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "21 tablonun tamamında pozitif tutar/litre/sayaç, Null-Island (0,0) yasağı, tarih sırası, dolu metin ve org_id NOT NULL CHECK kısıtları mühürlendi.",
+      "files": [
+        "Backend/scripts/v013Evre1ConstraintsSql.js",
+        "Backend/database.sql"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-10",
+      "severity": "P0",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "PUT /api/araclar/:arac_id sayaç geri sarma kontrolü tüm alt tabloları kapsayan odometerGuard ve 422 SAYAC_KRONOLOJI_IHLALI ile birleştirildi.",
+      "files": [
+        "Backend/routes/arac/aracMutationHandlers.js",
+        "Backend/utils/odometerGuard.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-11",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "users.email küçük harf CHECK kısıtı ile indeksli doğrudan eşitlik sorgusuna geçirildi; araclar.plaka tr-TR büyük harf normalize edildi.",
+      "files": [
+        "Backend/controllers/userController.js",
+        "Backend/routes/arac/aracHelpers.js",
+        "Backend/scripts/v013Evre1ConstraintsSql.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "PG-BUG-12",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Backend/db.js içine merkezi OID 1700 (NUMERIC) ve OID 20 (BIGINT) sayısal tip ayrıştırıcıları eklendi.",
+      "files": [
+        "Backend/db.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-13",
+      "severity": "P2",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Uygulama SQL sorgularındaki CURRENT_DATE UTC kaymaları bugunTR() / Europe/Istanbul ile değiştirildi; users.kayit_tarihi TIMESTAMPTZ yapıldı.",
+      "files": [
+        "Backend/routes/arac/aracHandlers.js",
+        "Backend/services/handoverWriteService.js",
+        "Backend/scripts/v013Evre1SchemaSql.js"
+      ],
+      "regression_test": "Backend/tests/logicConcurrencyTorture.test.js"
+    },
+    {
+      "id": "PG-BUG-14",
+      "severity": "P2",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "Zimmet ve kurum güncelleme 23505 tekillik çakışmaları kısıt adına göre DRIVER_ALREADY_ASSIGNED, VEHICLE_ASSIGNMENT_CONFLICT ve TAX_NUMBER_EXISTS olarak ayrıldı.",
+      "files": [
+        "Backend/controllers/admin/adminOrgAssignmentController.js",
+        "Backend/middlewares/errorHandler.js"
+      ],
+      "regression_test": "Backend/tests/handover.test.js"
+    },
+    {
+      "id": "PG-BUG-15",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "yakitWriteService ve bakimWriteService update/delete akışları kanonik kilit sırasına (önce araclar FOR UPDATE, sonra alt kayıt) geçirildi.",
+      "files": [
+        "Backend/services/yakitWriteService.js",
+        "Backend/services/bakimWriteService.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-16",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "Eksik 13 kurumsal/finansal/güvenlik mutasyonunun tamamına ve toplu yakıt aktarımına org_id dolu denetim_kayitlari izi bağlandı.",
+      "files": [
+        "Backend/controllers/userController.js",
+        "Backend/controllers/admin/adminUserController.js",
+        "Backend/controllers/admin/adminOrgAssignmentController.js",
+        "Backend/controllers/yakitController.js",
+        "Backend/controllers/bakimController.js",
+        "Backend/services/userSettingsService.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "PG-BUG-17",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "GET /api/yakitlar ve GET /api/bakimlar uçlarına doğrulanmış limit/offset sayfalama ve X-Total-Count başlığı eklendi.",
+      "files": [
+        "Backend/controllers/yakitController.js",
+        "Backend/controllers/bakimController.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-18",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "listAraclar tekil bakimlar LATERAL + INCLUDE(tutar) indeksi, tcoService tekil CTE, toplu bildirim alıcı dizini ve sıralama indeksleri doğrulandı.",
+      "files": [
+        "Backend/routes/arac/aracListQuery.js",
+        "Backend/services/tcoService.js",
+        "Backend/services/notificationBatchHelpers.js",
+        "Backend/scripts/v013Evre1ConstraintsSql.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "PG-BUG-19",
+      "severity": "P1",
+      "wave": "Evre 1A",
+      "status": "CLOSED",
+      "summary": "seedKatalog.js içindeki yıkıcı TRUNCATE TABLE ref_arac_varyantlari RESTART IDENTITY CASCADE komutu güvenli ON CONFLICT upsert ile değiştirildi.",
+      "files": [
+        "Backend/scripts/seedKatalog.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "PG-BUG-20",
+      "severity": "P2",
+      "wave": "W3",
+      "status": "CLOSED",
+      "summary": "pg.Pool ve Nodemailer zaman aşımları tanımlandı; POST /api/yakitlar/anomaliler/tara ucuna hız sınırı ve pg_try_advisory_xact_lock (409) eklendi.",
+      "files": [
+        "Backend/db.js",
+        "Backend/services/emailService.js",
+        "Backend/controllers/yakitAnomalyController.js"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    }
+  ],
+  "split_and_feature_items": [
+    {
+      "id": "BUG-03",
+      "severity": "P0",
+      "evre1_cleanup_status": "DEFERRED_PURE_FEATURE",
+      "evre2_feature_ref": "ADD-01",
+      "summary": "Yeni kiracı için 4 kademeli referans katalog destekli + YENİ VARLIK çekmecesi saf özellik inşası olarak Evre 2 ADD-01 dilimine devredildi.",
+      "files": [
+        "Frontend/src/dashboard/views/Fleet.jsx",
+        "Frontend/src/dashboard/views/Overview.jsx"
+      ],
+      "regression_test": "Backend/tests/root-constitution.test.js"
+    },
+    {
+      "id": "BUG-13",
+      "severity": "P1",
+      "evre1_cleanup_status": "CLOSED",
+      "evre2_feature_ref": "ADD-13 + OPUS-07",
+      "summary": "InspectTab içindeki sahte 'Şasi / Yürüyüş' pini ve 4 sahte sha256 gri kutu Evre 1A'da temizlendi; 8 kalemli muayene formu ve kasa fotoğraf galerisi Evre 2 ADD-13 + OPUS-07 diliminde.",
+      "files": [
+        "Frontend/src/dashboard/views/dossier/InspectTab.jsx",
+        "Frontend/src/dashboard/data/liveAdapter.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    },
+    {
+      "id": "BUG-15",
+      "severity": "P1",
+      "evre1_cleanup_status": "CLOSED",
+      "evre2_feature_ref": "ADD-15",
+      "summary": "CorporateContactCard içindeki yapılandırma iç uyarısı W3'te temizlendi ve /login -> /forgot-password SPA bağlantısı W4'te kuruldu; 07 EKİP parola sıfırlama modalı Evre 2 ADD-15 diliminde.",
+      "files": [
+        "Frontend/src/pages/ForgotPasswordPage.jsx",
+        "Frontend/src/components/CorporateContactCard.jsx",
+        "Frontend/src/showcase/Login.jsx"
+      ],
+      "regression_test": "Backend/tests/evre1b-w3.test.js"
+    },
+    {
+      "id": "BUG-25",
+      "severity": "P2",
+      "evre1_cleanup_status": "CLOSED",
+      "evre2_feature_ref": "ADD-21",
+      "summary": "Settings SET.03 altındaki işlevsiz haftalik_rapor ve otomatik_yedekleme sahte anahtarları Evre 1A'da budandı; 7 kategorili gerçek bildirim matrisi Evre 2 ADD-21 diliminde.",
+      "files": [
+        "Frontend/src/dashboard/views/Settings.jsx",
+        "Backend/services/userSettingsService.js"
+      ],
+      "regression_test": "Backend/tests/evre1a-models.test.js"
+    }
+  ]
+}

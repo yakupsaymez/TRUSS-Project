@@ -10,6 +10,7 @@ export const ANTIGRAVITY_RULES_BUDGET_TOKENS = 20000;
 export const AGENT_MD_MAX_LINES = 55;
 export const AI_LINE_LIMITS = {
   '.ai/PROGRESS.md': 120,
+  '.ai/ROOT_CONSTITUTION.md': 35,
   '.ai/ENGINEERING_GUARDRAILS.md': 140,
   '.ai/SWARM_PLAYBOOK.md': 150,
   '.ai/ARCHITECTURE_MAP.md': 160,

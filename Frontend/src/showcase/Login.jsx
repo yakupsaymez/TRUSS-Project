@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import useAuthStore from '@/store/useAuthStore';
-import useVehicleStore from '@/store/useVehicleStore';
 import './styles.css';
 import Masthead from './components/Masthead.jsx';
 import Terminal from './components/Terminal.jsx';
@@ -20,7 +19,7 @@ export default function Login({ navigate: navigateProp }) {
   const token = useAuthStore((s) => s.token);
   const login = useAuthStore((s) => s.login);
 
-  const [f, setF] = useState({ org: '', email: '', password: '' });
+  const [f, setF] = useState({ email: '', password: '' });
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [term, setTerm] = useState({ open: false, tab: 'DEMO' });
@@ -69,7 +68,6 @@ export default function Login({ navigate: navigateProp }) {
     setMsg({ ok: true, s: 'Kimlik doğrulanıyor…' });
     try {
       await login({ email: trimmedEmail, sifre: f.password });
-      useVehicleStore.getState().reset();
       setMsg({ ok: true, s: 'Oturum açıldı · yönlendiriliyor…' });
       nav(redirectTarget, { replace: true });
     } catch (err) {
@@ -107,10 +105,6 @@ export default function Login({ navigate: navigateProp }) {
               </span>
             </div>
             <label className="login__row">
-              <span className="mono">organizasyon_kodu</span>
-              <input value={f.org} onChange={set('org')} autoComplete="organization" placeholder="ör. ORG-A" disabled={busy} />
-            </label>
-            <label className="login__row">
               <span className="mono">eposta</span>
               <input type="email" value={f.email} onChange={set('email')} autoComplete="username" placeholder="ad.soyad@firma.com.tr" disabled={busy} required />
             </label>
@@ -144,17 +138,14 @@ export default function Login({ navigate: navigateProp }) {
                 Oturum aç →
               </button>
             </div>
-            <a
-              href="/app"
-              className="login__preview mono"
-              onClick={(e) => {
-                e.preventDefault();
-                go('/app');
-              }}
-            >
-              <span>Önizleme Oturumu Aç</span>
-              <b>→ /app</b>
-            </a>
+            <nav className="login__actions" aria-label="Kurumsal kayıt ve parola bağlantıları">
+              <Link to="/register" className="term__login mono" onClick={() => setTerm((t) => ({ ...t, open: false }))}>
+                Kurumsal Kayıt →
+              </Link>
+              <Link to="/forgot-password" className="term__login mono" onClick={() => setTerm((t) => ({ ...t, open: false }))}>
+                Parolamı Unuttum
+              </Link>
+            </nav>
           </form>
         </div>
       </main>

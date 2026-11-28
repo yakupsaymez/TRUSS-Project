@@ -254,8 +254,13 @@ export function createStage(canvas) {
     }),
   ];
 
+  let raf = 0;
   const onLost = (e) => {
     e.preventDefault();
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
     document.documentElement.classList.add('no-webgl');
   };
   canvas.addEventListener('webglcontextlost', onLost);
@@ -286,7 +291,6 @@ export function createStage(canvas) {
   let lowStreak = 0;
   let hudAcc = 1;
   let chapter = -1;
-  let raf = 0;
   let time = 0;
 
   function frame(now) {
@@ -477,22 +481,29 @@ export function createStage(canvas) {
   }
   raf = requestAnimationFrame(frame);
 
-  return {
-    dispose() {
+  const destroy = () => {
+    if (raf) {
       cancelAnimationFrame(raf);
-      ro.disconnect();
-      offs.forEach((o) => o());
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      document.documentElement.removeEventListener('pointerleave', onLeave);
-      canvas.removeEventListener('webglcontextlost', onLost);
-      [tgeo, box, terrainGeo, fleet.geometry, beamGeometry, sealGeo, quad.geometry].forEach((g) => g.dispose());
-      [trussMat, terrainMat, fleetMat, beamMat, sealMat, postMat].forEach((m) => m.dispose());
-      fleet.dispose();
-      rt.dispose();
-      renderer.dispose();
-    },
+      raf = 0;
+    }
+    ro.disconnect();
+    offs.forEach((o) => o());
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    document.documentElement.removeEventListener('pointerleave', onLeave);
+    canvas.removeEventListener('webglcontextlost', onLost);
+    [tgeo, box, terrainGeo, fleet.geometry, beamGeometry, sealGeo, quad.geometry].forEach((g) => g.dispose());
+    [trussMat, terrainMat, fleetMat, beamMat, sealMat, postMat].forEach((m) => m.dispose());
+    fleet.dispose();
+    rt?.depthTexture?.dispose();
+    rt.dispose();
+    renderer.dispose();
+  };
+
+  return {
+    dispose: destroy,
+    destroy,
   };
 }

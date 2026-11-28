@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback } from 'react';
+import React, { lazy, Suspense, useCallback, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import Mark from '@/components/Mark';
@@ -44,8 +44,10 @@ function ProtectedRoute({ children }) {
 function DashboardRoute() {
   const location = useLocation();
   const routerNavigate = useNavigate();
+  const navRef = useRef(routerNavigate);
+  navRef.current = routerNavigate;
   const path = location.pathname.replace(/\/+$/, '') || '/app';
-  const navigate = useCallback((to) => routerNavigate(to), [routerNavigate]);
+  const navigate = useCallback((to) => navRef.current(to), []);
   return <Dashboard path={path} navigate={navigate} />;
 }
 

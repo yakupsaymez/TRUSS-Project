@@ -19,8 +19,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const CTRL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
 const clean = (v) => (typeof v === 'string' ? v.replace(CTRL_RE, '').trim() : '');
-export const contactKind = (c) => (EMAIL_RE.test(clean(c)) ? 'eposta' : 'telefon');
-export const ticketRef = (n) => `TRS-${String(n).padStart(5, '0')}`;
 
 export function validateLead(p = {}) {
   const errors = {};

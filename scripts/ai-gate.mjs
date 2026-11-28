@@ -193,7 +193,7 @@ function runCli() {
   const args = new Set(process.argv.slice(2)), isFast = args.has('--fast'), shouldUpdate = args.has('--update-baseline');
   const existingBaseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) : null;
   const sealedShowcaseFiles = loadSealedShowcaseFiles(ROOT_DIR);
-  const srcFiles = [...walkFiles(path.join(ROOT_DIR, 'Frontend', 'src'), (p) => /\.(?:js|jsx|ts|tsx)$/.test(p)), ...walkFiles(path.join(ROOT_DIR, 'Backend'), (p) => p.endsWith('.js'))];
+  const srcFiles = [...walkFiles(path.join(ROOT_DIR, 'Frontend', 'src'), (p) => /\.(?:js|jsx|ts|tsx)$/.test(p)), ...walkFiles(path.join(ROOT_DIR, 'Backend'), (p) => p.endsWith('.js')), ...walkFiles(path.join(ROOT_DIR, 'scripts'), (p) => /\.(?:js|mjs)$/.test(p))];
   const fileLineMap = Object.fromEntries(srcFiles.map((f) => [toRel(f), countLines(fs.readFileSync(f, 'utf8'))]));
   const gateResults = [];
   let buildDurationMs = 0, buildError = null, chunkAudit = null;

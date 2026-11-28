@@ -98,7 +98,7 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory =
 
 const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
   const dir = directory || (await loadNotificationRecipientDirectory());
-  const araclar = await fetchPredictiveCandidates();
+  const araclar = await fetchPredictiveCandidates({ systemCronScope: true });
   let dispatched = 0;
 
   for (const item of araclar) {
