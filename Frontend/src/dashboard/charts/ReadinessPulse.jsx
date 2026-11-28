@@ -1,6 +1,6 @@
 import { useDash } from '../shell/context.js';
 import { useStore } from '../data/store.js';
-import { SITES } from '../data/seed.js';
+import { SITES } from '../data/liveAdapter.js';
 import { STATUS_LABEL } from '../data/derive.js';
 import { nf } from '../data/format.js';
 

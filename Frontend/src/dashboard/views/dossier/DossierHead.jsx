@@ -18,11 +18,21 @@ const statusTone = { AKTIF: 'ok', BOSTA: 'mute', BAKIMDA: 'amb', ARSIV: 'line' }
 
 export default function DossierHead({ a, onClose, tab, setTab }) {
   const { role, toast, finance } = useDash();
+  const [busy, setBusy] = useState(false);
   const arch = a.durum === 'ARSIV';
   const tco = a.tco.reduce((s, m) => s + m.yakit + m.bakim, 0);
   const use = a.tco.reduce((s, m) => s + m.kullanim, 0);
   const avgCons = a.dolumlar.length ? a.dolumlar.reduce((s, f) => s + f.tuketim, 0) / a.dolumlar.length : null;
   const cs = coordStatus(a.enlem, a.boylam);
+
+  const onToggleArchive = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await toggleArchive(role, a.id);
+    setBusy(false);
+    toast(r);
+  };
+
   return (
     <header className="dx-dos__h">
       <div className="dx-dos__top">
@@ -38,7 +48,8 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
         <button
           type="button"
           className="dx-btn dx-btn--xs dx-btn--ghost dx-dos__arch"
-          onClick={() => toast(toggleArchive(role, a.id))}
+          disabled={busy}
+          onClick={onToggleArchive}
           title="Yalnız SYSTEM_ADMIN"
         >
           {arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
@@ -103,18 +114,27 @@ function ZimmetRow({ a }) {
   const drivers = useStore((s) => s.drivers);
   const assets = useStore((s) => s.assets);
   const [to, setTo] = useState('');
-  const busy = new Map(assets.filter((x) => x.durum !== 'ARSIV').map((x) => [x.zimmetli_surucu?.id, x.kod]));
-  const submit = (e) => {
+  const [busyReq, setBusyReq] = useState(false);
+  const busy = new Map(assets.filter((x) => x.durum !== 'ARSIV' && x.zimmetli_surucu?.user_id).map((x) => [x.zimmetli_surucu.id, x.kod]));
+
+  const submit = async (e) => {
     e.preventDefault();
-    if (to) toast(assignDriver(role, a.id, to));
+    if (!to || busyReq) return;
+    setBusyReq(true);
+    const r = await assignDriver(role, a.id, to);
+    setBusyReq(false);
+    toast(r);
+    if (r.ok) setTo('');
   };
+
   return (
     <form className="dx-assign" onSubmit={submit}>
-      <span className="dx-code">ZİMMET DEVRİ · PUT /api/araclar/{a.id}/zimmet</span>
+      <span className="dx-code">ZİMMET DEVRİ · POST /api/admin/assign</span>
       <label className="dx-select">
         <span className="dx-sr">Yeni zimmet sürücüsü</span>
-        <select value={to} onChange={(e) => setTo(e.target.value)}>
+        <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="Yeni zimmet sürücüsü">
           <option value="">Sürücü seç…</option>
+          {a.zimmetli_surucu?.user_id && <option value="__UNASSIGN__">Zimmeti kaldır (Havuza al)</option>}
           {drivers.map((d) => (
             <option key={d.id} value={d.id}>
               {d.ad} · {busy.has(d.id) ? `${busy.get(d.id)} zimmetinde` : 'BOŞTA'}
@@ -122,7 +142,7 @@ function ZimmetRow({ a }) {
           ))}
         </select>
       </label>
-      <button type="submit" className="dx-btn dx-btn--xs dx-btn--line" disabled={!to}>
+      <button type="submit" className="dx-btn dx-btn--xs dx-btn--line" disabled={!to || busyReq}>
         DEVRET →
       </button>
     </form>

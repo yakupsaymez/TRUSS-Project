@@ -8,21 +8,37 @@ import { MIN_ELAPSED_MS } from '../../../lib/submitLead.js';
 
 const ROLE_LABEL = { ziyaretci: 'ZİYARETÇİ', kullanici: 'KULLANICI', destek: 'TRUSS' };
 
-/** Sağ sütun: ziyaretçi/kullanıcı künyesi (tek tık kopyalama), durum seçici, mesajlar JSONB yazışması. */
+/** Sağ sütun: ziyaretçi/kullanıcı künyesi, canlı durum seçici (PATCH /durum) ve mesajlar JSONB (<= 30) yazışması. */
 export default function TicketPane({ t }) {
   const { role, toast, user } = useDash();
   const [reply, setReply] = useState('');
+  const [busy, setBusy] = useState(false);
   const manage = can(role, 'talep.yonet');
-  const send = (e) => {
+  const msgCount = (t.mesajlar || []).length;
+  const atLimit = msgCount >= 30;
+
+  const send = async (e) => {
     e.preventDefault();
-    const r = replyTicket(role, user, t, reply);
+    if (busy || !reply.trim()) return;
+    setBusy(true);
+    const r = await replyTicket(role, user, t, reply);
+    setBusy(false);
     toast(r);
     if (r.ok) setReply('');
   };
+
+  const onStateChange = async (v) => {
+    if (busy) return;
+    setBusy(true);
+    const r = await setTicketState(role, t, v);
+    setBusy(false);
+    toast(r);
+  };
+
   const human = t.elapsed_ms == null ? null : t.elapsed_ms >= MIN_ELAPSED_MS;
 
   return (
-    <Panel code={t.ref} title={`${TYPE_LABEL[t.tur]} · ${t.ziyaretci_ad}`} sub={`PATCH /api/geri-bildirim/${t.ref}`} actions={<Copy text={t.ref} label="Referansı kopyala" />}>
+    <Panel code={t.ref} title={`${TYPE_LABEL[t.tur]} · ${t.ziyaretci_ad}`} sub={`PATCH /api/geri-bildirim/${t.id || t.ref}/durum`} actions={<Copy text={t.ref} label="Referansı kopyala" />}>
       <dl className="dx-kunye">
         {[
           ['ziyaretci_ad', t.ziyaretci_ad],
@@ -62,16 +78,16 @@ export default function TicketPane({ t }) {
         )}
       </dl>
       <div className="dx-field">
-        <span className="dx-field__l">durum {manage ? '' : '· talep.yonet gerekli (403)'}</span>
-        <Seg label="Talep durumu" value={t.durum} onChange={(v) => toast(setTicketState(role, t, v))} options={TICKET_STATES} />
+        <span className="dx-field__l">durum {manage ? '' : '· SYSTEM_ADMIN gerekli (403)'}</span>
+        <Seg label="Talep durumu" value={t.durum} onChange={onStateChange} options={TICKET_STATES} />
       </div>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>MESAJLAR</span> JSONB yazışma dizisi · {(t.mesajlar || []).length} kayıt
+          <span>MESAJLAR</span> JSONB yazışma dizisi · {msgCount}/30 kayıt
         </h3>
         <ol className="dx-thread">
           {(t.mesajlar || []).map((m, i) => (
-            <li key={`${m.zaman}-${i}`} className={`is-${m.rol}`}>
+            <li key={m.id || `${m.zaman}-${i}`} className={`is-${m.rol}`}>
               <header>
                 <b>{m.yazar}</b>
                 <Tag tone={m.rol === 'destek' ? 'ok' : 'mute'}>{ROLE_LABEL[m.rol] || m.rol}</Tag>
@@ -82,9 +98,16 @@ export default function TicketPane({ t }) {
           ))}
         </ol>
         <form className="dx-reply" onSubmit={send}>
-          <textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={`${t.ref} için yanıt yazın…`} aria-label="Yanıt" />
-          <button type="submit" className="dx-btn dx-btn--solid dx-btn--xs" disabled={!reply.trim()}>
-            YANITLA ↵
+          <textarea
+            rows={3}
+            value={reply}
+            disabled={atLimit}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder={atLimit ? '30 mesaj sınırına ulaşıldı (422 MESSAGE_LIMIT_REACHED)' : `${t.ref} için yanıt yazın…`}
+            aria-label="Yanıt"
+          />
+          <button type="submit" className="dx-btn dx-btn--solid dx-btn--xs" disabled={busy || atLimit || !reply.trim()}>
+            {busy ? 'GÖNDERİLİYOR…' : 'YANITLA ↵'}
           </button>
         </form>
       </section>
@@ -92,17 +115,24 @@ export default function TicketPane({ t }) {
   );
 }
 
-/** Uygulama içi talep (HATA · ONERI · DESTEK) — ziyaretçi künyesi oturum kullanıcısından dolar. */
+/** Uygulama içi talep (HATA · ONERI · DESTEK) — POST /api/geri-bildirim (mesaj 10..2000 karakter). */
 export function TicketComposer({ onDone }) {
   const { role, toast, user } = useDash();
   const [tur, setTur] = useState('HATA');
+  const [baslik, setBaslik] = useState('');
   const [mesaj, setMesaj] = useState('');
-  const submit = (e) => {
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
     e.preventDefault();
-    const r = createTicket(role, user, { tur, mesaj });
+    if (busy) return;
+    setBusy(true);
+    const r = await createTicket(role, user, { tur, baslik, mesaj });
+    setBusy(false);
     toast(r);
     if (r.ok) onDone(r.data.ref);
   };
+
   return (
     <Panel
       code="REQ.NEW"
@@ -122,12 +152,15 @@ export function TicketComposer({ onDone }) {
         <Field label="künye (oturumdan)" className="is-span">
           <input value={user ? `${user.ad} · ${user.eposta} · ${role.etiket}` : role.etiket} readOnly />
         </Field>
-        <Field label="mesaj" className="is-span">
+        <Field label="baslik (3..140 krk)" className="is-span">
+          <input value={baslik} onChange={(e) => setBaslik(e.target.value)} placeholder="ör. Saha GPS telemetri gecikmesi" />
+        </Field>
+        <Field label="mesaj (10..2000 krk)" className="is-span">
           <textarea rows={5} value={mesaj} onChange={(e) => setMesaj(e.target.value)} placeholder="Modül, adım, beklenen ve gerçekleşen davranış…" />
         </Field>
         <div className="dx-woform__a is-span">
-          <button type="submit" className="dx-btn dx-btn--solid">
-            TALEBİ GÖNDER ↵
+          <button type="submit" className="dx-btn dx-btn--solid" disabled={busy}>
+            {busy ? 'GÖNDERİLİYOR…' : 'TALEBİ GÖNDER ↵'}
           </button>
         </div>
       </form>

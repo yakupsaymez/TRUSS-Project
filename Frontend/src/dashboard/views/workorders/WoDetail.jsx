@@ -7,18 +7,30 @@ import { dayDiff, fmtDate, fmtStamp, nf, todayISO } from '../../data/format.js';
 
 const NEXT = { ACIK: ['DEVAM_EDIYOR', 'BAŞLAT → DEVAM'], DEVAM_EDIYOR: ['TAMAMLANDI', 'TAMAMLA ✓'] };
 
-/** Emir detayı: durum makinesi + maliyet kalemleri (finans maskeli) + UTC+3 geçmiş. */
+/** Emir detayı: canlı durum makinesi ('acik' → 'serviste' → 'tamamlandi' / 'iptal') + completeWorkOrderTx bakım kaydı. */
 export default function WoDetail({ wo, asset }) {
   const { role, toast, finance, openVehicle } = useDash();
   const [k, setK] = useState({ ad: '', tur: 'PARCA', miktar: '1', birim_fiyat: '' });
+  const [busy, setBusy] = useState(false);
   const arch = asset?.durum === 'ARSIV';
   const live = WO_LIVE(wo);
   const left = dayDiff(todayISO(), wo.termin);
   const step = wo.durum === 'IPTAL' ? -1 : WO_FLOW.indexOf(wo.durum);
-  const move = (to) => toast(transitionWorkOrder(role, wo.id, to));
-  const addItem = (e) => {
+
+  const move = async (to) => {
+    if (busy) return;
+    setBusy(true);
+    const r = await transitionWorkOrder(role, wo, to);
+    setBusy(false);
+    toast(r);
+  };
+
+  const addItem = async (e) => {
     e.preventDefault();
-    const r = addCostItem(role, wo.id, k);
+    if (busy) return;
+    setBusy(true);
+    const r = await addCostItem(role, wo, k);
+    setBusy(false);
     toast(r);
     if (r.ok) setK({ ad: '', tur: k.tur, miktar: '1', birim_fiyat: '' });
   };
@@ -44,16 +56,20 @@ export default function WoDetail({ wo, asset }) {
       </ol>
       <div className="dx-flow__a">
         {NEXT[wo.durum] && (
-          <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => move(NEXT[wo.durum][0])}>
+          <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" disabled={busy} onClick={() => move(NEXT[wo.durum][0])}>
             {NEXT[wo.durum][1]}
           </button>
         )}
         {live && (
-          <button type="button" className="dx-btn dx-btn--ghost dx-btn--xs" onClick={() => move('IPTAL')}>
+          <button type="button" className="dx-btn dx-btn--ghost dx-btn--xs" disabled={busy} onClick={() => move('IPTAL')}>
             İPTAL ET
           </button>
         )}
-        {!live && <span className="dx-dim">Kapalı emir · PATCH → 409 IS_EMRI_KAPALI</span>}
+        {!live && (
+          <span className="dx-dim">
+            Kapalı emir ({wo.raw_durum}){wo.olusulan_bakim_id ? ` · Bakım #${wo.olusulan_bakim_id}` : ''} · PATCH → 409 WORKORDER_ALREADY_CLOSED
+          </span>
+        )}
       </div>
       <dl className="dx-facts dx-facts--3">
         <div>
@@ -96,7 +112,7 @@ export default function WoDetail({ wo, asset }) {
       {wo.aciklama && <p className="dx-note">{wo.aciklama}</p>}
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>MALİYET</span> is_emri_kalemleri · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}
+          <span>MALİYET</span> is_emirleri · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}
         </h3>
         <table className="dx-mini">
           <thead>
@@ -139,29 +155,31 @@ export default function WoDetail({ wo, asset }) {
             </tr>
           </tfoot>
         </table>
-        <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate>
-          <Field label="kalem">
-            <input value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Hidrolik hortum" />
-          </Field>
-          <Field label="tur">
-            <select value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
-              {Object.entries(COST_LABEL).map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="miktar">
-            <input inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} />
-          </Field>
-          <Field label={finance ? 'birim_fiyat ₺' : 'birim_fiyat · KİLİTLİ'}>
-            <input inputMode="decimal" value={k.birim_fiyat} disabled={!finance} placeholder={finance ? '0' : '₺ ••••·••'} onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} />
-          </Field>
-          <button type="submit" className="dx-btn dx-btn--line">
-            KALEM EKLE +
-          </button>
-        </form>
+        {live && (
+          <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate>
+            <Field label="kalem">
+              <input value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Hidrolik hortum" />
+            </Field>
+            <Field label="tur">
+              <select value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
+                {Object.entries(COST_LABEL).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="miktar">
+              <input inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} />
+            </Field>
+            <Field label={finance ? 'birim_fiyat ₺' : 'birim_fiyat · KİLİTLİ'}>
+              <input inputMode="decimal" value={k.birim_fiyat} disabled={!finance} placeholder={finance ? '0' : '₺ ••••·••'} onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} />
+            </Field>
+            <button type="submit" className="dx-btn dx-btn--line" disabled={busy}>
+              KALEM EKLE +
+            </button>
+          </form>
+        )}
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">

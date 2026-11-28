@@ -177,8 +177,12 @@ const listDocuments = async (actor, filters = {}) => {
   const access = buildVehicleAccessFilter(actor, 1);
   const params = [...access.params, filters.durum || 'aktif'];
   const conds = [`bk.durum = $${params.length}`];
-  if (isMgr(actor)) conds.push(`(${access.clause})`);
-  else {
+  if (isMgr(actor)) {
+    conds.push(`(${access.clause})`);
+    if (!hasFinanceAccess(actor)) {
+      conds.push("bk.varlik_tipi IN ('is_emri', 'zimmet') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari)");
+    }
+  } else {
     params.push(actor.user_id);
     const u = params.length;
     const baseWo = hasFinanceAccess(actor)

@@ -3,7 +3,7 @@ import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Seg, Tag } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
-import { SITES } from '../data/seed.js';
+import { SITES } from '../data/liveAdapter.js';
 import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL, zLabel } from '../data/derive.js';
 import { dayDiff, fmtDate, nf } from '../data/format.js';
 import { assertWritable } from '../data/api.js';

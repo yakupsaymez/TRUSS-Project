@@ -8,29 +8,35 @@ import { addDays } from '../../data/format.js';
 
 const statusTone = { OK: 'ok', NOTR: 'amb', RED: 'sig' };
 
-/** Saldırgan örnek: yer tutucular bugünün UTC+3 tarihine ve sicildeki gerçek sayaçlara bağlanır. */
 function hostile(assets, today) {
+  const active = assets.filter((a) => a.durum !== 'ARSIV');
+  const k1 = active[0]?.kod || '34 TRS 101';
+  const k2 = active[1]?.kod || k1;
+  const k3 = active[2]?.kod || k1;
+  const archKod = assets.find((a) => a.durum === 'ARSIV')?.kod || '34 TRS 999';
   const byKod = new Map(assets.map((a) => [a.kod, a]));
   const meter = (kod, add) => String((byKod.get(kod)?.guncel_sayac ?? 1000) + add);
-  return HOSTILE_SAMPLE.replace(/__D1__/g, addDays(today, -1))
+  return HOSTILE_SAMPLE.replace(/DMP-01/g, k1)
+    .replace(/EKS-02/g, k2)
+    .replace(/HFT-04/g, k3)
+    .replace(/HFT-12/g, archKod)
+    .replace(/__D1__/g, addDays(today, -1))
     .replace(/__D2__/g, addDays(today, -2))
     .replace(/__D3__/g, addDays(today, -3))
-    .replace('__S1__', meter('DMP-01', 140))
-    .replace('__S2__', meter('EKS-02', 6))
-    .replace('__S3__', meter('HFT-04', 90));
+    .replace('__S1__', meter(k1, 140))
+    .replace('__S2__', meter(k2, 6))
+    .replace('__S3__', meter(k3, 90));
 }
 
-/**
- * OWASP CSV Injection korumalı içe aktarım: = + - @ TAB CR ile başlayan metin hücreleri ' ile nötrlenir,
- * sayısal/anahtar alanda formül yükü 422 ile reddedilir, arşivli araca yazma 409 VEHICLE_ARCHIVED.
- */
 export default function LedgerImport({ assets, today }) {
   const { role, toast } = useDash();
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+
   if (!can(role, 'hareket.ice_aktar')) {
     return (
-      <Panel code="LDG.02" title="CSV İçe Aktarım" sub="POST /api/hareketler/ice-aktar">
+      <Panel code="LDG.02" title="CSV İçe Aktarım" sub="POST /api/yakitlar/toplu-aktar">
         <Forbidden perm="hareket.ice_aktar">{role.etiket} rolü deftere toplu yazamaz. Dışa aktarım yalnız kendi zimmet kapsamınızla sınırlıdır.</Forbidden>
       </Panel>
     );
@@ -44,8 +50,11 @@ export default function LedgerImport({ assets, today }) {
     run(t);
     e.target.value = '';
   };
-  const commit = () => {
-    const r = importLedger(role, result.accepted);
+  const commit = async () => {
+    if (busy || !result?.accepted.length) return;
+    setBusy(true);
+    const r = await importLedger(role, result.accepted);
+    setBusy(false);
     toast(r);
     if (r.ok) {
       setResult(null);
@@ -55,10 +64,10 @@ export default function LedgerImport({ assets, today }) {
   const n = (s) => result?.report.filter((x) => x.status === s).length ?? 0;
 
   return (
-    <Panel code="LDG.02" title="CSV İçe Aktarım · OWASP" sub={`POST /api/hareketler/ice-aktar · başlık: ${LEDGER_HEADERS.join(';')}`}>
+    <Panel code="LDG.02" title="CSV İçe Aktarım · OWASP" sub={`POST /api/yakitlar/toplu-aktar · başlık: ${LEDGER_HEADERS.join(';')}`}>
       <div className="dx-imp">
         <div className="dx-imp__in">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} spellCheck={false} placeholder={`${LEDGER_HEADERS.join(';')}\n2026-11-26;DMP-01;YAKIT;Opet · Çatalca;312,4;214882;16494,72;FİŞ-88120`} aria-label="CSV içeriği" />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} spellCheck={false} placeholder={`${LEDGER_HEADERS.join(';')}\n${today};34 TRS 101;YAKIT;Opet · Gebze;312,4;184500;16494,72;FİŞ-88120`} aria-label="CSV içeriği" />
           <div className="dx-imp__a">
             <label className="dx-btn dx-btn--xs dx-btn--ghost dx-file">
               DOSYA SEÇ (.csv)
@@ -78,7 +87,7 @@ export default function LedgerImport({ assets, today }) {
             <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={!text.trim()} onClick={() => run()}>
               DOĞRULA
             </button>
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" disabled={!result?.accepted.length} onClick={commit}>
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" disabled={busy || !result?.accepted.length} onClick={commit}>
               DEFTERE YAZ · {result?.accepted.length ?? 0} KABUL
             </button>
           </div>

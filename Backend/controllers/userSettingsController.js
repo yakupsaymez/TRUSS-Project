@@ -17,6 +17,14 @@ async function getMe(req, res) {
   }
 }
 
+async function updateMe(req, res) {
+  try {
+    return res.status(200).json(await userSettingsService.updateMe(req.user, req.body));
+  } catch (err) {
+    return handleError(res, err, 'Profil güncelleme hatası:', 'Profil güncellenemedi');
+  }
+}
+
 async function getNotificationSettings(req, res) {
   try {
     return res.status(200).json(await userSettingsService.getNotificationSettings(req.user));
@@ -67,6 +75,7 @@ async function deleteAccount(req, res) {
 
 module.exports = {
   getMe,
+  updateMe,
   getNotificationSettings,
   updateNotificationSettings,
   getPreferences,

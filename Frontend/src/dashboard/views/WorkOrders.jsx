@@ -17,12 +17,21 @@ const TABS = [
   ['IPTAL', 'İPTAL'],
   ['TUMU', 'TÜMÜ'],
 ];
+const PRIOS = [
+  ['ALL', 'TÜM ÖNCELİK'],
+  ['YUKSEK', 'YÜKSEK/KRİTİK'],
+  ['NORMAL', 'NORMAL'],
+  ['DUSUK', 'DÜŞÜK'],
+];
+const CATS = [
+  ['ALL', 'TÜM KATEGORİ'],
+  ['ARIZA', 'Arıza'],
+  ['BAKIM', 'Periyodik/Lastik'],
+  ['MUAYENE_KUSURU', 'Hasar/Kusur'],
+  ['BELGE', 'Belge/Diğer'],
+];
 const match = (tab, w) => (tab === 'TUMU' ? true : tab === 'AKTIF' ? w.durum === 'ACIK' || w.durum === 'DEVAM_EDIYOR' : w.durum === tab);
 
-/**
- * /app/is-emirleri — İş emri akışı: ACIK → DEVAM_EDIYOR → TAMAMLANDI / IPTAL.
- * ComplianceHorizon · Parts · Takvim · Zimmet muayenesinden gelen `prefill` formu otomatik açar.
- */
 export default function WorkOrders() {
   const { role, prefill, clearPrefill } = useDash();
   const S = useStore((s) => s);
@@ -33,18 +42,26 @@ export default function WorkOrders() {
     return S.is_emirleri.filter((w) => (w.arac_id ? ids.has(w.arac_id) : role.rol !== 'DRIVER'));
   }, [S.is_emirleri, scoped, role]);
   const [tab, setTab] = useState('AKTIF');
+  const [prio, setPrio] = useState('ALL');
+  const [cat, setCat] = useState('ALL');
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState(null);
   const [manual, setManual] = useState(false);
   const composing = !!prefill || manual;
   const f = fold(q.trim());
-  const rows = list.filter((w) => match(tab, w) && (!f || fold(`${w.id} ${w.baslik} ${byId.get(w.arac_id)?.kod || ''} ${w.atanan} ${w.kaynak}`).includes(f)));
-  const sel = list.find((w) => w.id === selId) || null;
+  const rows = list.filter(
+    (w) =>
+      match(tab, w) &&
+      (prio === 'ALL' || w.oncelik === prio) &&
+      (cat === 'ALL' || w.kategori === cat) &&
+      (!f || fold(`${w.id} ${w.baslik} ${byId.get(w.arac_id)?.kod || ''} ${w.atanan} ${w.kaynak} ${w.raw_durum || ''} ${w.raw_kategori || ''}`).includes(f))
+  );
+  const sel = list.find((w) => w.id === selId) || rows[0] || null;
   const count = (t) => list.filter((w) => match(t, w)).length;
   const done = (wo) => {
     clearPrefill();
     setManual(false);
-    if (wo) setSelId(wo.id);
+    if (wo?.id) setSelId(wo.id);
   };
 
   return (
@@ -82,6 +99,22 @@ export default function WorkOrders() {
         >
           <div className="dx-filters">
             <Seg label="Durum" value={tab} onChange={setTab} options={TABS.map(([k, l]) => [k, `${l} ${count(k)}`])} />
+            <label className="dx-select">
+              <span className="dx-sr">Öncelik filtresi</span>
+              <select value={prio} onChange={(e) => setPrio(e.target.value)} aria-label="Öncelik filtresi">
+                {PRIOS.map(([k, l]) => (
+                  <option key={k} value={k}>{l}</option>
+                ))}
+              </select>
+            </label>
+            <label className="dx-select">
+              <span className="dx-sr">Kategori filtresi</span>
+              <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Kategori filtresi">
+                {CATS.map(([k, l]) => (
+                  <option key={k} value={k}>{l}</option>
+                ))}
+              </select>
+            </label>
             <label className="dx-search">
               <span aria-hidden="true">⌕</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Emir no, başlık, araç, atanan…" aria-label="İş emirlerinde ara" />
@@ -122,7 +155,7 @@ export default function WorkOrders() {
           {composing ? (
             <WoComposer key={prefill?._t || 'manual'} prefill={prefill} assets={scoped} onDone={done} />
           ) : sel ? (
-            <WoDetail key={sel.id} wo={sel} asset={byId.get(sel.arac_id)} />
+            <WoDetail key={`${sel.id}-${sel.durum}-${woTotal(sel)}`} wo={sel} asset={byId.get(sel.arac_id)} />
           ) : (
             <Panel code="WO.00" title="Emir seçin" sub="Soldan bir emir seçin ya da yeni emir açın">
               <p className="dx-hint">

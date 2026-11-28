@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
   DEMO_PASSWORD, DEMO_LEAD_PREFIX, DEMO_ORGS, DEMO_USERS, DEMO_PARTS,
-  todayTR, addDaysISO, buildDemoVehicles, buildVehicleSeries,
+  todayTR, addDaysISO, buildDemoVehicles, buildVehicleSeries, seedDemoVaultAndNotifications,
 } from './seed-data/demoBlueprint.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const { Pool } = require('../Backend/node_modules/pg');
 const bcrypt = require('../Backend/node_modules/bcrypt');
 const { runMigrations } = require('../Backend/scripts/migrate.js');
+const { writeLocalObject } = require('../Backend/utils/localVaultDriver.js');
 
 export const SEED_DEMO_LOCK_KEY = [1414681939, 47];
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -51,16 +52,12 @@ export function assertSafeSeedEnvironment(env = {}) {
     host = (parsed.hostname || '').toLowerCase();
     dbName = decodeURIComponent((parsed.pathname || '').replace(/^\/+/, ''));
   }
-  if (!host) {
-    throw Object.assign(new Error('MISSING_DB_HOST: DATABASE_URL veya DB_HOST tanimli degil.'), { code: 'MISSING_DB_HOST' });
-  }
+  if (!host) throw Object.assign(new Error('MISSING_DB_HOST: DATABASE_URL veya DB_HOST tanimli degil.'), { code: 'MISSING_DB_HOST' });
   const isUnixSocket = host.startsWith('/var/run/postgresql') || host.startsWith('/tmp');
   if (!LOOPBACK_HOSTS.has(host) && !isUnixSocket) {
     throw Object.assign(new Error(`SEED_REMOTE_DB_BLOCKED: Yalniz yerel test veritabanina izin verilir (hedef: ${host}).`), { code: 'SEED_REMOTE_DB_BLOCKED' });
   }
-  if (PROD_DB_RE.test(dbName)) {
-    throw Object.assign(new Error(`SEED_PROD_DB_BLOCKED: Uretim veritabani adina (${dbName}) tohumlama yapilamaz.`), { code: 'SEED_PROD_DB_BLOCKED' });
-  }
+  if (PROD_DB_RE.test(dbName)) throw Object.assign(new Error(`SEED_PROD_DB_BLOCKED: Uretim veritabani adina (${dbName}) tohumlama yapilamaz.`), { code: 'SEED_PROD_DB_BLOCKED' });
   return { host, dbName };
 }
 
@@ -221,11 +218,11 @@ export async function seedDemoEnvironment(options = {}) {
        aracIds.A_EKS_1, userIds.DRV_SMH_A, `${addDaysISO(today, -32)}T07:45:00+03:00`,
        aracIds.B_TRK_1, userIds.DRV_B, `${addDaysISO(today, -25)}T09:00:00+03:00`]
     );
-    await client.query(
+    const zmIns = await client.query(
       `INSERT INTO zimmet_muayeneleri (org_id, atama_id, arac_id, sofor_user_id, yapan_user_id, muayene_tipi, muayene_tarihi, sayac_degeri, genel_sonuc, fren_durumu, lastik_durumu, notlar)
        VALUES ($1,$2,$3,$4,$5,'TESLIM_ALMA',$6,176000,'TEMIZ','OK','OK','Gebze saha teslim muayenesi temiz'),
               ($1,$7,$8,$9,$5,'TESLIM_ALMA',$10,6180,'KUSURLU','OK','KUSURLU','Sağ palet gergi burcunda hafif boşluk'),
-              ($1,$11,$12,$13,$5,'TESLIM_ETME',$14,238500,'TEMIZ','OK','OK','Vardiya sonu eksiksiz iade')`,
+              ($1,$11,$12,$13,$5,'TESLIM_ETME',$14,238500,'TEMIZ','OK','OK','Vardiya sonu eksiksiz iade') RETURNING muayene_id`,
       [orgIds.ORG_A, actA.rows[0].atama_id, aracIds.A_TRK_1, userIds.DRV_KM_A, userIds.FM_FIN_A, addDaysISO(today, -40),
        actA.rows[1].atama_id, aracIds.A_EKS_1, userIds.DRV_SMH_A, addDaysISO(today, -32),
        histA.rows[0].atama_id, aracIds.A_TRK_2, userIds.DRV_IDLE_A, addDaysISO(today, -45)]
@@ -239,13 +236,20 @@ export async function seedDemoEnvironment(options = {}) {
       [orgIds.ORG_A, aracIds.A_TNK_1, userIds.FM_NOFIN_A, null, 'ADR vana sızdırmazlık kontrol talebi (mükerrer)', 'diger', 'dusuk', 'iptal', 310000, null, 4500, null, addDaysISO(today, -12), `${addDaysISO(today, -11)}T11:00:00+03:00`],
       [orgIds.ORG_B, aracIds.B_TRK_1, userIds.FM_B, null, 'ORG-B periyodik filtre kontrolü', 'periyodik_bakim', 'normal', 'acik', 152000, 'Bursa Servis', 12000, null, addDaysISO(today, 7), null],
     ];
+    const woIds = [];
     for (const w of wos) {
-      await client.query(
+      const wr = await client.query(
         `INSERT INTO is_emirleri (org_id, arac_id, acan_user_id, olusulan_bakim_id, baslik, kategori, oncelik, durum, bildirilen_sayac, servis_adi, tahmini_maliyet, gerceklesen_maliyet, planlanan_tarih, kapanis_tarihi, red_iptal_nedeni)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::varchar,$9,$10,$11,$12,$13,$14::timestamptz, CASE WHEN $8::text='iptal' THEN 'Mükerrer kayıt kapatıldı' ELSE NULL END)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::varchar,$9,$10,$11,$12,$13,$14::timestamptz, CASE WHEN $8::text='iptal' THEN 'Mükerrer kayıt kapatıldı' ELSE NULL END) RETURNING is_emri_id`,
         w
       );
+      woIds.push(wr.rows[0].is_emri_id);
     }
+
+    const extraCounts = await seedDemoVaultAndNotifications(client, {
+      orgIds, userIds, aracIds, woIds, muayeneIds: zmIns.rows.map((r) => r.muayene_id),
+      latestBakimByVKey, today, writeLocalObjectFn: options.schema ? null : writeLocalObject,
+    });
 
     const mkMsg = (id, tip, ad, metin, dOff) => ({ id, gonderen_tip: tip, gonderen_ad: ad, metin, tarih: `${addDaysISO(today, dOff)}T10:15:00+03:00` });
     const fbs = [
@@ -265,7 +269,7 @@ export async function seedDemoEnvironment(options = {}) {
     settled = true;
     return {
       ok: true, today, orgIds, userIds, aracIds,
-      counts: { orgs: demoOrgList.length, users: demoUserList.length, vehicles: demoAracList.length, yakitlar: yakitCount, bakimlar: bakimCount, anomaliler: anomaliCount, parcalar: DEMO_PARTS.length, is_emirleri: wos.length, geri_bildirimler: fbs.length },
+      counts: { orgs: demoOrgList.length, users: demoUserList.length, vehicles: demoAracList.length, yakitlar: yakitCount, bakimlar: bakimCount, anomaliler: anomaliCount, parcalar: DEMO_PARTS.length, is_emirleri: wos.length, geri_bildirimler: fbs.length, ...extraCounts },
     };
   } catch (err) {
     if (client && !settled) await client.query('ROLLBACK').catch(() => null);

@@ -37,15 +37,26 @@ export function useLiveCommandData(authUser, token, navigate) {
       if (!verifiedUser) return;
       const canFin = resolveHasFinanceAccess(verifiedUser);
       const isMgr = verifiedUser.role === 'SYSTEM_ADMIN' || verifiedUser.role === 'FLEET_MANAGER';
-      setState((prev) => (prev.liveReady && prev.org?.kod === (verifiedUser.org_id ? `ORG-${verifiedUser.org_id}` : 'TRUSS') ? prev : createEmptyLiveState(verifiedUser, todayISO())));
+      setState((prev) =>
+        prev.liveReady && prev.org?.kod === (verifiedUser.org_id ? `ORG-${verifiedUser.org_id}` : 'TRUSS')
+          ? prev
+          : createEmptyLiveState(verifiedUser, todayISO())
+      );
 
-      const safeGet = (url) => api.get(url, cfg).then((r) => r.data).catch((err) => {
-        if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') throw err;
-        return null;
-      });
+      const safeGet = (url) =>
+        api
+          .get(url, cfg)
+          .then((r) => r.data)
+          .catch((err) => {
+            if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') throw err;
+            return null;
+          });
 
       try {
-        const [aracData, yakitData, bakimData, parcaData, zimmetData, woData, gbData, anomData, ekipData] = await Promise.all([
+        const [
+          aracData, yakitData, bakimData, parcaData, zimmetData,
+          woData, gbData, bildirimData, anomData, ekipData, orgData,
+        ] = await Promise.all([
           safeGet('/araclar?arsiv=dahil'),
           safeGet('/yakitlar'),
           safeGet('/bakimlar'),
@@ -53,8 +64,10 @@ export function useLiveCommandData(authUser, token, navigate) {
           safeGet('/zimmetler'),
           safeGet('/is-emirleri'),
           safeGet('/geri-bildirim'),
+          safeGet('/bildirimler?limit=30'),
           canFin ? safeGet('/yakitlar/anomaliler?durum=tumu&limit=200') : Promise.resolve(null),
           isMgr ? safeGet('/admin/users') : Promise.resolve(null),
+          isMgr ? safeGet('/admin/organization') : Promise.resolve(null),
         ]);
         if (unmounted || controller.signal.aborted || seq !== reqSeqRef.current) return;
 
@@ -66,9 +79,11 @@ export function useLiveCommandData(authUser, token, navigate) {
             parcalar: parcaData?.parcalar || [],
             zimmetler: zimmetData?.zimmetler || [],
             isEmirleri: woData?.is_emirleri || [],
-            geriBildirimler: gbData?.kayitlar || [],
+            geriBildirimler: gbData?.geri_bildirimler || gbData?.kayitlar || [],
+            bildirimler: bildirimData?.bildirimler || [],
             anomaliler: anomData?.anomaliler || [],
             ekipUsers: ekipData?.users || [],
+            organization: orgData?.organization || null,
           },
           { user: verifiedUser, today: todayISO() }
         );

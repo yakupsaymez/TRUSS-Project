@@ -18,7 +18,7 @@ const getOrgUsers = async (req, res) => {
     }
     const query = `
       SELECT
-        u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi, u.kayit_tarihi,
+        u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi, u.token_version, u.kayit_tarihi,
         COALESCE(
           json_agg(
             json_build_object(
@@ -102,9 +102,6 @@ const updateUserRole = async (req, res) => {
   const targetId = paramCheck.value.id;
   let client = null;
   try {
-    if (targetId === req.user?.user_id) {
-      return res.status(403).json({ message: 'Kendi rolünüzü değiştiremezsiniz.' });
-    }
     if (req.user.role !== 'SYSTEM_ADMIN' && value.role === 'SYSTEM_ADMIN') {
       return res.status(403).json({ message: 'SYSTEM_ADMIN rolünü yalnızca SYSTEM_ADMIN atayabilir.' });
     }
@@ -115,26 +112,41 @@ const updateUserRole = async (req, res) => {
     await client.query('BEGIN');
 
     const lockRes = await client.query(
-      `SELECT user_id, ad_soyad, email, telefon, role, org_id, yetkiler
+      `SELECT user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version
        FROM users WHERE user_id = $1 AND org_id = $2 FOR UPDATE`,
       [targetId, ctx.orgId]
     );
     if (lockRes.rowCount === 0) {
       await client.query('ROLLBACK');
-      return res.status(404).json({
-        code: 'USER_NOT_FOUND',
-        message: 'Kullanıcı organizasyonunuzda bulunamadı.',
-      });
+      return res.status(404).json({ code: 'USER_NOT_FOUND', message: 'Kullanıcı organizasyonunuzda bulunamadı.' });
     }
 
-    const eskiRol = lockRes.rows[0].role;
+    const lockedTarget = lockRes.rows[0];
+    const eskiRol = lockedTarget.role;
+    if (eskiRol === 'SYSTEM_ADMIN' && lockedTarget.aktif_mi !== false && value.role !== 'SYSTEM_ADMIN') {
+      const adminLocks = lockedTarget.org_id
+        ? await client.query(
+            `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
+            [lockedTarget.org_id]
+          )
+        : await client.query(
+            `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE ORDER BY user_id ASC FOR UPDATE`
+          );
+      if (adminLocks.rowCount <= 1) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          code: 'LAST_SYSTEM_ADMIN',
+          message: 'Organizasyondaki veya sistemdeki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.',
+        });
+      }
+    }
+    if (targetId === req.user?.user_id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ code: 'SELF_ROLE_CHANGE_FORBIDDEN', message: 'Kendi rolünüzü değiştiremezsiniz.' });
+    }
     if (eskiRol === value.role) {
       await client.query('COMMIT');
-      return res.status(200).json({
-        message: 'Rol zaten güncel.',
-        user: lockRes.rows[0],
-        kapatilan_zimmet_sayisi: 0,
-      });
+      return res.status(200).json({ message: 'Rol zaten güncel.', user: lockedTarget, kapatilan_zimmet_sayisi: 0 });
     }
 
     const result = await client.query(
@@ -143,7 +155,7 @@ const updateUserRole = async (req, res) => {
            yetkiler = CASE WHEN $1::user_role_type = 'DRIVER' THEN '{}'::jsonb ELSE yetkiler END,
            token_version = token_version + 1
        WHERE user_id = $2 AND org_id = $3
-       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler`,
+       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
       [value.role, targetId, ctx.orgId]
     );
 
@@ -212,7 +224,7 @@ const updateUserPermissions = async (req, res) => {
     const result = await pool.query(
       `UPDATE users SET yetkiler = COALESCE(yetkiler, '{}'::jsonb) || $1::jsonb
        WHERE user_id = $2 AND org_id = $3
-       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler`,
+       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
       [JSON.stringify(value.yetkiler), targetId, ctx.orgId]
     );
     await logAuditEvent(req, {

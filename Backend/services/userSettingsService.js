@@ -1,7 +1,9 @@
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const { sendNotificationEmail, escapeHtml } = require('./emailService');
 const { sendSMS } = require('./smsService');
 const { DEFAULT_NOTIFICATION_MATRIX, normalizeNotificationMatrix, hasFinanceAccess } = require('./notificationService');
@@ -11,6 +13,16 @@ const preferencesSchema = Joi.object({
   para_birimi: Joi.string().valid('TRY', 'USD', 'EUR').required(),
   olcu_birimi: Joi.string().valid('KM', 'MI').required(),
 });
+
+const updateMeSchema = Joi.object({
+  ad_soyad: Joi.string().trim().min(3).max(150).optional(),
+  telefon: Joi.string().trim().max(20).allow('', null).optional(),
+  dil: Joi.string().valid('TR', 'EN', 'RU').optional(),
+  para_birimi: Joi.string().valid('TRY', 'USD', 'EUR').optional(),
+  olcu_birimi: Joi.string().valid('KM', 'MI').optional(),
+  email_bildirim_aktif: Joi.boolean().optional(),
+  sms_bildirim_aktif: Joi.boolean().optional(),
+}).min(1);
 
 const categoryToggleSchema = Joi.object({
   email: Joi.boolean().required(),
@@ -61,7 +73,9 @@ function buildNotificationSettingsEmailHtml(updatedUser) {
 
 async function getMe(actor) {
   const result = await pool.query(
-    `SELECT u.user_id, u.ad_soyad, u.email, u.org_id, u.role, u.yetkiler, u.aktif_mi, u.token_version,
+    `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.dil, u.para_birimi, u.olcu_birimi,
+            u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri,
+            u.org_id, u.role, u.yetkiler, u.aktif_mi, u.token_version,
             o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
      FROM users u
      LEFT JOIN organizations o ON o.org_id = u.org_id
@@ -73,19 +87,43 @@ async function getMe(actor) {
   const row = result.rows[0];
   return {
     user: {
-      user_id: row.user_id,
-      ad_soyad: row.ad_soyad,
-      email: row.email,
-      org_id: row.org_id || null,
-      org_unvan: row.org_unvan || null,
-      org_vergi_no: row.org_vergi_no || null,
-      role: row.role || 'FLEET_MANAGER',
-      yetkiler: row.yetkiler || {},
-      aktif_mi: row.aktif_mi !== false,
-      token_version: Number(row.token_version ?? 0),
-      hasFinanceAccess: hasFinanceAccess(row),
+      user_id: row.user_id, ad_soyad: row.ad_soyad, email: row.email, telefon: row.telefon || null,
+      dil: row.dil || 'TR', para_birimi: row.para_birimi || 'TRY', olcu_birimi: row.olcu_birimi || 'KM',
+      email_bildirim_aktif: row.email_bildirim_aktif !== false, sms_bildirim_aktif: row.sms_bildirim_aktif !== false,
+      bildirim_tercihleri: normalizeNotificationMatrix(row.bildirim_tercihleri),
+      org_id: row.org_id || null, org_unvan: row.org_unvan || null, org_vergi_no: row.org_vergi_no || null,
+      role: row.role || 'FLEET_MANAGER', yetkiler: row.yetkiler || {},
+      aktif_mi: row.aktif_mi !== false, token_version: Number(row.token_version ?? 0), hasFinanceAccess: hasFinanceAccess(row),
     },
   };
+}
+
+async function updateMe(actor, input) {
+  const { error, value } = updateMeSchema.validate(input || {}, { stripUnknown: true });
+  if (error) throw new AppError(400, 'VALIDATION_ERROR', error.details[0].message);
+  const curRes = await pool.query(
+    'SELECT ad_soyad, telefon, dil, para_birimi, olcu_birimi, email_bildirim_aktif, sms_bildirim_aktif FROM users WHERE user_id = $1 LIMIT 1',
+    [actor.user_id]
+  );
+  if (curRes.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+  const cur = curRes.rows[0];
+  await pool.query(
+    `UPDATE users
+     SET ad_soyad = $1, telefon = $2, dil = $3, para_birimi = $4, olcu_birimi = $5,
+         email_bildirim_aktif = $6, sms_bildirim_aktif = $7
+     WHERE user_id = $8`,
+    [
+      value.ad_soyad !== undefined ? value.ad_soyad.trim() : cur.ad_soyad,
+      value.telefon !== undefined ? (value.telefon ? value.telefon.trim() : null) : cur.telefon,
+      value.dil ?? cur.dil ?? 'TR',
+      value.para_birimi ?? cur.para_birimi ?? 'TRY',
+      value.olcu_birimi ?? cur.olcu_birimi ?? 'KM',
+      value.email_bildirim_aktif !== undefined ? value.email_bildirim_aktif : cur.email_bildirim_aktif,
+      value.sms_bildirim_aktif !== undefined ? value.sms_bildirim_aktif : cur.sms_bildirim_aktif,
+      actor.user_id,
+    ]
+  );
+  return { message: 'Profil bilgileri güncellendi.', ...(await getMe(actor)) };
 }
 
 async function getNotificationSettings(actor) {
@@ -178,11 +216,17 @@ async function changePassword(actor, input) {
   if (!isMatch) throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut şifreniz hatalı.');
 
   const hashed = await bcrypt.hash(value.yeni_sifre, 10);
-  await pool.query('UPDATE users SET sifre = $1, token_version = token_version + 1 WHERE user_id = $2', [
-    hashed,
-    actor.user_id,
-  ]);
-  return { message: 'Şifreniz başarıyla güncellendi.' };
+  const upd = await pool.query(
+    'UPDATE users SET sifre = $1, token_version = token_version + 1 WHERE user_id = $2 RETURNING user_id, email, org_id, role, token_version',
+    [hashed, actor.user_id]
+  );
+  const row = upd.rows[0];
+  const token = jwt.sign(
+    { user_id: row.user_id, email: row.email, org_id: row.org_id || null, role: row.role || 'FLEET_MANAGER', tv: Number(row.token_version ?? 0) },
+    getJwtSecret(),
+    { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
+  );
+  return { message: 'Şifreniz başarıyla güncellendi.', token, token_version: Number(row.token_version ?? 0) };
 }
 
 async function deleteAccount(actor) {
@@ -238,6 +282,7 @@ async function deleteAccount(actor) {
 
 module.exports = {
   getMe,
+  updateMe,
   getNotificationSettings,
   updateNotificationSettings,
   getPreferences,

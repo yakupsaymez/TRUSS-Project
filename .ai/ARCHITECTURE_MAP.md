@@ -7,7 +7,7 @@
 |`/login`|`showcase/Login.jsx`|Açık|3D-siz sodyum-çelik oturum açma (`useAuthStore`, `?reason=expired\|disabled`)|
 |`/register`, `/forgot-password`|`pages/{Register,ForgotPassword}Page.jsx`|Açık|Saf V3 cam-çelik organizasyon kaydı ve yönetici parola yenileme prosedürü|
 |`/kvkk` (`/yasal`)|`pages/LegalPage.jsx`|Açık|6698 KVKK aydınlatma, gizlilik/SLA sekmeleri (`LegalDocsModal`, `CorporateContactCard`)|
-|`/app/*` (`00..09`)|`dashboard/Dashboard.jsx`|`ProtectedRoute` + `/users/me`|WebGL `CommandStage` + canlı PG16 `00..04` (`Overview`, `Fleet`, `FieldMap`, `Movements`, `Parts` via `data/{liveAdapter,useLiveCommandData}.js`) + `05..09` + `VehicleDossier`|
+|`/app/*` (`00..09`)|`dashboard/Dashboard.jsx`|`ProtectedRoute` + `GET/PATCH /users/me`|WebGL `CommandStage` + `00..09` tam canlı PG16 (`data/{liveAdapter,liveOpsAdapter,useLiveCommandData,useCommandMutations,vaultClient}.js`, `0` statik mock) + `⌘K` + `VehicleDossier` (`VaultTab` SigV4)|
 |`*`|`pages/NotFoundPage.jsx`|Açık|Saf V3 cam-çelik `404` yönlendirici (`ErrorBoundary` korumalı)|
 - **Paylaşılan Çekirdek (`Frontend/src/`):** `components/{Mark,ErrorBoundary,LegalDocsModal,CorporateContactCard}.jsx`, `store/{useAuthStore,useVehicleStore,useAppStore}.js`, `services/{api,auth,arac,yakit,bakim,parca,isEmri,belge,zimmet,rapor,katalog,admin,bildirim,denetim}Service.js`, `utils/{apiError,aracDurum,complianceUtils,dataEvents,dateUtils,formatters,sayacHatasi,supportConfig}.js`.
 
@@ -23,4 +23,4 @@
 - **Katalog (`5`) & Yönetişim (`8`):** `ref_{kategoriler,markalar,kategori_marka,modeller,arac_varyantlari}`, `bildirim_olaylari`, `yakit_anomalileri`, `denetim_kayitlari`, `schema_migrations`, `is_emirleri` (`uq_is_emirleri_bakim`), `belge_kasasi`, `zimmet_muayeneleri`, `geri_bildirimler`.
 
 ## 4. Çift Tasarım Mührü, Kapılar & CI (`.ai/`, `scripts/`, `docs/`)
-- **Çift Mühür & Tohumlama (`ADR-46/47`):** `.ai/homepage-seal.json` (`29/29`) + `.ai/command-theme-seal.json` (`18/18`); `scripts/{seed-demo-env,bootstrap-admin,seal-homepage,seal-command-theme,generate-brand-icons,ai-gate,preflight-prod,live-e2e-smoke,live-e2e-s2-checks,context-audit}.mjs`, `docs/TEST_ENV_ACCOUNTS.md`.
+- **Çift Mühür & Tohumlama (`ADR-46..48` — `TRUSS V3.0 SEALED`):** `.ai/homepage-seal.json` (`29/29`) + `.ai/command-theme-seal.json` (`18/18`); `scripts/{seed-demo-env,bootstrap-admin,seal-homepage,seal-command-theme,generate-brand-icons,ai-gate,preflight-prod,live-e2e-smoke,live-e2e-s2-checks,live-e2e-s3-checks,context-audit}.mjs`, `docs/TEST_ENV_ACCOUNTS.md`.

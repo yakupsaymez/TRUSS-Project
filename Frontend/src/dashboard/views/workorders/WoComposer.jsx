@@ -8,7 +8,7 @@ import { todayISO } from '../../data/format.js';
 const ATANAN = ['Atölye · Ekip A', 'Atölye · Ekip B', 'Yetkili servis', 'Saha mekanikeri'];
 const PREFILLED = ['arac_id', 'baslik', 'kategori', 'oncelik', 'termin', 'aciklama'];
 
-/** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; ön-dolgulu alanlar işaretlenir. */
+/** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; arşivli varlıkta sunucu 409 VEHICLE_ARCHIVED döndürür. */
 export default function WoComposer({ prefill, assets, onDone }) {
   const { role, toast } = useDash();
   const [f, setF] = useState(() => ({
@@ -26,13 +26,17 @@ export default function WoComposer({ prefill, assets, onDone }) {
   }));
   const [errs, setErrs] = useState({});
   const [out, setOut] = useState(null);
+  const [busy, setBusy] = useState(false);
   const a = assets.find((x) => x.id === f.arac_id);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const pre = (k) => (prefill && prefill[k] != null && prefill[k] !== '' ? 'is-pre' : '');
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const r = createWorkOrder(role, f);
+    if (busy) return;
+    setBusy(true);
+    const r = await createWorkOrder(role, f);
+    setBusy(false);
     setOut(r);
     toast(r);
     if (r.ok) onDone(r.data);
@@ -62,7 +66,7 @@ export default function WoComposer({ prefill, assets, onDone }) {
       )}
       <form className="dx-woform" onSubmit={submit} noValidate>
         <Field label="arac_id · varlık" error={errs.arac_id} className={pre('arac_id')}>
-          <select value={f.arac_id} onChange={set('arac_id')}>
+          <select value={f.arac_id} onChange={set('arac_id')} aria-label="İş emri varlık seçimi">
             <option value="">{f.surucu_id ? 'Sürücü belgesi (varlıksız)' : 'Varlık seçin…'}</option>
             {assets.map((x) => (
               <option key={x.id} value={x.id}>
@@ -93,10 +97,10 @@ export default function WoComposer({ prefill, assets, onDone }) {
           />
         </div>
         <Field label="termin (UTC+3)" error={errs.termin} className={pre('termin')}>
-          <input type="date" value={f.termin} min={todayISO()} onChange={set('termin')} />
+          <input type="date" value={f.termin} min={todayISO()} disabled={role.rol === 'DRIVER'} onChange={set('termin')} />
         </Field>
         <Field label="atanan">
-          <select value={f.atanan} onChange={set('atanan')}>
+          <select value={f.atanan} disabled={role.rol === 'DRIVER'} onChange={set('atanan')}>
             {ATANAN.map((x) => (
               <option key={x}>{x}</option>
             ))}
@@ -114,8 +118,8 @@ export default function WoComposer({ prefill, assets, onDone }) {
               {out.message}
             </p>
           )}
-          <button type="submit" className="dx-btn dx-btn--solid">
-            İŞ EMRİNİ AÇ ↵
+          <button type="submit" className="dx-btn dx-btn--solid" disabled={busy}>
+            {busy ? 'KAYDEDİLİYOR…' : 'İŞ EMRİNİ AÇ ↵'}
           </button>
         </div>
       </form>

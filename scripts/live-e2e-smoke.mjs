@@ -10,6 +10,7 @@ import { verifyDualDesignSeals } from './seal-command-theme.mjs';
 import { decodeAndVerifyPng } from './generate-brand-icons.mjs';
 import { seedDemoEnvironment } from './seed-demo-env.mjs';
 import { runFazS2MultiRoleChecks } from './live-e2e-s2-checks.mjs';
+import { runFazS3FinalChecks } from './live-e2e-s3-checks.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -250,12 +251,13 @@ async function main() {
     await flowTab.close();
 
     await runFazS2MultiRoleChecks({ browser, feOrigin, resetAllRateLimiters });
+    await runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRateLimiters });
 
-    console.log('\n=== TRUSS LIVE E2E: SAFARI BRAND ICONS + V3 SHELLS + WEBGL DUAL SEAL + FAZ S2 LIVE PG16 ===');
+    console.log('\n=== TRUSS V3.0 SEALED LIVE E2E: DUAL SEAL + WEBGL + 00..09 PG16 + 409/403 LOCKS + SIGV4 VAULT ===');
     console.log(`[PASS] 1. Safari Marka Ikonlari: truss-mark-32/16/180.png (image/png, #ff5b14+#0b0b0a), truss-mask.svg (#000000 seffaf), favicon.ico (${icoBuf.length}B), DOM #1=32x32`);
     console.log('[PASS] 2. V3 Sistem Kabuklari: 404 & /kvkk rgba(12,12,11,0.8) + blur(14px) + #ff5b14 L-kanca, 0 3D sizintisi, 0 hata');
     console.log(`[PASS] 3. Aktif WebGL (/ & /app): "${appGl.version}", .panel === .fig, 10/10 sekme, SPA dongusu 0 hata`);
-    console.log('[PASS] 4. Faz S2 Canli PG16 + RBAC: SYSTEM_ADMIN (00..04 canli plaka, Null-Island 0 pin, +2sigma anomali, ORG-B=0), FLEET_MANAGER (finans=false maskeli), DRIVER (aktif_mi=false -> 403 ACCOUNT_DISABLED)');
+    console.log('[PASS] 4. Faz S2+S3 10/10 Sekme + 4 Rol: SYSTEM_ADMIN (00..09 canli PG16, Cmd+K, completeWorkOrderTx->bakim, SigV4 Vault, Vitrin->08, 09 profil, 409 ARCHIVED/ASSIGNED/LAST_ADMIN, ORG-B=0), FLEET_MANAGER (finans=false maskeli), DRIVER (34 TRS 101, 0 hata), PASIF DRIVER (403 ACCOUNT_DISABLED)');
     console.log(`[PASS] 5. ${dualSeal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();

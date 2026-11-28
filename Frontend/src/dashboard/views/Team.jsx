@@ -1,7 +1,7 @@
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Tag, Switch, Forbidden } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
-import { can, ROLES, ROLE_IDS, PERM_CATALOG } from '../data/rbac.js';
+import { can, ROLES, ROLE_IDS, PERM_CATALOG, scopeAssets } from '../data/rbac.js';
 import { updateUser } from '../data/api.js';
 import { relTime } from '../data/format.js';
 
@@ -13,27 +13,53 @@ const mark = (rol, perm) => can({ rol }, perm);
  * aktif_mi=false → sonraki istekte 403 ACCOUNT_DISABLED · son aktif SYSTEM_ADMIN → 409 LAST_SYSTEM_ADMIN.
  */
 export default function Team() {
-  const { role, toast, navigate, user: me } = useDash();
+  const { role, toast, navigate, user: me, openVehicle } = useDash();
   const ekip = useStore((s) => s.ekip);
-  const drivers = useStore((s) => s.drivers);
+  const assets = useStore((s) => s.assets);
   const admin = can(role, 'ekip.yonet');
   const admins = ekip.filter((u) => u.rol === 'SYSTEM_ADMIN' && u.aktif_mi).length;
   const frozen = ekip.filter((u) => !u.aktif_mi).length;
 
   if (!can(role, 'ekip.oku')) {
+    const myAssets = scopeAssets(role, assets);
     return (
       <div className="dx-view">
-        <ViewHead idx="07" kicker="EKİP · YETKİ" title="Ekip & Yetki Matrisi" serif="Yetki matrisi yalnız yönetim rollerine açıktır." />
-        <Forbidden perm="ekip.oku">DRIVER rolü ekip listesini ve yetki matrisini göremez. Kendi hesabınız: {me ? `${me.ad} · ${me.id}` : '—'}.</Forbidden>
+        <ViewHead
+          idx="07"
+          kicker="EKİP · ZİMMET KAPSAMI"
+          title="Ekip & Yetki Matrisi"
+          serif="Yetki matrisi yalnız yönetim rollerine açıktır; sürücü oturumu kendi zimmet kapsamıyla sınırlıdır."
+          meta={
+            <span>
+              AKTİF ZİMMET <b>{myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'BOŞTA'}</b>
+            </span>
+          }
+        />
+        <Forbidden perm="ekip.oku">
+          DRIVER rolü organizasyon ekip listesini göremez (`/api/admin/users` çağrılmaz). Aktif oturum: {me ? `${me.ad} (${me.eposta})` : '—'} · Zimmetli varlık:{' '}
+          {myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'Atanmadı'}.
+        </Forbidden>
       </div>
     );
   }
-  const patch = (u, p) => toast(updateUser(role, u.id, p));
+
+  const patch = async (u, p) => {
+    const r = await updateUser(role, u, p);
+    toast(r);
+  };
+
   const tryLogin = (u) => {
     if (!u.aktif_mi) {
       toast({ status: 403, code: 'ACCOUNT_DISABLED', message: `${u.ad} · aktif_mi = false · oturum reddedildi` });
-      navigate('/login?reason=disabled');
-    } else toast({ status: 200, code: 'OTURUM_GECERLI', message: `${u.ad} · token_version ${u.token_version} · ${u.rol}${u.finans ? ' · finans' : ''}` });
+      if (me?.user_id && u.user_id === me.user_id) navigate('/login?reason=disabled');
+    } else {
+      toast({ status: 200, code: 'OTURUM_GECERLI', message: `${u.ad} · token_version ${u.token_version} · ${u.rol}${u.finans ? ' · finans' : ''}` });
+    }
+  };
+
+  const openDriverAsset = (plaka) => {
+    const found = assets.find((a) => a.kod === plaka || a.plaka === plaka);
+    if (found) openVehicle(found.id, { tab: 'zimmet' });
   };
 
   return (
@@ -60,7 +86,7 @@ export default function Team() {
           </>
         }
       />
-      <Panel code="TEAM.01" title="Hesaplar" sub="PATCH /api/kullanicilar/:id · her değişim token_version++" bodyClass="dx-pb--flush">
+      <Panel code="TEAM.01" title="Hesaplar" sub="PUT /api/admin/users/:id/role · permissions · PATCH status · token_version++" bodyClass="dx-pb--flush">
         {!admin && <p className="dx-lockline">FLEET_MANAGER salt-okunur görür · mutasyon → 403 · ekip.yonet yalnız SYSTEM_ADMIN</p>}
         <div className="dx-tablewrap">
           <table className="dx-table">
@@ -89,7 +115,7 @@ export default function Team() {
                         </b>
                         <small>
                           {u.id} · {u.eposta}
-                          {u.surucu_id ? ` · ${u.surucu_id} ${drivers.find((d) => d.id === u.surucu_id)?.ad ?? ''}` : ''}
+                          {u.rol === 'DRIVER' ? ` · ${u.zimmet_plaka ? `${u.zimmet_plaka} zimmetinde` : 'BOŞTA'}` : ''}
                         </small>
                       </span>
                     </td>
@@ -111,7 +137,7 @@ export default function Team() {
                       {last && <small className="dx-sub is-sig">409 LAST_SYSTEM_ADMIN korumalı</small>}
                     </td>
                     <td>
-                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={!admin} onChange={(v) => patch(u, { finans: v })} />
+                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={!admin || u.rol === 'SYSTEM_ADMIN'} onChange={(v) => patch(u, { finans: v })} />
                     </td>
                     <td>
                       <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={!admin} onChange={(v) => patch(u, { aktif_mi: v })} />
@@ -120,13 +146,26 @@ export default function Team() {
                     <td className="c-num c-h1 c-mono">{u.token_version}</td>
                     <td className="c-h2">{relTime(u.son_giris)}</td>
                     <td className="c-act">
-                      <button type="button" className={`dx-btn dx-btn--xs ${u.aktif_mi ? 'dx-btn--ghost' : 'dx-btn--sig'}`} onClick={() => tryLogin(u)}>
-                        OTURUM DENE
-                      </button>
+                      {u.zimmet_plaka ? (
+                        <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDriverAsset(u.zimmet_plaka)}>
+                          {u.zimmet_plaka} →
+                        </button>
+                      ) : (
+                        <button type="button" className={`dx-btn dx-btn--xs ${u.aktif_mi ? 'dx-btn--ghost' : 'dx-btn--sig'}`} onClick={() => tryLogin(u)}>
+                          OTURUM DENE
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
               })}
+              {!ekip.length && (
+                <tr>
+                  <td colSpan={7} className="dx-empty">
+                    Organizasyonda kayıtlı kullanıcı yok.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

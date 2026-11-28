@@ -4,7 +4,7 @@ import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
 import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
-import { SITES } from '../data/seed.js';
+import { SITES } from '../data/liveAdapter.js';
 import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL } from '../data/derive.js';
 import { coordStatus, COORD_REASON, MAP_BOUNDS } from '../data/geo.js';
 import { relTime } from '../data/format.js';

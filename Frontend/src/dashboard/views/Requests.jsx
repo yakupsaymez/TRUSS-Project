@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
 import { useTickets, scopeTickets, acikSayisi, TICKET_TYPES, TYPE_LABEL, STATE_LABEL } from '../data/requests.js';
@@ -9,26 +9,32 @@ import TicketPane, { TicketComposer } from './requests/TicketPane.jsx';
 const stateTone = { ACIK: 'sig', INCELENIYOR: 'amb', COZULDU: 'mute' };
 
 /**
- * /app/talepler — ADR-43 2 sütunlu Destek & Vitrin Lead Konsolu.
- * Sol: filtreli talep listesi (HATA · ONERI · DESTEK · DEMO · ILETISIM) · sağ: künye, durum, mesajlar JSONB.
- * Vitrin ⌘K terminalinden atılan talep yerel ADR-43 defteri üzerinden bu kutuya canlı düşer.
+ * /app/talepler — ADR-43 / ADR-48 2 sütunlu Canlı Destek & Vitrin Lead Konsolu.
+ * Sol: filtreli talep listesi (HATA · ONERI · DESTEK · DEMO · ILETISIM) · sağ: künye, durum, mesajlar JSONB (<= 30).
  */
 export default function Requests() {
   const { role } = useDash();
   const all = scopeTickets(role, useTickets());
   const [tur, setTur] = useState('ALL');
-  const [durum, setDurum] = useState('OPEN');
+  const [durum, setDurum] = useState('ALL');
   const [kaynak, setKaynak] = useState('ALL');
   const [q, setQ] = useState('');
   const [selRef, setSelRef] = useState(null);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(() => typeof window !== 'undefined' && window.location.search.includes('new=1'));
+
+  useEffect(() => {
+    const onOpenNew = () => setComposing(true);
+    window.addEventListener('truss:open-ticket-composer', onOpenNew);
+    return () => window.removeEventListener('truss:open-ticket-composer', onOpenNew);
+  }, []);
+
   const f = fold(q.trim());
   const rows = all.filter(
     (t) =>
       (tur === 'ALL' || t.tur === tur) &&
       (durum === 'ALL' || (durum === 'OPEN' ? t.durum !== 'COZULDU' : t.durum === durum)) &&
       (kaynak === 'ALL' || t.kaynak === kaynak) &&
-      (!f || fold(`${t.ref} ${t.ziyaretci_ad} ${t.ziyaretci_firma} ${t.ziyaretci_iletisim} ${t.mesaj}`).includes(f)),
+      (!f || fold(`${t.ref} ${t.baslik || ''} ${t.ziyaretci_ad} ${t.ziyaretci_firma} ${t.ziyaretci_iletisim} ${t.mesaj}`).includes(f)),
   );
   const sel = all.find((t) => t.ref === selRef) || rows[0] || null;
   const acik = acikSayisi(all);
@@ -50,7 +56,7 @@ export default function Requests() {
               VİTRİN <b>{all.filter((t) => t.kaynak === 'vitrin').length}</b> · UYGULAMA <b>{all.filter((t) => t.kaynak === 'uygulama').length}</b>
             </span>
             <span>
-              KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : 'ORGANİZASYON'}</b>
+              KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'TÜMÜ + VİTRİN' : 'ORGANİZASYON'}</b>
             </span>
           </>
         }
@@ -84,9 +90,9 @@ export default function Requests() {
               value={durum}
               onChange={setDurum}
               options={[
+                ['ALL', 'TÜMÜ'],
                 ['OPEN', 'AÇIK + İNCELENİYOR'],
                 ['COZULDU', 'ÇÖZÜLDÜ'],
-                ['ALL', 'TÜMÜ'],
               ]}
             />
             <Seg
@@ -129,7 +135,15 @@ export default function Requests() {
             {!rows.length && <li className="dx-empty">Bu filtrede talep yok.</li>}
           </ol>
         </Panel>
-        <div className="dx-2col__r">{composing ? <TicketComposer onDone={(ref) => (setComposing(false), ref && setSelRef(ref))} /> : sel ? <TicketPane key={sel.ref} t={sel} /> : <Panel code="REQ.00" title="Talep seçin" sub="Kutu boş" />}</div>
+        <div className="dx-2col__r">
+          {composing ? (
+            <TicketComposer onDone={(ref) => (setComposing(false), ref && setSelRef(ref))} />
+          ) : sel ? (
+            <TicketPane key={`${sel.ref}-${sel.durum}-${(sel.mesajlar || []).length}`} t={sel} />
+          ) : (
+            <Panel code="REQ.00" title="Talep seçin" sub="Kutu boş" />
+          )}
+        </div>
       </div>
     </div>
   );

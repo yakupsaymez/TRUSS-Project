@@ -14,6 +14,7 @@ router.post('/logout', authMiddleware, userController.logout);
 
 // MEVCUT KULLANICI & AYAR ROTALARI
 router.get('/me', authMiddleware, userSettingsController.getMe);
+router.patch('/me', authMiddleware, userSettingsController.updateMe);
 router.get('/settings/notifications', authMiddleware, userSettingsController.getNotificationSettings);
 router.put('/settings/notifications', authMiddleware, userSettingsController.updateNotificationSettings);
 router.get('/settings/preferences', authMiddleware, userSettingsController.getPreferences);

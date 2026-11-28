@@ -1,26 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDash } from '../../shell/context.js';
-import { Money, Field } from '../../shell/ui.jsx';
-import { consUnit, zLabel } from '../../data/derive.js';
+import { Money, Field, Tag } from '../../shell/ui.jsx';
+import { useStore } from '../../data/store.js';
+import { consUnit, zLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
 import { dayDiff, fmtDate, nf, parseNum, todayISO, addDays } from '../../data/format.js';
 import { postMeterReading, validateMeter, METER_LIMIT } from '../../data/api.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
 
-/** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç testi + yakıt dolum defteri. */
+/** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç + canlı bakım/iş emri/zimmet + yakıt defteri (finans maskeli). */
 export function MeterTab({ a }) {
   const { role, toast } = useDash();
+  const isEmirleri = useStore((s) => s.is_emirleri);
+  const zimmetDevirleri = useStore((s) => s.zimmet_devirleri);
   const today = todayISO();
-  const last = a.okumalar[a.okumalar.length - 1];
+  const last = a.okumalar[a.okumalar.length - 1] || { tarih: today, deger: a.guncel_sayac };
   const [f, setF] = useState({ tarih: today, deger: '' });
   const [out, setOut] = useState(null);
+  const [busy, setBusy] = useState(false);
   const lim = METER_LIMIT[a.sayac_turu];
   const days = Math.max(1, dayDiff(last.tarih, f.tarih || today));
   const dry = f.deger !== '' ? validateMeter(a, f) : null;
   const preview = dry && Number.isFinite(parseNum(f.deger)) ? { tarih: f.tarih, v: parseNum(f.deger), ok: dry.ok } : null;
 
-  const submit = (e) => {
+  const assetWos = isEmirleri.filter((w) => w.arac_id === a.id).slice(0, 6);
+  const assetBakims = (a.bakim_gecmisi || []).slice().reverse().slice(0, 6);
+  const assetZimmets = zimmetDevirleri.filter((z) => z.arac_id === a.id).slice(0, 5);
+
+  const submit = async (e) => {
     e.preventDefault();
-    const r = postMeterReading(role, a.id, f);
+    if (busy) return;
+    setBusy(true);
+    const r = await postMeterReading(role, a.id, f);
+    setBusy(false);
     setOut(r);
     toast(r);
     if (r.ok) setF({ tarih: today, deger: '' });
@@ -40,7 +51,7 @@ export function MeterTab({ a }) {
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>TEST</span> Kronolojik sayaç doğrulama · POST /api/araclar/{a.id}/sayac-okumalari
+          <span>SAYAÇ</span> Kronolojik sayaç doğrulama · PUT /api/araclar/{a.arac_id}
         </h3>
         <form className="dx-mform" onSubmit={submit} noValidate>
           <Field label="okuma_tarihi (UTC+3)">
@@ -49,7 +60,7 @@ export function MeterTab({ a }) {
           <Field label={`deger (${a.sayac_turu})`}>
             <input inputMode="decimal" value={f.deger} placeholder={`> ${nf(last.deger)}`} onChange={(e) => setF((x) => ({ ...x, deger: e.target.value }))} />
           </Field>
-          <button type="submit" className="dx-btn dx-btn--solid" disabled={!f.deger}>
+          <button type="submit" className="dx-btn dx-btn--solid" disabled={busy || !f.deger}>
             DOĞRULA + YAZ ↵
           </button>
         </form>
@@ -64,11 +75,8 @@ export function MeterTab({ a }) {
           <button type="button" className="dx-chip" onClick={() => preset(last.deger + lim * days * 2.4)}>
             Fiziksel sınır aşımı
           </button>
-          <button type="button" className="dx-chip" onClick={() => preset(last.deger + 10, addDays(last.tarih, -3))}>
-            Geçmiş tarihli
-          </button>
         </div>
-        <p className={`dx-verdict ${(out || dry) ? ((out || dry).ok ? 'is-ok' : `is-${(out || dry).status === 409 ? 'err' : 'err'}`) : ''}`} aria-live="polite">
+        <p className={`dx-verdict ${out || dry ? ((out || dry).ok ? 'is-ok' : 'is-err') : ''}`} aria-live="polite">
           {out ? (
             <>
               <b>
@@ -78,58 +86,100 @@ export function MeterTab({ a }) {
             </>
           ) : dry ? (
             <>
-              <b>ÖNİZLEME · {dry.status} {dry.code}</b> {dry.message}
+              <b>
+                ÖNİZLEME · {dry.status} {dry.code}
+              </b>{' '}
+              {dry.message}
             </>
           ) : (
             <>
-              Kurallar: monoton kronoloji (geri akma → <b>422</b>) · geçmiş/gelecek tarih → <b>422</b> · günlük artış ≤ {lim} {a.sayac_turu} → aşım <b>422</b> · arşiv → <b>409</b>
+              Kurallar: monoton kronoloji (geri akma → <b>422</b>) · geçmiş/gelecek tarih → <b>422</b> · günlük artış ≤ {lim} {a.sayac_turu} · arşiv → <b>409</b>
             </>
           )}
         </p>
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>DEFTER</span> Son okumalar
+          <span>BAKIM & İŞ EMRİ</span> Canlı servis sicili · finans maskeli
         </h3>
         <table className="dx-mini">
           <thead>
             <tr>
               <th>Tarih</th>
-              <th className="c-num">Değer</th>
-              <th className="c-num">Δ / gün</th>
+              <th>Tür / Başlık</th>
+              <th className="c-num">Sayaç</th>
+              <th className="c-num">Maliyet</th>
+            </tr>
+          </thead>
+          <tbody>
+            {assetWos.map((w) => (
+              <tr key={w.id}>
+                <td>{fmtDate(w.olusturma)}</td>
+                <td>
+                  <b>{w.id}</b> · {w.baslik} <Tag tone={WO_TONE[w.durum]}>{WO_LABEL[w.durum]}</Tag>
+                </td>
+                <td className="c-num">{w.bildirilen_sayac ? `${nf(w.bildirilen_sayac)} ${a.sayac_turu}` : '—'}</td>
+                <td className="c-num">
+                  <Money v={woTotal(w)} compact />
+                </td>
+              </tr>
+            ))}
+            {assetBakims.map((b) => (
+              <tr key={b.id}>
+                <td>{fmtDate(b.tarih)}</td>
+                <td>
+                  <b>{b.fatura_no}</b> · {b.bakim_tipi}
+                </td>
+                <td className="c-num">
+                  {nf(b.sayac)} {a.sayac_turu}
+                </td>
+                <td className="c-num">
+                  <Money v={b.tutar} compact />
+                </td>
+              </tr>
+            ))}
+            {!assetWos.length && !assetBakims.length && (
+              <tr>
+                <td colSpan={4} className="dx-empty">
+                  Bu varlık için bakım veya iş emri kaydı yok.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
+      <section className="dx-sub">
+        <h3 className="dx-h3">
+          <span>ZİMMET & OKUMA</span> Son sayaç ve zimmet devirleri
+        </h3>
+        <table className="dx-mini">
+          <thead>
+            <tr>
+              <th>Tarih</th>
+              <th className="c-num">Değer / Sürücü</th>
               <th>Kaynak</th>
             </tr>
           </thead>
           <tbody>
-            {a.okumalar
-              .slice(-7)
-              .reverse()
-              .map((o, i, arr) => {
-                const p = arr[i + 1];
-                const dd = p ? Math.max(1, dayDiff(p.tarih, o.tarih)) : 0;
-                return (
-                  <tr key={o.tarih + i}>
-                    <td>{fmtDate(o.tarih)}</td>
-                    <td className="c-num">
-                      {nf(o.deger)} {a.sayac_turu}
-                    </td>
-                    <td className="c-num">{p ? nf((o.deger - p.deger) / dd) : '—'}</td>
-                    <td>{o.kaynak}</td>
-                  </tr>
-                );
-              })}
-            {a.reddedilen.map((r, i) => (
-              <tr key={`r${i}`} className="is-rej">
-                <td>{fmtDate(r.tarih)}</td>
-                <td className="c-num">
-                  {nf(r.deger)} {a.sayac_turu}
-                </td>
-                <td className="c-num">REDDEDİLDİ</td>
-                <td>
-                  {r.status} {r.kod}
-                </td>
+            {assetZimmets.map((z) => (
+              <tr key={z.id}>
+                <td>{fmtDate(z.tarih)}</td>
+                <td className="c-num">{z.yeni}</td>
+                <td>{z.kaynak}</td>
               </tr>
             ))}
+            {a.okumalar
+              .slice(-5)
+              .reverse()
+              .map((o, i) => (
+                <tr key={o.tarih + i}>
+                  <td>{fmtDate(o.tarih)}</td>
+                  <td className="c-num">
+                    {nf(o.deger)} {a.sayac_turu}
+                  </td>
+                  <td>{o.kaynak}</td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </section>

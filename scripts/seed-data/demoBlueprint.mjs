@@ -129,3 +129,42 @@ export const DEMO_PARTS = [
   { vKey: 'A_EKS_1', parca_adi: 'Palet Gergi & Yürüyüş Takımı', son_degisim_km: 5600, degisim_araligi_km: 2000, dayOff: -130, maliyet: 84000, notlar: 'Sağlam (%41 kullanıldı)' },
   { vKey: 'B_TRK_1', parca_adi: 'Motor Yağı & Filtre Seti', son_degisim_km: 140000, degisim_araligi_km: 60000, dayOff: -40, maliyet: 11500, notlar: 'ORG-B izolasyon kaydı' },
 ];
+
+export async function seedDemoVaultAndNotifications(client, { orgIds, userIds, aracIds, woIds, muayeneIds, latestBakimByVKey, today, writeLocalObjectFn }) {
+  const ym = today.slice(0, 7);
+  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntruss-demo-vault\n%%EOF\n');
+  const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+  const docs = [
+    { orgId: orgIds.ORG_A, aracId: aracIds.A_TRK_1, varlik_tipi: 'bakim', varlik_id: latestBakimByVKey.A_TRK_1, uuid: '00000000-0000-4000-8000-000000000101', ext: 'pdf', ad: 'actros-180k-agir-bakim-faturasi.pdf', mime: 'application/pdf', buf: pdfBytes, userId: userIds.FM_FIN_A },
+    { orgId: orgIds.ORG_A, aracId: aracIds.A_TRK_2, varlik_tipi: 'is_emri', varlik_id: woIds[0], uuid: '00000000-0000-4000-8000-000000000102', ext: 'pdf', ad: 'fh500-on-aks-fren-ekspertiz.pdf', mime: 'application/pdf', buf: pdfBytes, userId: userIds.FM_FIN_A },
+    { orgId: orgIds.ORG_A, aracId: aracIds.A_TRK_1, varlik_tipi: 'zimmet', varlik_id: muayeneIds[0], uuid: '00000000-0000-4000-8000-000000000103', ext: 'jpg', ad: 'gebze-teslim-muayene-on-gorunum.jpg', mime: 'image/jpeg', buf: jpgBytes, userId: userIds.DRV_KM_A },
+    { orgId: orgIds.ORG_B, aracId: aracIds.B_TRK_1, varlik_tipi: 'is_emri', varlik_id: woIds[5], uuid: '00000000-0000-4000-8000-000000000201', ext: 'pdf', ad: 'orgb-bursa-servis-raporu.pdf', mime: 'application/pdf', buf: pdfBytes, userId: userIds.FM_B },
+  ];
+  for (const d of docs) {
+    const key = `org_${d.orgId}/${d.varlik_tipi}/${ym}/${d.uuid}.${d.ext}`;
+    await client.query(
+      `INSERT INTO belge_kasasi (org_id, arac_id, varlik_tipi, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, durum, yukleyen_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'aktif',$9)`,
+      [d.orgId, d.aracId, d.varlik_tipi, d.varlik_id, key, d.ad, d.mime, d.buf.byteLength, d.userId]
+    );
+    if (d.varlik_tipi === 'bakim' && d.varlik_id) {
+      await client.query('UPDATE bakimlar SET belge_url = $1 WHERE bakim_id = $2', [key, d.varlik_id]);
+    }
+    if (typeof writeLocalObjectFn === 'function') await writeLocalObjectFn(key, d.buf);
+  }
+
+  const notifs = [
+    [userIds.ADMIN_A, orgIds.ORG_A, aracIds.A_TRK_2, 'belge', 'kritik', 'evrak:muayene:33TRS202', '33 TRS 202 muayene vadesi geçti', 'Mersin Liman Sahası çekicisinin muayene süresi 6 gün aşıldı.', '/app/takvim'],
+    [userIds.ADMIN_A, orgIds.ORG_A, aracIds.A_EKS_1, 'parca', 'uyari', 'parca:hidrolik:06TRS601', '06 TRS 601 hidrolik filtre kritik eşikte', 'Kalan ömür 20 SMH (%96 kullanım).', '/app/parcalar'],
+    [userIds.FM_NOFIN_A, orgIds.ORG_A, aracIds.A_KMY_1, 'sistem', 'uyari', 'is_emri:serviste:27TRS505', '27 TRS 505 serviste işlem görüyor', 'Şanzıman basınç sensörü iş emri devam ediyor.', '/app/is-emirleri'],
+    [userIds.DRV_KM_A, orgIds.ORG_A, aracIds.A_TRK_1, 'belge', 'uyari', 'evrak:sigorta:34TRS101', '34 TRS 101 trafik sigortası yaklaşıyor', 'Zimmetli aracınızın sigorta bitişine 11 gün kaldı.', '/app/takvim'],
+  ];
+  for (const n of notifs) {
+    await client.query(
+      `INSERT INTO bildirim_olaylari (user_id, org_id, arac_id, kategori, seviye, referans_anahtar, baslik, mesaj, link_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (user_id, kategori, referans_anahtar) DO NOTHING`,
+      n
+    );
+  }
+  return { belgeler: docs.length, bildirimler: notifs.length };
+}

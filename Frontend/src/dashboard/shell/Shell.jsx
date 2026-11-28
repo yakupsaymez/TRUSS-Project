@@ -4,6 +4,8 @@ import { useDash, VIEWS } from './context.js';
 import { ROLES, scopeAssets } from '../data/rbac.js';
 import { useStore } from '../data/store.js';
 import { assetLabel } from '../data/derive.js';
+import { scopeTickets } from '../data/requests.js';
+import { markNotificationReadLive, markAllNotificationsReadLive } from '../data/useCommandMutations.js';
 import { fold } from '../../lib/rand.js';
 
 /** Sol mekanik ray (mobilde alt sekme şeridi). */
@@ -60,14 +62,16 @@ export function Rail({ openTickets }) {
   );
 }
 
-/** ⌘K komut paleti: görünümler, eylemler, rol, varlık araması (Türkçe katlamalı eşleşme). */
+/** ⌘K komut paleti: canlı görünümler, plakalar, talepler, bildirimler ve hızlı aksiyonlar. */
 export function CommandPalette({ open, onClose }) {
   return open ? <PaletteBox onClose={onClose} /> : null;
 }
 
 function PaletteBox({ onClose }) {
-  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance, logout } = useDash();
+  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance, logout, toast } = useDash();
   const assets = useStore((s) => s.assets);
+  const bildirimler = useStore((s) => s.bildirimler);
+  const talepler = useStore((s) => s.talepler);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const inputRef = useRef(null);
@@ -79,19 +83,54 @@ function PaletteBox({ onClose }) {
   }, []);
 
   const items = useMemo(() => {
+    const unread = (bildirimler || []).filter((b) => !b.okundu_mu);
+    const openNewTicket = () => {
+      go('talepler');
+      setTimeout(() => window.dispatchEvent(new CustomEvent('truss:open-ticket-composer')), 60);
+    };
     const base = [
       ...VIEWS.map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
+      { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
+      ...(unread.length > 0
+        ? [{ grp: 'EYLEM', id: 'a-notif-all', t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
+        : []),
+      { grp: 'EYLEM', id: 'a-kvkk', t: '6698 KVKK & Yasal Aydınlatma', hint: '/kvkk', run: () => navigate('/kvkk') },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
       ...(logout ? [{ grp: 'EYLEM', id: 'a-logout', t: 'Güvenli çıkış yap', hint: 'POST /api/users/logout', run: () => logout() }] : []),
-      ...ROLES.map((r) => ({ grp: 'ROL', id: `r-${r.rol}`, t: `${r.etiket} · ${r.alt}`, hint: 'token_version++', run: () => setRoleId(r.rol) })),
-      { grp: 'ROL', id: 'r-fin', t: `hasFinanceAccess → ${!finance}`, hint: finance ? 'FİNANS KİLİTLE' : 'FİNANS AÇ', run: () => setFinance(!finance) },
+      ...ROLES.map((r) => ({ grp: 'ROL', id: `r-${r.rol}`, t: `${r.etiket} · ${r.alt}`, hint: 'JWT kilitli', run: () => setRoleId(r.rol) })),
+      { grp: 'ROL', id: 'r-fin', t: `hasFinanceAccess → ${!finance}`, hint: finance ? 'FİNANS AÇIK' : 'FİNANS KİLİTLİ', run: () => setFinance(!finance) },
     ];
-    const veh = scopeAssets(role, assets).map((a) => ({ grp: 'VARLIK', id: a.id, t: `${a.kod} · ${assetLabel(a)}`, hint: `${a.sinif.ad} · ${a.saha.ad}`, run: () => openVehicle(a.id) }));
+    const veh = scopeAssets(role, assets).map((a) => ({
+      grp: 'VARLIK',
+      id: a.id,
+      t: `${a.kod} · ${a.marka_model}`,
+      hint: `${a.sinif.ad} · ${a.saha.ad} · ${assetLabel(a)}`,
+      run: () => openVehicle(a.id),
+    }));
+    const notifs = (bildirimler || []).slice(0, 6).map((b) => ({
+      grp: 'BİLDİRİM',
+      id: `ntf-${b.bildirim_id}`,
+      t: b.baslik,
+      hint: b.okundu_mu ? 'OKUNDU' : `OKUNMADI · ${b.seviye.toUpperCase()}`,
+      run: async () => {
+        if (!b.okundu_mu) await markNotificationReadLive(b.bildirim_id);
+        if (b.arac_id) openVehicle(b.arac_id);
+        else if (b.link_url) navigate(b.link_url);
+      },
+    }));
+    const reqs = scopeTickets(role, talepler).slice(0, 6).map((t) => ({
+      grp: 'TALEP',
+      id: `req-${t.ref}`,
+      t: `${t.ref} · ${t.ziyaretci_ad}`,
+      hint: `${t.tur} · ${t.durum}`,
+      run: () => go('talepler'),
+    }));
+
     const f = fold(q.trim());
-    if (!f) return [...base, ...veh.slice(0, 5)];
-    return [...base, ...veh].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 16);
-  }, [q, assets, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance, logout]);
+    if (!f) return [...veh.slice(0, 5), ...notifs.slice(0, 3), ...base.slice(0, 12)];
+    return [...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
+  }, [q, assets, bildirimler, talepler, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance, logout, toast]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });
@@ -127,7 +166,7 @@ function PaletteBox({ onClose }) {
               setSel(0);
             }}
             onKeyDown={onKey}
-            placeholder="Görünüm, eylem, rol ya da araç kodu / plaka…"
+            placeholder="Plaka (34 TRS 101), görünüm, talep (TRS-), bildirim veya eylem…"
             aria-label="Komut ara"
             aria-activedescendant={items[sel] ? `pal-${items[sel].id}` : undefined}
             aria-controls="dx-pal-list"

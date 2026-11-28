@@ -31,7 +31,7 @@ export const PERM_CATALOG = [
 
 const PERMS = {
   SYSTEM_ADMIN: ['*'],
-  FLEET_MANAGER: ['arac.oku', 'arac.yaz', 'zimmet.devret', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar', 'talep.ac', 'talep.yonet', 'ekip.oku'],
+  FLEET_MANAGER: ['arac.oku', 'arac.yaz', 'zimmet.devret', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar', 'talep.ac', 'ekip.oku'],
   DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
 };
 
