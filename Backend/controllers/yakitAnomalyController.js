@@ -15,7 +15,7 @@ const listQuerySchema = Joi.object({
 });
 
 const updateBodySchema = Joi.object({
-  durum: Joi.string().valid('incelendi', 'yoksayildi').required(),
+  durum: Joi.string().valid('acik', 'incelendi', 'yoksayildi').required(),
   inceleme_notu: Joi.string().trim().max(500).allow('', null).optional(),
 });
 
@@ -110,6 +110,14 @@ const getYakitAnomalileri = async (req, res) => {
 const scanYakitAnomalileri = async (req, res) => {
   try {
     const { taranan_kayit, yeni_anomali } = await scanAccessibleFuelAnomalies(req.user, { gun: 90 });
+    await logAuditEvent(req, {
+      eylem: 'ANOMALI_TARAMASI',
+      varlik_tipi: 'yakit_anomali',
+      varlik_id: null,
+      org_id: req.user.org_id,
+      ozet: `90 günlük yakıt anomali taraması tamamlandı (${taranan_kayit} kayıt, ${yeni_anomali} yeni anomali).`,
+      detay: { gun: 90, taranan_kayit, yeni_anomali },
+    });
     return res.status(200).json({
       message: 'Yakıt anomali taraması tamamlandı',
       taranan_kayit,
@@ -144,10 +152,10 @@ const updateYakitAnomaliDurum = async (req, res) => {
     const notDegeri = value.inceleme_notu ? value.inceleme_notu : null;
     const result = await pool.query(
       `UPDATE yakit_anomalileri ya
-       SET durum = $1,
+       SET durum = $1::varchar,
            inceleme_notu = $2,
-           inceleyen_user_id = $3,
-           inceleme_tarihi = NOW()
+           inceleyen_user_id = CASE WHEN $1::varchar = 'acik' THEN NULL ELSE $3::int END,
+           inceleme_tarihi = CASE WHEN $1::varchar = 'acik' THEN NULL ELSE NOW() END
        FROM araclar a
        WHERE ya.arac_id = a.arac_id
          AND ya.anomali_id = $4

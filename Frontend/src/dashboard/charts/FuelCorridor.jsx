@@ -4,6 +4,7 @@ import { Money, Seg } from '../shell/ui.jsx';
 import { useSize, lin, px, clamp, localPoint } from './geom.js';
 import { fillsFlat, consUnit, sapmaLabel, assetLabel } from '../data/derive.js';
 import { addDays, dayDiff, fmtDate, fmtShort, nf, parseDay } from '../data/format.js';
+import FuelAnomalyRail from '../components/drawers/FuelAnomalyRail.jsx';
 
 const PCT_MIN = -60;
 const PCT_MAX = 80;
@@ -48,13 +49,6 @@ export default function FuelCorridor({ assets, today }) {
     [fills]
   );
   const unmappedCount = fills.length - plottable.length;
-  const openAnomalies = useMemo(
-    () => fills
-      .filter((f) => f.aktif_anomali === true)
-      .sort((a, b) => Number(b.sapma_yuzdesi ?? 0) - Number(a.sapma_yuzdesi ?? 0)),
-    [fills]
-  );
-  const hi = openAnomalies.length;
 
   const mobile = w < 560;
   const H = mobile ? 260 : 300;
@@ -238,28 +232,7 @@ export default function FuelCorridor({ assets, today }) {
             </div>
           )}
         </div>
-        <aside className="dx-susp">
-          <header className="dx-susp__h">
-            <span>AÇIK ANOMALİLER</span>
-            <b className={hi ? 'is-sig' : ''}>{String(hi).padStart(2, '0')}</b>
-            <small>durum = acik · beklenen eşik aşımı</small>
-          </header>
-          <ol className="dx-susp__list">
-            {openAnomalies.slice(0, 12).map((f) => (
-              <li key={f.id}>
-                <button type="button" className={`is-hi ${hot === f.id ? 'is-on' : ''}`} onClick={() => open(f)} onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)}>
-                  <b>{f.asset.kod}</b>
-                  <span>{fmtShort(f.tarih)}</span>
-                  <span>
-                    {f.tuketim != null ? nf(f.tuketim, 1) : nf(f.litre, 1)} <i>{f.tuketim != null ? consUnit(f.asset) : 'L'}</i>
-                  </span>
-                  <em>{sapmaLabel(f.sapma_yuzdesi)}</em>
-                </button>
-              </li>
-            ))}
-            {!openAnomalies.length && <li className="dx-empty">Açık yakıt anomalisi yok.</li>}
-          </ol>
-        </aside>
+        <FuelAnomalyRail assets={assets} fills={fills} mode={mode} hot={hot} setHot={setHot} />
       </div>
     </div>
   );

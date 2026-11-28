@@ -111,7 +111,7 @@ export function createEmptyLiveState(user = null, today = todayISO(), orgRow = n
   return {
     live: true, liveReady: false, loadError: null, today, months: monthsBack(today, 12),
     mapBounds: TR_BOUNDS, sites: [], assets: [], drivers: [], belgeler: [],
-    hareketler: [], yakitToplam: 0, bakimToplam: 0, genelOzet: null, aylikTrend: [],
+    hareketler: [], anomaliler: [], yakitToplam: 0, bakimToplam: 0, genelOzet: null, aylikTrend: [],
     zimmet_devirleri: [], is_emirleri: [], woSeq: 1, ekip: [], talepler: [], bildirimler: [],
     tokenVersion: Number(user?.token_version ?? 0),
     org: adaptOrganization(orgRow, user),
@@ -163,7 +163,15 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
         y, prev, id, sayac_turu, guncel_sayac, hedef, fin, anomEntry: anomByYakit.get(Number(y.yakit_id)),
       });
       rawFills.push(fillObj);
-      hareketler.push({ id: fillObj.id, tarih: fillObj.tarih, arac_id: id, kod: row.plaka, tur: 'YAKIT', aciklama: String(y.notlar || y.yakit_tipi || 'Yakıt alımı'), miktar: fillObj.litre, birim: 'L', sayac: fillObj.sayac, tutar: tutarVal, belge_no: y.fatura_no || `YKT-${y.yakit_id}`, kaynak: y.olusturan_ad || 'sistem' });
+      hareketler.push({
+        id: fillObj.id, yakit_id: Number(y.yakit_id), tarih: fillObj.tarih, arac_id: id, arac_num_id: numId,
+        kod: row.plaka, sayac_tipi: sayac_turu, arsivlendi_mi: Boolean(row.arsivlendi_mi), tur: 'YAKIT',
+        aciklama: String(y.notlar || y.yakit_tipi || 'Yakıt alımı'), miktar: fillObj.litre, birim: 'L',
+        sayac: fillObj.sayac, km_raw: y.km != null ? Number(y.km) : null, tutar: tutarVal,
+        belge_no: y.fatura_no || `YKT-${y.yakit_id}`, fatura_no: y.fatura_no || '',
+        yakit_tipi: y.yakit_tipi || '', notlar: y.notlar || '', istasyon: fillObj.istasyon,
+        belge_url: fin ? (y.belge_url || null) : null, kaynak: y.olusturan_ad || 'sistem',
+      });
       const mb = monthAgg.get(ym);
       if (mb) { mb.litre += lit; if (fin && tutarVal != null) mb.yakit += tutarVal; if (delta > 0) mb.kullanim += delta; if (kmVal > 0) { mb.minK = Math.min(mb.minK, kmVal); mb.maxK = Math.max(mb.maxK, kmVal); } }
     }
@@ -255,6 +263,7 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
   return {
     ...base,
     liveReady: true, loadError: null, sites,
+    anomaliler: fin ? anomRows : [],
     yakitToplam: Number(raw.yakitToplam ?? yakitRows.length),
     bakimToplam: Number(raw.bakimToplam ?? bakimRows.length),
     genelOzet: fin && raw.genelOzet ? raw.genelOzet : null,

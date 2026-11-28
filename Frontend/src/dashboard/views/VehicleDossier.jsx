@@ -64,7 +64,7 @@ function DossierBody({ a, S, state, onClose }) {
           </Suspense>
         )}
         {tab === 'parca' && <WearMicrometer parts={partsFlat([active])} limit={50} showAsset={false} />}
-        {tab === 'yakit' && <FuelTab a={active} focus={state.fill} />}
+        {tab === 'yakit' && <FuelTab a={active} focus={state.fill} onHistorySaved={reloadHistory} />}
       </div>
     </>
   );

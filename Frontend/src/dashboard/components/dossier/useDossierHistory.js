@@ -90,7 +90,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
     setError(null);
     loadAll();
     const unsub = subscribeDataChanged(
-      [DATA_SCOPES.VEHICLE, DATA_SCOPES.MOVEMENT, DATA_SCOPES.COMPONENT, DATA_SCOPES.DOCUMENT, DATA_SCOPES.WORK_ORDER, DATA_SCOPES.HANDOVER],
+      [DATA_SCOPES.VEHICLE, DATA_SCOPES.MOVEMENT, DATA_SCOPES.FUEL_ANOMALY, DATA_SCOPES.COMPONENT, DATA_SCOPES.DOCUMENT, DATA_SCOPES.WORK_ORDER, DATA_SCOPES.HANDOVER],
       () => { loadAll(); }
     );
     return () => {

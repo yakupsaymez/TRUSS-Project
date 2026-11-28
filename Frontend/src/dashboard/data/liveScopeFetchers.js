@@ -168,16 +168,19 @@ export const SCOPE_FETCHERS = Object.freeze({
   [DATA_SCOPES.HANDOVER]: (c, cfg, g) => Promise.all([loadZimmetler(c, cfg), loadAraclar(c, cfg), loadIsEmirleri(c, cfg), loadAdminTeam(c, cfg, g)]),
   [DATA_SCOPES.COMPONENT]: (c, cfg) => Promise.all([loadParcalar(c, cfg), loadAraclar(c, cfg)]),
   [DATA_SCOPES.WORK_ORDER]: (c, cfg, g) => Promise.all([loadIsEmirleri(c, cfg), loadAraclar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
-  [DATA_SCOPES.MOVEMENT]: (c, cfg, g) => Promise.all([loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadAraclar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+  [DATA_SCOPES.MOVEMENT]: (c, cfg, g, detail) =>
+    detail?.entity === 'yakit'
+      ? Promise.all([loadYakitlar(c, cfg), loadAraclar(c, cfg), loadFinansAnalytics(c, cfg, g)])
+      : Promise.all([loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadAraclar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
   [DATA_SCOPES.FUEL_ANOMALY]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
   [DATA_SCOPES.BUDGET]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
   [DATA_SCOPES.VEHICLE]: (c, cfg, g) => Promise.all([loadAraclar(c, cfg), loadParcalar(c, cfg), loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadFinansAnalytics(c, cfg, g)]),
 });
 
-export async function runScopedLiveFetch(scope, rawCache, user, signal) {
+export async function runScopedLiveFetch(scope, rawCache, user, signal, detail = null) {
   const gates = getRoleGates(user);
   const cfg = { signal, silent403: true };
   const fn = SCOPE_FETCHERS[scope] || SCOPE_FETCHERS.ALL;
-  await fn(rawCache, cfg, gates);
+  await fn(rawCache, cfg, gates, detail);
   return rawCache;
 }

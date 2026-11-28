@@ -27,6 +27,13 @@ const resolveFaturaNo = (explicitFaturaNo, rawNotlar) => {
 
 const normalizeBelgeUrl = (raw) => String(raw || '').trim() || null;
 
+const resolveNotlarAndStation = (rawIstasyon, rawNotlar) => {
+  const st = typeof rawIstasyon === 'string' ? rawIstasyon.trim() : '';
+  if (!st) return rawNotlar || null;
+  if (!rawNotlar) return st;
+  return String(rawNotlar).includes(st) ? String(rawNotlar) : `${st} · ${rawNotlar}`;
+};
+
 const validateCalendarDate = (tarih) => {
   const gun = tarihStr(tarih);
   if (!gun) throw new AppError(400, 'INVALID_DATE', 'Geçersiz tarih formatı.');
@@ -35,10 +42,10 @@ const validateCalendarDate = (tarih) => {
 };
 
 const createYakitTx = async (client, actor, input) => {
-  const { arac_id: aracId, yakit_tipi, tarih, litre, tutar, km, notlar } = input;
+  const { arac_id: aracId, yakit_tipi, tarih, litre, tutar, km, notlar, istasyon } = input;
   const gun = validateCalendarDate(tarih);
   const sayisalKm = km !== undefined && km !== '' && km !== null ? Number(km) : null;
-  const notlarDegeri = notlar || null;
+  const notlarDegeri = resolveNotlarAndStation(istasyon, notlar);
   const faturaNo = resolveFaturaNo(input.fatura_no, notlarDegeri);
   const belgeUrl = normalizeBelgeUrl(input.belge_url);
   const olusturanUserId = actor?.user_id || null;
@@ -163,11 +170,11 @@ const updateYakitTx = async (client, actor, input) => {
   });
 
   const canFinance = hasFinanceAccess(actor);
-  if (canFinance && (tutar === undefined || tutar === null || !Number.isFinite(Number(tutar)) || Number(tutar) <= 0)) {
+  if (canFinance && (tutar === undefined || tutar === null || tutar === '' || !Number.isFinite(Number(tutar)) || Number(tutar) <= 0)) {
     throw new AppError(400, 'INVALID_AMOUNT', 'Geçerli bir tutar belirtilmelidir.');
   }
   const nextTutar = canFinance ? Number(tutar) : existing.tutar;
-  const notlarDegeri = notlar || null;
+  const notlarDegeri = resolveNotlarAndStation(input.istasyon, notlar);
   const faturaNo = canFinance
     ? (input.fatura_no !== undefined ? resolveFaturaNo(input.fatura_no, notlarDegeri) : (extractFaturaFromNotlar(notlarDegeri) ?? mevcutFaturaNo))
     : mevcutFaturaNo;
@@ -179,40 +186,18 @@ const updateYakitTx = async (client, actor, input) => {
     `UPDATE yakitlar
      SET arac_id = $1, yakit_tipi = $2, tarih = $3, litre = $4, tutar = $5,
          km = $6, notlar = $7, fatura_no = $8, belge_url = $9
-     WHERE yakit_id = $10
-     RETURNING *`,
-    [
-      hedefAracId,
-      yakit_tipi || null,
-      gun,
-      litre,
-      nextTutar,
-      normKm,
-      notlarDegeri,
-      faturaNo,
-      belgeUrl,
-      yakitId,
-    ]
+     WHERE yakit_id = $10 RETURNING *`,
+    [hedefAracId, yakit_tipi || null, gun, litre, nextTutar, normKm, notlarDegeri, faturaNo, belgeUrl, yakitId]
   );
 
   if (normKm !== null) {
     await syncVehicleMeterTx(client, actor, { aracId: hedefAracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'YAKIT', notlar: notlarDegeri, lockedArac: hedefArac });
   }
-  await aracSayaciniSenkronizeEt(client, {
-    aracId: hedefAracId,
-    eskiKm: kaynakAracId === hedefAracId ? eskiKm : null,
-  });
-  if (kaynakAracId !== hedefAracId) {
-    await aracSayaciniSenkronizeEt(client, { aracId: kaynakAracId, eskiKm });
-  }
+  await aracSayaciniSenkronizeEt(client, { aracId: hedefAracId, eskiKm: kaynakAracId === hedefAracId ? eskiKm : null });
+  if (kaynakAracId !== hedefAracId) await aracSayaciniSenkronizeEt(client, { aracId: kaynakAracId, eskiKm });
   await bindSingleDocumentTx(client, actor, {
-    aracId: hedefAracId,
-    orgId: hedefArac.org_id,
-    varlikTipi: 'yakit',
-    varlikId: yakitId,
-    nextKey: belgeUrl,
-    prevKey: mevcutBelgeUrl,
-    kaynakAracId,
+    aracId: hedefAracId, orgId: hedefArac.org_id, varlikTipi: 'yakit', varlikId: yakitId,
+    nextKey: belgeUrl, prevKey: mevcutBelgeUrl, kaynakAracId,
   });
 
   const auditCtx = {
@@ -227,41 +212,46 @@ const deleteYakitTx = async (client, actor, input) => {
   const yakitId = Number(input.yakitId ?? input.yakit_id);
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const preQ = await client.query(
-    `SELECT y.yakit_id, y.arac_id
-     FROM yakitlar y
-     INNER JOIN araclar a ON y.arac_id = a.arac_id
-     WHERE y.yakit_id = $1 AND (${clause})`,
+    `SELECT y.yakit_id, y.arac_id FROM yakitlar y INNER JOIN araclar a ON y.arac_id = a.arac_id WHERE y.yakit_id = $1 AND (${clause})`,
     [yakitId, ...params]
   );
-  if (preQ.rowCount === 0) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi');
-  }
+  if (preQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
 
   const aracId = Number(preQ.rows[0].arac_id);
   const aracLockQ = await client.query(
-    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause})
-     FOR UPDATE OF a`,
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
-  if (aracLockQ.rowCount === 0) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi');
-  }
+  if (aracLockQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
   const hedefArac = aracLockQ.rows[0];
   assertNotArchived(hedefArac, 'yakıt kaydı', 'silinemez');
 
   const yakitLockQ = await client.query(
-    `SELECT y.yakit_id, y.arac_id, y.km, y.tarih, y.litre, y.tutar
-     FROM yakitlar y
-     WHERE y.yakit_id = $1 AND y.arac_id = $2
-     FOR UPDATE`,
+    `SELECT y.yakit_id, y.arac_id, y.km, y.tarih, y.litre, y.tutar FROM yakitlar y WHERE y.yakit_id = $1 AND y.arac_id = $2 FOR UPDATE`,
     [yakitId, aracId]
   );
-  if (yakitLockQ.rowCount === 0) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi');
-  }
+  if (yakitLockQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
   const row = { ...yakitLockQ.rows[0], plaka: hedefArac.plaka, org_id: hedefArac.org_id };
+
+  const linkedQ = await client.query(
+    `SELECT
+       (SELECT COUNT(*)::int FROM belge_kasasi WHERE varlik_tipi = 'yakit' AND varlik_id = $1 AND durum = 'aktif') AS aktif_belge,
+       (SELECT COUNT(*)::int FROM yakit_anomalileri WHERE yakit_id = $1 AND durum IN ('incelendi', 'yoksayildi')) AS denetlenmis_anomali`,
+    [yakitId]
+  );
+  const aktifBelge = Number(linkedQ.rows[0]?.aktif_belge || 0);
+  const denetlenmisAnomali = Number(linkedQ.rows[0]?.denetlenmis_anomali || 0);
+  if (aktifBelge > 0 || denetlenmisAnomali > 0) {
+    const msg = aktifBelge > 0
+      ? 'Bu yakıt fişine bağlı aktif kasa belgesi bulunduğu için silinemez. Önce bağlı kasa fişini kaldırın.'
+      : 'Resmi inceleme veya yoksayma kararı bulunan yakıt fişi silinemez.';
+    throw new AppError(409, 'FUEL_HAS_LINKED_RECORDS', msg, {
+      aktif_belge_sayisi: aktifBelge,
+      denetlenmis_anomali_sayisi: denetlenmisAnomali,
+    });
+  }
+
+  await client.query("DELETE FROM yakit_anomalileri WHERE yakit_id = $1 AND durum = 'acik'", [yakitId]);
   await purgeShadowMeterReadingTx(client, { aracId, kaynak: 'YAKIT', okumaTarihi: row.tarih, sayacDegeri: row.km });
   await softDeleteEntityDocumentsTx(client, { varlikTipi: 'yakit', varlikId: yakitId });
   await client.query('DELETE FROM yakitlar WHERE yakit_id = $1', [yakitId]);
@@ -271,10 +261,7 @@ const deleteYakitTx = async (client, actor, input) => {
     row,
     anomalyCtx: null,
     auditCtx: {
-      eylem: 'YAKIT_SILINDI',
-      varlik_tipi: 'yakit',
-      varlik_id: yakitId,
-      org_id: row.org_id,
+      eylem: 'YAKIT_SILINDI', varlik_tipi: 'yakit', varlik_id: yakitId, org_id: row.org_id,
       ozet: `${row.plaka} plakalı aracın ${row.tarih} tarihli yakıt kaydı silindi.`,
       detay: { plaka: row.plaka, tarih: row.tarih, litre: row.litre, tutar: row.tutar },
     },

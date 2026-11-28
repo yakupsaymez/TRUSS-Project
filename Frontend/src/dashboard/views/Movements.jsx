@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
 import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
-import { scopeAssets, can } from '../data/rbac.js';
+import { scopeAssets, can, canCreateFuel, canManageFuel } from '../data/rbac.js';
 import { sapmaLabel } from '../data/derive.js';
 import { fmtDate, nf, moneyCell, addDays } from '../data/format.js';
 import { toCSV, downloadCSV, LEDGER_HEADERS } from '../data/csv.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 import LedgerImport from './movements/LedgerImport.jsx';
+
+const LazyFuelEntryDrawer = lazy(() => import('../components/drawers/FuelEntryDrawer.jsx'));
+const LazyFuelDeleteModal = lazy(() => import('../components/drawers/FuelDeleteModal.jsx'));
 
 const TURLER = [
   ['ALL', 'TÜMÜ'],
@@ -55,7 +58,12 @@ export default function Movements() {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [impOpen, setImpOpen] = useState(false);
+  const [fuelDrawer, setFuelDrawer] = useState(null);
+  const [fuelDeleteTarget, setFuelDeleteTarget] = useState(null);
   const canImport = can(role, 'hareket.ice_aktar');
+  const writableAssets = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
+  const showFuelCreate = canCreateFuel(role) && writableAssets.length > 0;
+  const showFuelManage = canManageFuel(role);
   const from = range === 'ALL' ? '0000' : addDays(S.today, -Number(range));
   const f = fold(q.trim());
   const rows = all.filter((r) => (tur === 'ALL' || r.tur === tur) && r.tarih >= from && (!onlyFlag || r.flag) && (!f || fold(`${r.kod} ${r.aciklama} ${r.belge_no}`).includes(f)));
@@ -96,8 +104,18 @@ export default function Movements() {
         bodyClass="dx-pb--flush"
         actions={
           <div className="dx-ph__a">
+            {showFuelCreate && (
+              <button
+                type="button"
+                data-testid="btn-open-fuel-create"
+                className="dx-btn dx-btn--xs dx-btn--solid"
+                onClick={() => setFuelDrawer({ key: `create-${Date.now()}`, mode: 'create', entry: null })}
+              >
+                + YAKIT FİŞİ
+              </button>
+            )}
             {canImport && (
-              <button type="button" data-testid="open-ledger-import-btn" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setImpOpen(true)}>
+              <button type="button" data-testid="open-ledger-import-btn" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => setImpOpen(true)}>
                 + İÇE AKTAR
               </button>
             )}
@@ -140,6 +158,7 @@ export default function Movements() {
                 <th className="c-num">Tutar</th>
                 <th className="c-h2">Belge</th>
                 <th>Bayrak</th>
+                {showFuelManage && <th className="c-act"><span className="dx-sr">Eylem</span></th>}
               </tr>
             </thead>
             <tbody>
@@ -161,11 +180,37 @@ export default function Movements() {
                   <td className="c-num">{r.tur === 'YAKIT' || r.tur === 'BAKIM' || r.tutar != null ? <Money v={r.tutar} compact /> : <span className="dx-dim">—</span>}</td>
                   <td className="c-h2 c-mono">{r.belge_no}</td>
                   <td>{r.flag ? <Tag tone="sig">{r.flag}</Tag> : <span className="dx-dim">—</span>}</td>
+                  {showFuelManage && (
+                    <td className="c-act" onClick={(e) => e.stopPropagation()}>
+                      {r.tur === 'YAKIT' && r.yakit_id && !r.arsivlendi_mi ? (
+                        <span className="dx-vault__d">
+                          <button
+                            type="button"
+                            className="dx-btn dx-btn--xs dx-btn--line"
+                            onClick={() => setFuelDrawer({ key: `edit-${r.yakit_id}-${Date.now()}`, mode: 'edit', entry: r })}
+                            data-testid="btn-edit-fuel-row"
+                          >
+                            DÜZENLE
+                          </button>
+                          <button
+                            type="button"
+                            className="dx-btn dx-btn--xs dx-btn--ghost"
+                            onClick={() => setFuelDeleteTarget(r)}
+                            data-testid="btn-delete-fuel-row"
+                          >
+                            SİL
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="dx-dim">—</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
               {!rows.length && (
                 <tr>
-                  <td colSpan={9} className="dx-empty">
+                  <td colSpan={showFuelManage ? 10 : 9} className="dx-empty">
                     Filtreyle eşleşen hareket yok.
                   </td>
                 </tr>
@@ -185,6 +230,29 @@ export default function Movements() {
         {impOpen && <LedgerImport assets={assets} today={S.today} onDone={() => setImpOpen(false)} />}
       </Drawer>
       {!impOpen && <LedgerImport assets={assets} today={S.today} />}
+      {fuelDrawer && (
+        <Suspense fallback={null}>
+          <LazyFuelEntryDrawer
+            key={fuelDrawer.key}
+            open={Boolean(fuelDrawer)}
+            mode={fuelDrawer.mode}
+            assets={writableAssets}
+            lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null}
+            entry={fuelDrawer.entry}
+            onClose={() => setFuelDrawer(null)}
+          />
+        </Suspense>
+      )}
+      {fuelDeleteTarget && (
+        <Suspense fallback={null}>
+          <LazyFuelDeleteModal
+            key={`del-${fuelDeleteTarget.yakit_id}`}
+            entry={fuelDeleteTarget}
+            open={Boolean(fuelDeleteTarget)}
+            onClose={() => setFuelDeleteTarget(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

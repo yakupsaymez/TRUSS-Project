@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Money, Field, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
-import { consUnit, sapmaLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
+import { WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
 import { fmtDate, nf, todayIso } from '../../data/format.js';
 import { postMeterReading, validateMeter, fetchVehicleMeterHistory, METER_LIMIT } from '../../data/api.js';
 import { parseMeterValue, compareTr } from '../../lib/parseMeter.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
+
+export { FuelTab } from '../../components/dossier/DossierFuelSection.jsx';
 
 /** Teknik Araç Dosyası defter sekmeleri: kronolojik sayaç + canlı bakım/iş emri/zimmet + yakıt defteri (finans maskeli). */
 export function MeterTab({ a, onHistorySaved }) {
@@ -185,71 +187,6 @@ export function MeterTab({ a, onHistorySaved }) {
           </tbody>
         </table>
       </section>
-    </div>
-  );
-}
-
-export function FuelTab({ a, focus }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    if (focus) ref.current?.querySelector(`[data-fill="${focus}"]`)?.scrollIntoView({ block: 'center' });
-  }, [focus]);
-  const rows = a.dolumlar.slice().reverse();
-  return (
-    <div className="dx-stack" ref={ref}>
-      <p className="dx-axcap">
-        Hedef tüketim <b>{a.sinif.baz != null ? `${nf(a.sinif.baz, 1)} ${consUnit(a)}` : 'tanımlanmadı'}</b> · beklenen eşik{' '}
-        <b>{a.sinif.beklenen_esik != null ? `${nf(a.sinif.beklenen_esik, 1)} ${consUnit(a)}` : 'sunucu kuralı'}</b>
-      </p>
-      <table className="dx-mini">
-        <thead>
-          <tr>
-            <th>Tarih</th>
-            <th className="c-num">Litre</th>
-            <th className="c-num">{consUnit(a)}</th>
-            <th>Sapma</th>
-            <th className="c-num">Tutar</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((f) => {
-            const pct = Number.isFinite(Number(f.sapma_yuzdesi)) ? Number(f.sapma_yuzdesi) : null;
-            return (
-              <tr key={f.id} data-fill={f.id} className={`${f.id === focus ? 'is-focus' : ''} ${f.aktif_anomali ? 'is-hi' : ''}`}>
-                <td>
-                  {fmtDate(f.tarih)}
-                  <small className="dx-sub">{f.istasyon}</small>
-                </td>
-                <td className="c-num">{nf(f.litre, 1)}</td>
-                <td className="c-num">{f.tuketim != null ? nf(f.tuketim, 1) : '—'}</td>
-                <td>
-                  {pct != null ? (
-                    <>
-                      <span className="dx-zbar" aria-label={sapmaLabel(pct)}>
-                        <i className="dx-zbar__band" />
-                        <i className="dx-zbar__mk" style={{ left: `${((Math.max(-60, Math.min(80, pct)) + 60) / 140) * 100}%` }} />
-                      </span>
-                      <small className="dx-sub">{sapmaLabel(pct)}</small>
-                    </>
-                  ) : (
-                    <small className="dx-sub">—</small>
-                  )}
-                </td>
-                <td className="c-num">
-                  <Money v={f.tutar} digits={0} />
-                </td>
-              </tr>
-            );
-          })}
-          {!rows.length && (
-            <tr>
-              <td colSpan={5} className="dx-empty">
-                Kayıtlı yakıt dolumu bulunmuyor.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
     </div>
   );
 }

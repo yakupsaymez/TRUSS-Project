@@ -15,6 +15,7 @@ const yakitBaseFields = {
   litre: Joi.number().greater(0).max(99999999.99).required(),
   tutar: Joi.number().greater(0).max(9999999999.99).required(),
   km: Joi.number().precision(1).min(0).max(99999999999.9).allow(null, '').optional(),
+  istasyon: Joi.string().trim().max(160).allow('', null).optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
   belge_url: belgeUrlJoiField,
@@ -24,7 +25,7 @@ const yakitCreateSchema = Joi.object({ ...yakitBaseFields, arac_id: Joi.number()
 
 const yakitUpdateSchema = Joi.object({
   ...yakitBaseFields,
-  tutar: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
+  tutar: Joi.number().min(0).max(9999999999.99).allow(null, '').optional(),
   arac_id: Joi.number().integer().positive().allow(null, '').optional(),
 });
 
@@ -164,7 +165,14 @@ const createYakit = async (req, res) => {
     const out = await withTransaction((client) => createYakitTx(client, req.user, value));
     if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
-    return res.status(201).json({ message: 'Yakit kaydi eklendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
+    const masked = maskYakitRow(req.user, out.row);
+    return res.status(201).json({
+      id: out.row.yakit_id,
+      yakit_id: out.row.yakit_id,
+      message: 'Yakit kaydi eklendi',
+      yakit: { ...masked, id: out.row.yakit_id },
+      anomaliler,
+    });
   } catch (err) {
     return handleWriteError(res, err, 'Yakıt ekleme');
   }
@@ -183,7 +191,14 @@ const updateYakit = async (req, res) => {
     const out = await withTransaction((client) => updateYakitTx(client, req.user, { ...value, yakitId }));
     if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
-    return res.status(200).json({ message: 'Yakit kaydi guncellendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
+    const masked = maskYakitRow(req.user, out.row);
+    return res.status(200).json({
+      id: out.row.yakit_id,
+      yakit_id: out.row.yakit_id,
+      message: 'Yakit kaydi guncellendi',
+      yakit: { ...masked, id: out.row.yakit_id },
+      anomaliler,
+    });
   } catch (err) {
     return handleWriteError(res, err, 'Yakıt güncelleme');
   }

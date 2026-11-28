@@ -33,10 +33,11 @@ const PERMS = {
   SYSTEM_ADMIN: ['*'],
   FLEET_MANAGER: [
     'arac.oku', 'arac.yaz', 'zimmet.devret', 'arac.arsiv', 'sayac.yaz', 'belge.imzala',
+    'yakit.ekle', 'yakit.yonet', 'finans',
     'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar',
     'talep.ac', 'ekip.oku', 'ekip.yonet',
   ],
-  DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
+  DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'yakit.ekle', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
 };
 
 const PERM_FLAG_GUARD = {
@@ -44,22 +45,33 @@ const PERM_FLAG_GUARD = {
   'arac.arsiv': 'envanter',
   'zimmet.devret': 'zimmet',
   'ekip.yonet': 'ekip',
+  'yakit.ekle': 'yakit',
+  'yakit.yonet': 'yakit',
 };
 
 export const can = (role, perm) => {
   if (!role?.rol) return false;
+  if (perm === 'finans') {
+    if (role.rol === 'SYSTEM_ADMIN') return true;
+    if (role.rol === 'DRIVER') return false;
+    return Boolean(role.finans || role.hasFinanceAccess);
+  }
   if (role.rol === 'SYSTEM_ADMIN') return true;
   const p = PERMS[role.rol] || [];
   if (!p.includes('*') && !p.includes(perm)) return false;
   const flagKey = PERM_FLAG_GUARD[perm];
   if (flagKey && role.yetkiler && typeof role.yetkiler === 'object') {
     if (role.yetkiler[flagKey] === false) return false;
+    if (role.rol === 'DRIVER' && flagKey === 'yakit' && role.yetkiler.yakit !== true) return false;
   }
   if (perm === 'hareket.ice_aktar' && role.yetkiler && typeof role.yetkiler === 'object') {
     if (role.yetkiler.yakit === false && role.yetkiler.bakim === false) return false;
   }
   return true;
 };
+
+export const canCreateFuel = (role) => can(role, 'yakit.ekle');
+export const canManageFuel = (role) => can(role, 'yakit.yonet');
 
 /** Canlı oturum: kanonik rol + bağımsız hasFinanceAccess bayrağı + granüler yetkiler. */
 export function makeRole(rol, finans, yetkiler = null) {

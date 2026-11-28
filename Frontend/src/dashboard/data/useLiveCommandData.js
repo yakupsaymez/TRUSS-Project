@@ -29,7 +29,7 @@ export function useLiveCommandData(authUser, token, navigate) {
     let unmounted = false;
     rawCacheRef.current = createEmptyRawCache();
 
-    const executeFetch = async (scope = 'ALL') => {
+    const executeFetch = async (scope = 'ALL', detail = null) => {
       if (scope === DATA_SCOPES.DOCUMENT) return;
       if (scope === DATA_SCOPES.PROFILE) {
         const curUser = useAuthStore.getState().user;
@@ -84,7 +84,7 @@ export function useLiveCommandData(authUser, token, navigate) {
       try {
         const nextCache = rawCacheRef.current || createEmptyRawCache();
         rawCacheRef.current = nextCache;
-        await runScopedLiveFetch(scope, nextCache, verifiedUser, controller.signal);
+        await runScopedLiveFetch(scope, nextCache, verifiedUser, controller.signal, detail);
         if (unmounted || controller.signal.aborted || seq !== reqSeqRef.current) return;
         const adapted = adaptLiveCommandData(nextCache, { user: verifiedUser, today: todayISO() });
         setState({ ...adapted, loadError: null });
@@ -105,7 +105,7 @@ export function useLiveCommandData(authUser, token, navigate) {
     executeFetch('ALL');
 
     const unsubscribe = subscribeDataChanged(null, (detail) => {
-      executeFetch(detail?.scope || 'ALL');
+      executeFetch(detail?.scope || 'ALL', detail);
     });
 
     return () => {
