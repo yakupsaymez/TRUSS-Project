@@ -12,7 +12,7 @@ import WearMicrometer from '../charts/WearMicrometer.jsx';
 import Spark from '../charts/Spark.jsx';
 import ReadinessPulse from '../charts/ReadinessPulse.jsx';
 
-/** /app — Genel Bakış & Analitik: KPI cetveli + 3 istatistik enstrümanı. */
+/** /app — Genel Bakış & Analitik: KPI cetveli + 3 istatistik enstrümanı (BUG-18 & BUG-19 hizalı). */
 export default function Overview() {
   const { role, finance, openTickets } = useDash();
   const S = useStore((s) => s);
@@ -22,6 +22,7 @@ export default function Overview() {
   const parts = useMemo(() => partsFlat(live), [live]);
   const fills = useMemo(() => fillsFlat(live), [live]);
   const kmPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'KM'), [assets]);
+  const smhPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'SMH'), [assets]);
   const useSrvTrend = finance && role.rol !== 'DRIVER' && Array.isArray(S.aylikTrend) && S.aylikTrend.length > 0;
   const all = useMemo(() => {
     const base = aggregateMonthly(assets, S.months);
@@ -31,26 +32,39 @@ export default function Overview() {
     const base = aggregateMonthly(kmPool, S.months);
     return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'KM') : base;
   }, [kmPool, S.months, useSrvTrend, S.aylikTrend]);
+  const smh = useMemo(() => {
+    const base = aggregateMonthly(smhPool, S.months);
+    return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'SMH') : base;
+  }, [smhPool, S.months, useSrvTrend, S.aylikTrend]);
   const ids = useMemo(() => new Set(assets.map((a) => a.id)), [assets]);
   const wos = S.is_emirleri.filter((w) => !w.arac_id || ids.has(w.arac_id));
 
   const last = all[all.length - 1];
   const prev = all[all.length - 2];
   const tco12 = all.reduce((s, m) => s + m.toplam, 0);
-  const susp = fills.filter((f) => f.z > 2).length;
+  const susp = fills.filter((f) => f.aktif_anomali === true).length;
   const overdue = docs.filter((d) => d.bucket === 'GECIKMIS').length;
   const crit = docs.filter((d) => d.bucket === 'KRITIK').length;
   const openWo = wos.filter(WO_LIVE);
   const kmLast = km[km.length - 1];
   const kmPrev = km[km.length - 2];
+  const smhLast = smh[smh.length - 1];
 
   const kpis = [
     { k: 'AKTİF VARLIK', v: <>{live.length}<small>/{assets.length}</small></>, sub: `KM ${live.filter((a) => a.sayac_turu === 'KM').length} · SMH ${live.filter((a) => a.sayac_turu === 'SMH').length} · arşiv ${assets.length - live.length}`, spark: all.map((m) => m.n) },
     { k: 'TCO · 12 AY', v: <Money v={tco12} compact />, sub: <>son ay {finance ? <Delta v={pctDelta(last.toplam, prev.toplam)} warnAt={12} /> : <Locked />}</>, spark: all.map((m) => m.toplam), money: true },
-    { k: '₺/KM · ARAÇ', v: finance ? nf(kmLast.birim, 2) : <span className="dx-money is-lock">•••</span>, sub: <>{monthLong(kmLast.ym)} {finance ? <Delta v={pctDelta(kmLast.birim, kmPrev.birim)} /> : <Locked />}</>, spark: km.map((m) => m.birim), money: true },
-    { k: 'ŞÜPHELİ DOLUM', v: String(susp).padStart(2, '0'), sub: '+2σ üstü · doğrulanmış dolum', tone: susp ? 'sig' : '' },
+    {
+      k: '₺/KM · ₺/SAAT',
+      v: finance ? nf(kmLast.birim, 2) : <span className="dx-money is-lock">•••</span>,
+      sub: finance
+        ? <>{monthLong(kmLast.ym)} <Delta v={pctDelta(kmLast.birim, kmPrev.birim)} />{smhPool.length > 0 ? ` · SMH ${nf(smhLast.birim, 2)} ₺/s` : ''}</>
+        : <>{monthLong(kmLast.ym)} <Locked /></>,
+      spark: km.map((m) => m.birim ?? 0),
+      money: true,
+    },
+    { k: 'ŞÜPHELİ DOLUM', v: String(susp).padStart(2, '0'), sub: 'açık anomali · beklenen eşik aşımı', tone: susp ? 'sig' : '' },
     { k: 'GECİKMİŞ BELGE', v: String(overdue).padStart(2, '0'), sub: `kritik ${crit} · yaklaşan ${docs.filter((d) => d.bucket === 'YAKLASAN').length}`, tone: overdue ? 'sig' : crit ? 'amb' : '' },
-    { k: 'AÇIK İŞ EMRİ', v: String(openWo.length).padStart(2, '0'), sub: `devam ${openWo.filter((w) => w.durum === 'DEVAM_EDIYOR').length} · yüksek ${openWo.filter((w) => w.oncelik === 'YUKSEK').length}` },
+    { k: 'AÇIK İŞ EMRİ', v: String(openWo.length).padStart(2, '0'), sub: `devam ${openWo.filter((w) => w.durum === 'DEVAM_EDIYOR').length} · yüksek ${openWo.filter((w) => w.oncelik === 'YUKSEK' || w.oncelik === 'KRITIK').length}` },
   ];
 
   return (
@@ -90,10 +104,10 @@ export default function Overview() {
       <Panel code="INS.00" title="Filo Hazırlık & Aktiflik Nabzı" sub="AKTİF · BOŞTA · BAKIMDA · ARŞİV — saha kırılımı · kritik parça & açık talep sinyali">
         <ReadinessPulse assets={assets} parts={parts} openTickets={openTickets} />
       </Panel>
-      <Panel code="INS.01" title="TCO & Birim Maliyet Spektrumu" sub="Yakıt + Bakım/Onarım · ₺/KM & ₺/SMH · 12 ay">
+      <Panel code="INS.01" title="TCO & Birim Maliyet Spektrumu" sub="Yakıt + Bakım/Onarım · ₺/KM & ₺/Saat ayrı havuz · 12 ay">
         <TcoSpectrum assets={assets} months={S.months} />
       </Panel>
-      <Panel code="INS.02" title="Yakıt Anomali & Sapma Koridoru" sub="L/100km · L/SMH → σ · sınıf normuna göre">
+      <Panel code="INS.02" title="Yakıt Anomali & Sapma Koridoru" sub="L/100km · L/SMH → % sapma · beklenen eşik aşımı">
         <FuelCorridor assets={live} today={S.today} />
       </Panel>
       <div className="dx-grid2">

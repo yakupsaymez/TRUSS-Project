@@ -128,11 +128,6 @@ export default function Dashboard({ path, navigate }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPalette((p) => !p);
-      } else if (e.key === 'Escape') {
-        setPalette((p) => {
-          if (!p) setDossierOpen(false);
-          return false;
-        });
       }
     };
     window.addEventListener('keydown', onKey);

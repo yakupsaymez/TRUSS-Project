@@ -2,27 +2,53 @@ import { mulberry32 } from '../../lib/rand.js';
 
 /**
  * Sıfır-kütüphane topografya: deterministik yükseklik alanı + marching-squares eş yükselti eğrileri.
- * Harita düzlemi eşdikdörtgen (enlem 41° kosinüs düzeltmeli) sanal koordinattır: MAP_W × MAP_H.
+ * FE-BUG-16: Tek nokta / çakışık koordinat durumunda 0/0 = NaN bölmesini imha etmek için minimum 0.08° tampon uygulanır.
  */
 export const MAP_W = 1000;
 export const MAP_H = 760;
+export const MIN_BOUNDS_BUFFER_DEG = 0.08;
+
+export function normalizeBounds(B) {
+  const rawLatMin = Number.isFinite(Number(B?.latMin)) ? Number(B.latMin) : 39.0;
+  const rawLatMax = Number.isFinite(Number(B?.latMax)) ? Number(B.latMax) : rawLatMin;
+  const rawLonMin = Number.isFinite(Number(B?.lonMin)) ? Number(B.lonMin) : 32.0;
+  const rawLonMax = Number.isFinite(Number(B?.lonMax)) ? Number(B.lonMax) : rawLonMin;
+  const loLat = Math.min(rawLatMin, rawLatMax);
+  const hiLat = Math.max(rawLatMin, rawLatMax);
+  const loLon = Math.min(rawLonMin, rawLonMax);
+  const hiLon = Math.max(rawLonMin, rawLonMax);
+  const latMid = (loLat + hiLat) / 2;
+  const lonMid = (loLon + hiLon) / 2;
+  const halfLat = Math.max(MIN_BOUNDS_BUFFER_DEG / 2, (hiLat - loLat) / 2);
+  const halfLon = Math.max(MIN_BOUNDS_BUFFER_DEG / 2, (hiLon - loLon) / 2);
+  return {
+    latMin: latMid - halfLat,
+    latMax: latMid + halfLat,
+    lonMin: lonMid - halfLon,
+    lonMax: lonMid + halfLon,
+  };
+}
 
 export function projector(B) {
-  const kx = MAP_W / (B.lonMax - B.lonMin);
-  const ky = MAP_H / (B.latMax - B.latMin);
-  const f = (lat, lon) => [(lon - B.lonMin) * kx, (B.latMax - lat) * ky];
-  f.inv = (x, y) => [B.latMax - y / ky, B.lonMin + x / kx];
-  f.kmPx = kx / (111.32 * Math.cos((((B.latMin + B.latMax) / 2) * Math.PI) / 180));
+  const SB = normalizeBounds(B);
+  const kx = MAP_W / (SB.lonMax - SB.lonMin);
+  const ky = MAP_H / (SB.latMax - SB.latMin);
+  const f = (lat, lon) => [(lon - SB.lonMin) * kx, (SB.latMax - lat) * ky];
+  f.inv = (x, y) => [SB.latMax - y / ky, SB.lonMin + x / kx];
+  const cosLat = Math.max(0.1, Math.cos((((SB.latMin + SB.latMax) / 2) * Math.PI) / 180));
+  f.kmPx = kx / (111.32 * cosLat);
+  f.bounds = SB;
   return f;
 }
 
-/** Sahalar tepe (ocak/şantiye dolgusu), rastgele sırtlar ve güneydoğuda kıyıya inen eğim. */
 export function heightField(sites, proj) {
   const r = mulberry32(410029);
-  const hills = sites.map((s) => {
-    const [x, y] = proj(s.enlem, s.boylam);
-    return { x, y, h: 0.9 + r() * 0.5, s: 70 + r() * 50 };
-  });
+  const hills = (Array.isArray(sites) ? sites : [])
+    .filter((s) => Number.isFinite(Number(s?.enlem)) && Number.isFinite(Number(s?.boylam)))
+    .map((s) => {
+      const [x, y] = proj(s.enlem, s.boylam);
+      return { x, y, h: 0.9 + r() * 0.5, s: 70 + r() * 50 };
+    });
   for (let i = 0; i < 14; i++) hills.push({ x: r() * MAP_W, y: r() * MAP_H, h: 0.35 + r() * 0.8, s: 60 + r() * 140 });
   return (x, y) => {
     let v = 0.55 - (y / MAP_H) * 0.5 - (x / MAP_W) * 0.15;
@@ -35,7 +61,6 @@ export function heightField(sites, proj) {
   };
 }
 
-// Kenar indeksleri: 0 üst · 1 sağ · 2 alt · 3 sol. Köşe bitleri: sol-üst 8 · sağ-üst 4 · sağ-alt 2 · sol-alt 1.
 const CASES = [[], [[3, 2]], [[2, 1]], [[3, 1]], [[0, 1]], [[3, 0], [2, 1]], [[0, 2]], [[3, 0]], [[3, 0]], [[0, 2]], [[0, 1], [3, 2]], [[0, 1]], [[3, 1]], [[2, 1]], [[3, 2]], []];
 
 export function contours(h, levels, cols = 110, rows = 84) {

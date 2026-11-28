@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Mark from '@/components/Mark';
 import LegalDocsModal from '@/components/LegalDocsModal';
-import authService from '@/services/authService';
 import useAuthStore from '@/store/useAuthStore';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,18 +49,13 @@ export default function RegisterPage() {
     setBusy(true);
     setError('');
     try {
-      const data = await authService.register({
+      await useAuthStore.getState().register({
         unvan: trimmedUnvan,
         ad_soyad: trimmedName,
         email: trimmedEmail,
         sifre: form.password,
       });
       toast.success('Organizasyon oluşturuldu · oturum açılıyor…');
-      if (data?.token && data?.user) {
-        useAuthStore.getState().setSession(data.token, data.user);
-      } else {
-        await useAuthStore.getState().login({ email: trimmedEmail, sifre: form.password });
-      }
       navigate('/app', { replace: true });
     } catch (err) {
       const message = err?.response?.data?.message || 'Kayıt tamamlanamadı. Lütfen bilgileri kontrol edin.';

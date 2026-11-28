@@ -192,6 +192,13 @@ const registerRateLimiter = createRateLimiter({
   keyFn: (req) => `${getClientIp(req)}`,
   messageFn: (sec) => `Çok fazla kayıt denemesi yapıldı. Lütfen ${sec} saniye sonra tekrar deneyin.`,
 });
+const anomalyScanRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 6,
+  maxEntries: 5000,
+  keyFn: (req) => `scan:${req.user?.org_id || getClientIp(req)}`,
+  messageFn: (sec) => `Çok sık anomali taraması başlatıldı. Lütfen ${sec} saniye sonra tekrar deneyin.`,
+});
 
 const resetAllRateLimiters = () => { for (const limiter of limiterRegistry) limiter.reset(); };
 const stopAllRateLimiterCleanups = () => { for (const limiter of limiterRegistry) limiter.stop(); };
@@ -202,6 +209,7 @@ module.exports = {
   normalizeEmailKey,
   loginRateLimiter,
   registerRateLimiter,
+  anomalyScanRateLimiter,
   resetAllRateLimiters,
   stopAllRateLimiterCleanups,
 };

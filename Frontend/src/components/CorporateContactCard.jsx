@@ -22,11 +22,16 @@ export default function CorporateContactCard() {
 
   if (!config.hasAnyContact) {
     return (
-      <div className="v3-kunye" data-testid="corporate-contact-neutral">
-        <p className="v3-copy">
-          Kurumsal destek ve iletişim kanalları sistem yöneticisi tarafından yapılandırıldığında bu künye alanında gösterilir.
-        </p>
-      </div>
+      <dl className="v3-kunye" data-testid="corporate-contact-neutral">
+        <div className="v3-kunye__row">
+          <dt>erisim_ve_parola</dt>
+          <dd>Kurum içi filo operasyon sorumlunuz veya İK / kurumsal yöneticiniz üzerinden kimlik doğrulamasıyla yürütülür.</dd>
+        </div>
+        <div className="v3-kunye__row">
+          <dt>destek_kanali</dt>
+          <dd>Aktif oturumlarda Komuta Paneli içerisindeki Talep Konsolu üzerinden kurumsal destek kaydı iletilebilir.</dd>
+        </div>
+      </dl>
     );
   }
 

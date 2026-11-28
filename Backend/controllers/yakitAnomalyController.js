@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const pool = require('../db');
+const AppError = require('../utils/AppError');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { scanAccessibleFuelAnomalies } = require('../services/fuelAnomalyService');
 const { logAuditEvent } = require('../services/auditService');
@@ -70,6 +71,11 @@ const getYakitAnomalileri = async (req, res) => {
       pool.query(
         `SELECT
            ya.*,
+           CASE
+             WHEN ya.beklenen_esik IS NOT NULL AND ya.beklenen_esik > 0
+             THEN ROUND(((ya.olculen_deger - ya.beklenen_esik) / ya.beklenen_esik) * 100, 1)::numeric
+             ELSE NULL
+           END AS sapma_yuzdesi,
            a.plaka,
            a.marka,
            a.model,
@@ -110,6 +116,9 @@ const scanYakitAnomalileri = async (req, res) => {
       yeni_anomali,
     });
   } catch (err) {
+    if (err instanceof AppError) {
+      return res.status(err.statusCode).json(err.toBody());
+    }
     console.error('Yakıt anomali tarama hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatasi' });
   }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Tag, Copy, Field } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
@@ -121,6 +122,9 @@ export function TicketComposer({ onDone }) {
   const [baslik, setBaslik] = useState('');
   const [mesaj, setMesaj] = useState('');
   const [busy, setBusy] = useState(false);
+  useOverlayStack(true, () => {
+    if (!busy) onDone(null);
+  });
 
   const submit = async (e) => {
     e.preventDefault();

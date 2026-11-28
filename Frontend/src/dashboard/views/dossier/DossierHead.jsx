@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Money, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
@@ -20,19 +20,31 @@ const statusTone = { AKTIF: 'ok', BOSTA: 'mute', BAKIMDA: 'amb', ARSIV: 'line' }
 export default function DossierHead({ a, onClose, tab, setTab }) {
   const { role, toast, finance } = useDash();
   const [busy, setBusy] = useState(false);
+  const busyLockRef = useRef(false);
   const arch = a.durum === 'ARSIV';
   const tco = a.tco.reduce((s, m) => s + m.yakit + m.bakim, 0);
   const use = a.tco.reduce((s, m) => s + m.kullanim, 0);
-  const avgCons = a.dolumlar.length ? a.dolumlar.reduce((s, f) => s + f.tuketim, 0) / a.dolumlar.length : null;
+  const validFills = a.dolumlar.filter((f) => f.tuketim != null && Number.isFinite(f.tuketim));
+  const avgCons = validFills.length ? validFills.reduce((s, f) => s + f.tuketim, 0) / validFills.length : null;
   const cs = coordStatus(a.enlem, a.boylam);
 
-  const onToggleArchive = async () => {
-    if (busy) return;
+  const runExclusive = async (fn) => {
+    if (busyLockRef.current) return;
+    busyLockRef.current = true;
     setBusy(true);
-    const r = await toggleArchive(role, a.id);
-    setBusy(false);
-    toast(r);
+    try {
+      await fn();
+    } finally {
+      busyLockRef.current = false;
+      setBusy(false);
+    }
   };
+
+  const onToggleArchive = () =>
+    runExclusive(async () => {
+      const r = await toggleArchive(role, a.id);
+      toast(r);
+    });
 
   return (
     <header className="dx-dos__h">
@@ -53,7 +65,7 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
             disabled={busy}
             onClick={onToggleArchive}
           >
-            {arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
+            {busy ? 'İŞLENİYOR…' : arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
           </button>
         )}
       </div>
@@ -94,11 +106,11 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
         <div>
           <dt>Konum</dt>
           <dd className={cs !== 'OK' ? 'is-amb' : ''} title={cs !== 'OK' ? COORD_REASON[cs] : undefined}>
-            {cs === 'OK' ? `${fmtCoord(a.enlem, 'K', 'G')} ${fmtCoord(a.boylam, 'D', 'B')}` : cs}
+            {cs === 'OK' ? `${fmtCoord(a.enlem, 'K', 'G')} ${fmtCoord(a.boylam, 'D', 'B')}` : 'Konum yok'}
           </dd>
         </div>
       </dl>
-      {can(role, 'zimmet.devret') && !arch && <ZimmetRow a={a} />}
+      {can(role, 'zimmet.devret') && !arch && <ZimmetRow a={a} busy={busy} runExclusive={runExclusive} />}
       <div className="dx-tabs" role="tablist" aria-label="Dosya bölümleri">
         {TABS.map(([k, l], i) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
@@ -110,23 +122,23 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
   );
 }
 
-/** Zimmet devri: sürücü başka aktif varlıkta → 409 DRIVER_ALREADY_ASSIGNED · arşivli araç → 409 VEHICLE_ARCHIVED. */
-function ZimmetRow({ a }) {
+function ZimmetRow({ a, busy, runExclusive }) {
   const { role, toast } = useDash();
   const drivers = useStore((s) => s.drivers);
   const assets = useStore((s) => s.assets);
   const [to, setTo] = useState('');
-  const [busyReq, setBusyReq] = useState(false);
-  const busy = new Map(assets.filter((x) => x.durum !== 'ARSIV' && x.zimmetli_surucu?.user_id).map((x) => [x.zimmetli_surucu.id, x.kod]));
+  const assignedMap = new Map(
+    assets.filter((x) => x.durum !== 'ARSIV' && x.zimmetli_surucu?.user_id).map((x) => [x.zimmetli_surucu.id, x.kod])
+  );
 
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
-    if (!to || busyReq) return;
-    setBusyReq(true);
-    const r = await assignDriver(role, a.id, to);
-    setBusyReq(false);
-    toast(r);
-    if (r.ok) setTo('');
+    if (!to || busy) return;
+    runExclusive(async () => {
+      const r = await assignDriver(role, a.id, to);
+      toast(r);
+      if (r.ok) setTo('');
+    });
   };
 
   return (
@@ -134,18 +146,18 @@ function ZimmetRow({ a }) {
       <span className="dx-code">ZİMMET DEVRİ · POST /api/admin/assign</span>
       <label className="dx-select">
         <span className="dx-sr">Yeni zimmet sürücüsü</span>
-        <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="Yeni zimmet sürücüsü">
+        <select value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} aria-label="Yeni zimmet sürücüsü">
           <option value="">Sürücü seç…</option>
           {a.zimmetli_surucu?.user_id && <option value="__UNASSIGN__">Zimmeti kaldır (Havuza al)</option>}
           {drivers.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.ad} · {busy.has(d.id) ? `${busy.get(d.id)} zimmetinde` : 'BOŞTA'}
+              {d.ad} · {assignedMap.has(d.id) ? `${assignedMap.get(d.id)} zimmetinde` : 'BOŞTA'}
             </option>
           ))}
         </select>
       </label>
-      <button type="submit" className="dx-btn dx-btn--xs dx-btn--line" disabled={!to || busyReq}>
-        DEVRET →
+      <button type="submit" className="dx-btn dx-btn--xs dx-btn--line" disabled={!to || busy}>
+        {busy ? 'DEVREDİLİYOR…' : 'DEVRET →'}
       </button>
     </form>
   );

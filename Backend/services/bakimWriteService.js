@@ -55,7 +55,7 @@ const createBakimTx = async (client, actor, input, options = {}) => {
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const lockRes = await client.query(
-    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
      FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
@@ -84,7 +84,12 @@ const createBakimTx = async (client, actor, input, options = {}) => {
   await syncVehicleMeterTx(client, actor, {
     aracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: options.meterKaynak || 'BAKIM', notlar: bakim_tipi, lockedArac: hedefArac,
   });
-  return { row, anomalyCtx: null, auditCtx: null };
+  const auditCtx = {
+    eylem: 'BAKIM_EKLENDI', varlik_tipi: 'bakim', varlik_id: row.bakim_id, org_id: hedefArac.org_id,
+    ozet: `${hedefArac.plaka} plakalı araca ${gun} tarihli "${bakim_tipi}" bakımı eklendi.`,
+    detay: { plaka: hedefArac.plaka, bakim_tipi, tarih: gun, km: normKm, maliyet: nextMaliyet },
+  };
+  return { row, anomalyCtx: null, auditCtx };
 };
 
 const updateBakimTx = async (client, actor, input) => {
@@ -107,7 +112,7 @@ const updateBakimTx = async (client, actor, input) => {
 
   const lockIds = [...new Set([kaynakAracId, hedefAracId])].sort((a, b) => a - b);
   const kilitRes = await client.query(
-    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
      FROM araclar a WHERE a.arac_id = ANY($1::int[]) AND (${clause}) ORDER BY a.arac_id ASC FOR UPDATE OF a`,
     [lockIds, ...params]
   );
@@ -167,7 +172,12 @@ const updateBakimTx = async (client, actor, input) => {
   await bindSingleDocumentTx(client, actor, {
     aracId: hedefAracId, orgId: hedefArac.org_id, varlikTipi: 'bakim', varlikId: bakimId, nextKey: belgeUrl, prevKey: mevcutBelgeUrl, kaynakAracId,
   });
-  return { row: updated.rows[0], anomalyCtx: null, auditCtx: null };
+  const auditCtx = {
+    eylem: 'BAKIM_GUNCELLENDI', varlik_tipi: 'bakim', varlik_id: bakimId, org_id: hedefArac.org_id,
+    ozet: `${hedefArac.plaka} plakalı aracın ${gun} tarihli bakım kaydı güncellendi.`,
+    detay: { plaka: hedefArac.plaka, bakim_tipi, tarih: gun, km: normKm, maliyet: nextMaliyet },
+  };
+  return { row: updated.rows[0], anomalyCtx: null, auditCtx };
 };
 
 const deleteBakimTx = async (client, actor, input) => {

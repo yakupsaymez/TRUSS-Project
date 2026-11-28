@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useOverlayStack from '@/hooks/useOverlayStack';
 import Mark from '../../components/Mark.jsx';
 import { useDash, VIEWS } from './context.js';
 import { scopeAssets } from '../data/rbac.js';
@@ -62,8 +63,9 @@ export function Rail({ openTickets }) {
   );
 }
 
-/** ⌘K komut paleti: canlı görünümler, plakalar, talepler, bildirimler ve hızlı aksiyonlar. */
+/** ⌘K komut paleti: LIFO Escape yığınına kayıtlıdır (alttaki açık çekmeceyi kapatmaz). */
 export function CommandPalette({ open, onClose }) {
+  useOverlayStack(open, onClose, { lockScroll: true });
   return open ? <PaletteBox onClose={onClose} /> : null;
 }
 
@@ -74,6 +76,8 @@ function PaletteBox({ onClose }) {
   const talepler = useStore((s) => s.talepler);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
+  const [busyId, setBusyId] = useState(null);
+  const busyRef = useRef(false);
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
@@ -93,7 +97,7 @@ function PaletteBox({ onClose }) {
       { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
       ...(unread.length > 0
-        ? [{ grp: 'EYLEM', id: 'a-notif-all', t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
+        ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
       { grp: 'EYLEM', id: 'a-kvkk', t: '6698 KVKK & Yasal Aydınlatma', hint: '/kvkk', run: () => navigate('/kvkk') },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
@@ -109,6 +113,7 @@ function PaletteBox({ onClose }) {
     const notifs = (bildirimler || []).slice(0, 6).map((b) => ({
       grp: 'BİLDİRİM',
       id: `ntf-${b.bildirim_id}`,
+      async: !b.okundu_mu,
       t: b.baslik,
       hint: b.okundu_mu ? 'OKUNDU' : `OKUNMADI · ${b.seviye.toUpperCase()}`,
       run: async () => {
@@ -134,10 +139,24 @@ function PaletteBox({ onClose }) {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
-  const run = (it) => {
+  const run = async (it) => {
+    if (busyRef.current) return;
+    if (it.async) {
+      busyRef.current = true;
+      setBusyId(it.id);
+      try {
+        await it.run();
+      } finally {
+        busyRef.current = false;
+        setBusyId(null);
+      }
+      onClose();
+      return;
+    }
     onClose();
     it.run();
   };
+
   const onKey = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -145,14 +164,14 @@ function PaletteBox({ onClose }) {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSel((s) => Math.max(0, s - 1));
-    } else if (e.key === 'Enter' && items[sel]) {
+    } else if (e.key === 'Enter' && items[sel] && !busyRef.current) {
       e.preventDefault();
       run(items[sel]);
     }
   };
   let lastGrp = '';
   return (
-    <div className="dx-pal" role="dialog" aria-modal="true" aria-label="Komut paleti" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="dx-pal" role="dialog" aria-modal="true" aria-label="Komut paleti" onMouseDown={(e) => e.target === e.currentTarget && !busyRef.current && onClose()}>
       <div className="dx-pal__box">
         <div className="dx-pal__in">
           <span aria-hidden="true">›</span>
@@ -175,12 +194,13 @@ function PaletteBox({ onClose }) {
           {items.map((it, i) => {
             const head = it.grp !== lastGrp;
             lastGrp = it.grp;
+            const isItemBusy = busyId === it.id;
             return (
               <li key={it.id} role="presentation">
                 {head && <p className="dx-pal__g">{it.grp}</p>}
-                <button type="button" id={`pal-${it.id}`} role="option" aria-selected={i === sel} className={i === sel ? 'is-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => run(it)}>
+                <button type="button" id={`pal-${it.id}`} role="option" aria-selected={i === sel} disabled={Boolean(busyId)} className={i === sel ? 'is-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => run(it)}>
                   <span>{it.t}</span>
-                  <small>{it.hint}</small>
+                  <small>{isItemBusy ? 'İŞLENİYOR…' : it.hint}</small>
                 </button>
               </li>
             );
@@ -197,9 +217,10 @@ function PaletteBox({ onClose }) {
   );
 }
 
-/** Sağdan mekanik olarak açılan çekmece. */
+/** Sağdan mekanik olarak açılan çekmece (LIFO Escape yığınına kayıtlı). */
 export function Drawer({ open, onClose, label, children }) {
   const ref = useRef(null);
+  useOverlayStack(open, onClose, { lockScroll: true });
   useEffect(() => {
     if (!open) return undefined;
     const id = setTimeout(() => ref.current?.focus({ preventScroll: true }), 80);

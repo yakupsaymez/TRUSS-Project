@@ -8,11 +8,13 @@ const {
   evaluateEvrakAlerts,
   evaluateParcaAlerts,
 } = require('./alertEvaluators');
+const { dispatchNotificationToUser } = require('./notificationService');
 const {
-  getVehicleRecipients,
-  getOrgFinanceRecipients,
-  dispatchNotificationToUser,
-} = require('./notificationService');
+  loadNotificationRecipientDirectory,
+  resolveVehicleRecipientsFromDirectory,
+  resolveOrgFinanceRecipientsFromDirectory,
+  loadWeeklyOrgSpendMap,
+} = require('./notificationBatchHelpers');
 
 const dispatchToMany = async (recipients, payload, options) => {
   let count = 0;
@@ -23,7 +25,8 @@ const dispatchToMany = async (recipients, payload, options) => {
   return count;
 };
 
-const notifyEvraklar = async ({ skipEmail = false, now = new Date() } = {}) => {
+const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory());
   const bugun = bugunTR(now);
   const sinirTarih = gunEkleTR(bugun, NOTIFY_DAY_THRESHOLD);
 
@@ -44,7 +47,7 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date() } = {}) => {
   for (const arac of rows) {
     const alerts = evaluateEvrakAlerts(arac, bugun);
     if (!alerts.length) continue;
-    const recipients = await getVehicleRecipients(arac);
+    const recipients = resolveVehicleRecipientsFromDirectory(dir, arac);
     if (!recipients.length) continue;
 
     for (const alert of alerts) {
@@ -58,7 +61,8 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date() } = {}) => {
   return dispatched;
 };
 
-const notifyParcalar = async ({ skipEmail = false, now = new Date() } = {}) => {
+const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory());
   const bugun = bugunTR(now);
   const { rows } = await pool.query(`
     SELECT p.parca_id, p.parca_adi, p.son_degisim_km, p.degisim_araligi_km, p.son_degisim_tarihi,
@@ -74,17 +78,11 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date() } = {}) => {
     WHERE a.arsivlendi_mi = FALSE
   `);
 
-  const recipientCache = new Map();
   let dispatched = 0;
-
   for (const item of rows) {
     const alerts = evaluateParcaAlerts(item, bugun);
     if (!alerts.length) continue;
-
-    if (!recipientCache.has(item.arac_id)) {
-      recipientCache.set(item.arac_id, await getVehicleRecipients(item));
-    }
-    const recipients = recipientCache.get(item.arac_id);
+    const recipients = resolveVehicleRecipientsFromDirectory(dir, item);
     if (!recipients.length) continue;
 
     for (const alert of alerts) {
@@ -98,7 +96,8 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date() } = {}) => {
   return dispatched;
 };
 
-const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date() } = {}) => {
+const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory());
   const araclar = await fetchPredictiveCandidates();
   let dispatched = 0;
 
@@ -109,7 +108,7 @@ const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date()
         continue;
       }
 
-      const recipients = await getVehicleRecipients(item);
+      const recipients = resolveVehicleRecipientsFromDirectory(dir, item);
       if (!recipients.length) continue;
 
       const durum = prediction.kalanKm <= 0 ? 'asildi' : 'yaklasti';
@@ -175,9 +174,10 @@ const runNotificationChecks = async (options = {}) => {
   const { skipEmail = false, now = new Date() } = options;
   try {
     const lockRes = await withAdvisoryLock(CRON_LOCKS.daily, async () => {
-      const belge = await notifyEvraklar({ skipEmail, now });
-      const parca = await notifyParcalar({ skipEmail, now });
-      const bakim = await notifyPredictiveMaintenance({ skipEmail, now });
+      const directory = await loadNotificationRecipientDirectory();
+      const belge = await notifyEvraklar({ skipEmail, now, directory });
+      const parca = await notifyParcalar({ skipEmail, now, directory });
+      const bakim = await notifyPredictiveMaintenance({ skipEmail, now, directory });
       console.log('[Cron] Akıllı bildirim taraması tamamlandı.', { belge, parca, bakim });
       return { belge, parca, bakim };
     });
@@ -198,38 +198,20 @@ const runWeeklySummaryCheck = async (options = {}) => {
 
   try {
     const lockRes = await withAdvisoryLock(CRON_LOCKS.weekly, async () => {
-      const { rows: orgs } = await pool.query(
-        'SELECT org_id, unvan, aylik_yakit_butcesi, aylik_bakim_butcesi FROM organizations ORDER BY org_id ASC'
-      );
+      const [directory, orgSpends] = await Promise.all([
+        loadNotificationRecipientDirectory(),
+        loadWeeklyOrgSpendMap({ haftaBaslangic, ayBaslangic, bugun }),
+      ]);
 
       let dispatched = 0;
-      for (const org of orgs) {
-        const recipients = await getOrgFinanceRecipients(org.org_id);
+      for (const org of orgSpends) {
+        const recipients = resolveOrgFinanceRecipientsFromDirectory(directory, org.org_id);
         if (!recipients.length) continue;
 
-        const spendRes = await pool.query(
-          `WITH harcama AS (
-             SELECT
-               COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $2::date AND y.tarih <= $3::date), 0)::numeric AS hafta_yakit,
-               COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $2::date AND b.tarih <= $3::date), 0)::numeric AS hafta_bakim,
-               COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $4::date AND y.tarih <= $3::date), 0)::numeric AS ay_yakit,
-               COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $4::date AND b.tarih <= $3::date), 0)::numeric AS ay_bakim,
-               (COALESCE($5::numeric, 50000) + COALESCE($6::numeric, 25000))::numeric AS toplam_butce
-           )
-           SELECT ROUND(hafta_yakit + hafta_bakim, 2)::numeric AS hafta_toplam,
-                  ROUND(ay_yakit + ay_bakim, 2)::numeric AS ay_toplam,
-                  ROUND(toplam_butce, 2)::numeric AS toplam_butce,
-                  CASE WHEN toplam_butce > 0 THEN ROUND(((ay_yakit + ay_bakim) / toplam_butce) * 100)::int
-                       WHEN (ay_yakit + ay_bakim) > 0 THEN 101 ELSE 0 END AS kullanim_yuzdesi
-           FROM harcama`,
-          [org.org_id, haftaBaslangic, bugun, ayBaslangic, org.aylik_yakit_butcesi ?? 50000, org.aylik_bakim_butcesi ?? 25000]
-        );
-
-        const s = spendRes.rows[0] || {};
-        const haftaToplam = Number(s.hafta_toplam || 0);
-        const ayToplam = Number(s.ay_toplam || 0);
-        const toplamButce = Number(s.toplam_butce || 0);
-        const kullanimYuzdesi = Number(s.kullanim_yuzdesi || 0);
+        const haftaToplam = Number(org.hafta_toplam || 0);
+        const ayToplam = Number(org.ay_toplam || 0);
+        const toplamButce = Number(org.toplam_butce || 0);
+        const kullanimYuzdesi = toplamButce > 0 ? Math.round((ayToplam / toplamButce) * 100) : (ayToplam > 0 ? 101 : 0);
         const seviye = ayToplam > toplamButce ? 'kritik' : (kullanimYuzdesi >= 80 ? 'uyari' : 'bilgi');
 
         dispatched += await dispatchToMany(recipients, {
@@ -252,7 +234,7 @@ const runWeeklySummaryCheck = async (options = {}) => {
         }, { skipEmail });
       }
 
-      return { organizations: orgs.length, dispatched };
+      return { organizations: orgSpends.length, dispatched };
     });
     if (lockRes.skipped) return { organizations: 0, dispatched: 0, skipped: true };
     return lockRes.result;

@@ -2,18 +2,54 @@ import { parseTrDecimal } from '../lib/parseMeter.js';
 
 /**
  * Biçim + takvim yardımcıları.
- * Tüm vade hesapları TAKVİM GÜNÜ olarak, UTC+3 (Europe/Istanbul) "bugün"üne göre yapılır:
- * saat dilimi kayması bir belgeyi bir gün erken/geç düşürmez.
+ * Tüm vade ve zaman damgası hesapları açıkça Europe/Istanbul (UTC+3) saat dilimine göre yapılır;
+ * 00:00-02:59 TRT aralığındaki UTC TIMESTAMPTZ değerleri asla bir önceki güne kaymaz.
  */
 const DAY = 86400000;
 const TR_OFFSET = 3 * 3600000;
 
-export const todayISO = (now = Date.now()) => new Date(now + TR_OFFSET).toISOString().slice(0, 10);
-export const parseDay = (iso) => Date.parse(`${iso}T00:00:00Z`);
+const trDatePartsFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function extractTrParts(raw) {
+  const d = raw instanceof Date ? raw : new Date(typeof raw === 'number' ? raw : String(raw));
+  if (Number.isNaN(d.getTime())) return null;
+  const map = {};
+  for (const p of trDatePartsFmt.formatToParts(d)) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+  return map.year ? map : null;
+}
+
+export const todayISO = (now = Date.now()) => {
+  const p = extractTrParts(now);
+  return p ? `${p.year}-${p.month}-${p.day}` : new Date(now + TR_OFFSET).toISOString().slice(0, 10);
+};
+export const todayIso = todayISO;
+
+export function isoDateTR(raw) {
+  if (raw == null || raw === '') return '';
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const p = extractTrParts(raw);
+  return p ? `${p.year}-${p.month}-${p.day}` : s.slice(0, 10);
+}
+
+export const parseDay = (iso) => Date.parse(`${isoDateTR(iso)}T00:00:00Z`);
 export const dayDiff = (from, to) => Math.round((parseDay(to) - parseDay(from)) / DAY);
 export const addDays = (iso, n) => new Date(parseDay(iso) + n * DAY).toISOString().slice(0, 10);
 
 export function clockTR(now = Date.now()) {
+  const p = extractTrParts(now);
+  if (p) return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}` };
   const s = new Date(now + TR_OFFSET).toISOString();
   return { date: s.slice(0, 10), time: s.slice(11, 19) };
 }
@@ -22,8 +58,16 @@ export const MONTHS = ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU'
 export const monthLabel = (ym) => MONTHS[Number(ym.slice(5, 7)) - 1];
 export const monthLong = (ym) => `${monthLabel(ym)} ${ym.slice(0, 4)}`;
 
-export const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—');
-export const fmtShort = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : '—');
+export const fmtDate = (iso) => {
+  if (!iso) return '—';
+  const d = isoDateTR(iso);
+  return d.length >= 10 ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '—';
+};
+export const fmtShort = (iso) => {
+  if (!iso) return '—';
+  const d = isoDateTR(iso);
+  return d.length >= 10 ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '—';
+};
 
 export const nf = (v, d = null) => {
   if (v == null || Number.isNaN(v) || !Number.isFinite(v)) return '—';
@@ -58,21 +102,19 @@ export function relTime(iso, now = Date.now()) {
   return `${Math.round(s / 86400)} g önce`;
 }
 
-/** "214.882" / "6420,4" / "6420.4" gibi Türkçe ve noktalı girişleri sayıya çevirir. */
 export function parseNum(raw) {
   const n = parseTrDecimal(raw);
   return n === null ? NaN : n;
 }
 
-/** ISO zaman damgasını UTC+3 duvar saatine çevirir (GG.AA.YYYY SS:DD). */
+/** ISO zaman damgasını Europe/Istanbul duvar saatine çevirir (GG.AA.YYYY SS:DD). */
 export function fmtStamp(iso) {
-  const t = typeof iso === 'number' ? iso : Date.parse(iso);
-  if (!Number.isFinite(t)) return '—';
-  const s = new Date(t + TR_OFFSET).toISOString();
-  return `${fmtDate(s.slice(0, 10))} ${s.slice(11, 16)}`;
+  if (iso == null || iso === '') return '—';
+  const p = extractTrParts(iso);
+  if (!p) return '—';
+  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
 }
 
-/** hasFinanceAccess=false → deterministik mühür; ham TL rakamı hiçbir çıktıya (DOM, CSV) yazılmaz. */
 export const FIN_MASK = '₺ ••••·••';
 export const FIN_LOCK = '// FİNANS KİLİTLİ';
 export const moneyCell = (v, finance, digits = 2) => (finance ? nf(v, digits) : `${FIN_MASK} ${FIN_LOCK}`);

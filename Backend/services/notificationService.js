@@ -95,11 +95,11 @@ const getVehicleRecipients = async (arac) => {
 
   if (!arac.org_id && !arac.kullanici_id) {
     const res = await pool.query(
-      `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id,
+      `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi,
               u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri
        FROM arac_sofor_atamalari asa
        INNER JOIN users u ON u.user_id = asa.sofor_user_id
-       WHERE asa.arac_id = $1 AND asa.aktif = TRUE
+       WHERE asa.arac_id = $1 AND asa.aktif = TRUE AND u.aktif_mi = TRUE
        ORDER BY u.user_id ASC`,
       [arac.arac_id]
     );
@@ -111,14 +111,17 @@ const getVehicleRecipients = async (arac) => {
     : 'u.user_id = $2';
   const res = await pool.query(
     `SELECT DISTINCT ON (u.user_id)
-       u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id,
+       u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi,
        u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri
      FROM users u
-     WHERE ${ownerCond}
-        OR EXISTS (
-          SELECT 1 FROM arac_sofor_atamalari asa
-          WHERE asa.arac_id = $1 AND asa.sofor_user_id = u.user_id AND asa.aktif = TRUE
-        )
+     WHERE u.aktif_mi = TRUE
+       AND (
+         ${ownerCond}
+         OR EXISTS (
+           SELECT 1 FROM arac_sofor_atamalari asa
+           WHERE asa.arac_id = $1 AND asa.sofor_user_id = u.user_id AND asa.aktif = TRUE
+         )
+       )
      ORDER BY u.user_id ASC`,
     [arac.arac_id, arac.org_id || arac.kullanici_id]
   );
@@ -131,12 +134,13 @@ const getVehicleRecipients = async (arac) => {
 const getOrgFinanceRecipients = async (orgId) => {
   if (!orgId) return [];
   const res = await pool.query(
-    `SELECT user_id, ad_soyad, email, telefon, role, yetkiler, org_id,
-            email_bildirim_aktif, sms_bildirim_aktif, bildirim_tercihleri
-     FROM users
-     WHERE org_id = $1
-       AND (role = 'SYSTEM_ADMIN' OR (role = 'FLEET_MANAGER' AND COALESCE((yetkiler->>'finans')::boolean, TRUE) = TRUE) OR COALESCE((yetkiler->>'finans')::boolean, FALSE) = TRUE)
-     ORDER BY user_id ASC`,
+    `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi,
+            u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri
+     FROM users u
+     WHERE u.org_id = $1
+       AND u.aktif_mi = TRUE
+       AND (u.role = 'SYSTEM_ADMIN' OR (u.role = 'FLEET_MANAGER' AND COALESCE((u.yetkiler->>'finans')::boolean, TRUE) = TRUE) OR COALESCE((u.yetkiler->>'finans')::boolean, FALSE) = TRUE)
+     ORDER BY u.user_id ASC`,
     [orgId]
   );
   return deduplicateUsers(res.rows);
@@ -152,7 +156,7 @@ const buildDefaultEmailHtml = (user, payload) => `
  * Tek kullanıcıya RBAC, tercih matrisi ve (user_id, kategori, referans_anahtar) dedup garantisiyle bildirim gönderir.
  */
 const dispatchNotificationToUser = async (user, payload, options = {}) => {
-  if (!user?.user_id || !payload?.kategori || !payload?.referans_anahtar) {
+  if (!user?.user_id || user.aktif_mi === false || !payload?.kategori || !payload?.referans_anahtar) {
     return { created: false, deduplicated: false, emailSent: false, skipped: true };
   }
 

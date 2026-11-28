@@ -10,106 +10,134 @@ const toNum = (v) => {
 const round2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 const round1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
 
-const buildVehicleTcoQuery = (accessClause, startIdx, endIdx) => `
+const parseArsivFlag = (raw) => {
+  if (raw === true || raw === 1) return true;
+  const s = String(raw ?? '').trim().toLowerCase();
+  return s === '1' || s === 'true' || s === 'evet';
+};
+
+const buildUnifiedTcoCteQuery = (accessClause, startIdx, endIdx, arsivDahil = false) => `
   WITH erisebilir_araclar AS (
-    SELECT
-      a.arac_id, a.plaka, a.marka, a.model, a.sayac_tipi,
-      GREATEST(
-        COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
-        COALESCE((SELECT MAX(km) FROM bakimlar WHERE arac_id = a.arac_id), 0),
-        COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0),
-        COALESCE((SELECT MAX(sayac_degeri) FROM sayac_okumalari WHERE arac_id = a.arac_id), 0)
-      )::numeric(12,1) AS guncel_km
+    SELECT a.arac_id, a.plaka, a.marka, a.model, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
     FROM araclar a
-    WHERE (${accessClause}) AND a.arsivlendi_mi = FALSE
+    WHERE (${accessClause}) ${arsivDahil ? '' : 'AND a.arsivlendi_mi = FALSE'}
   ),
-  yakit_donem AS (
-    SELECT arac_id, ROUND(COALESCE(SUM(tutar), 0), 2)::numeric AS yakit_maliyet, ROUND(COALESCE(SUM(litre), 0), 2)::numeric AS toplam_litre
-    FROM yakitlar
-    WHERE tarih >= $${startIdx} AND tarih <= $${endIdx}
-      AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-    GROUP BY arac_id
+  yakit_agg AS (
+    SELECT
+      y.arac_id,
+      MAX(y.km) AS tum_max_km,
+      ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE y.tarih >= $${startIdx} AND y.tarih <= $${endIdx}), 0), 2)::numeric AS yakit_maliyet,
+      ROUND(COALESCE(SUM(y.litre) FILTER (WHERE y.tarih >= $${startIdx} AND y.tarih <= $${endIdx}), 0), 2)::numeric AS toplam_litre,
+      COUNT(*) FILTER (WHERE y.tarih >= $${startIdx} AND y.tarih <= $${endIdx} AND y.km IS NOT NULL AND y.km > 0)::int AS olcum_adedi,
+      MIN(y.km) FILTER (WHERE y.tarih >= $${startIdx} AND y.tarih <= $${endIdx} AND y.km IS NOT NULL AND y.km > 0) AS min_km,
+      MAX(y.km) FILTER (WHERE y.tarih >= $${startIdx} AND y.tarih <= $${endIdx} AND y.km IS NOT NULL AND y.km > 0) AS max_km
+    FROM yakitlar y
+    INNER JOIN erisebilir_araclar ea ON ea.arac_id = y.arac_id
+    GROUP BY y.arac_id
   ),
-  bakim_donem AS (
-    SELECT arac_id, ROUND(COALESCE(SUM(maliyet), 0), 2)::numeric AS bakim_maliyet
-    FROM bakimlar
-    WHERE tarih >= $${startIdx} AND tarih <= $${endIdx}
-      AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-    GROUP BY arac_id
+  bakim_agg AS (
+    SELECT
+      b.arac_id,
+      MAX(b.km) AS tum_max_km,
+      ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE b.tarih >= $${startIdx} AND b.tarih <= $${endIdx}), 0), 2)::numeric AS bakim_maliyet,
+      COUNT(*) FILTER (WHERE b.tarih >= $${startIdx} AND b.tarih <= $${endIdx} AND b.km IS NOT NULL AND b.km > 0)::int AS olcum_adedi,
+      MIN(b.km) FILTER (WHERE b.tarih >= $${startIdx} AND b.tarih <= $${endIdx} AND b.km IS NOT NULL AND b.km > 0) AS min_km,
+      MAX(b.km) FILTER (WHERE b.tarih >= $${startIdx} AND b.tarih <= $${endIdx} AND b.km IS NOT NULL AND b.km > 0) AS max_km
+    FROM bakimlar b
+    INNER JOIN erisebilir_araclar ea ON ea.arac_id = b.arac_id
+    GROUP BY b.arac_id
   ),
-  parca_donem AS (
-    SELECT arac_id, ROUND(COALESCE(SUM(maliyet), 0), 2)::numeric AS parca_maliyet
-    FROM parca_takip
-    WHERE son_degisim_tarihi >= $${startIdx} AND son_degisim_tarihi <= $${endIdx}
-      AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-    GROUP BY arac_id
+  okuma_agg AS (
+    SELECT
+      so.arac_id,
+      MAX(so.sayac_degeri) AS tum_max_km,
+      COUNT(*) FILTER (WHERE so.okuma_tarihi >= $${startIdx} AND so.okuma_tarihi <= $${endIdx} AND so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0)::int AS olcum_adedi,
+      MIN(so.sayac_degeri) FILTER (WHERE so.okuma_tarihi >= $${startIdx} AND so.okuma_tarihi <= $${endIdx} AND so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS min_km,
+      MAX(so.sayac_degeri) FILTER (WHERE so.okuma_tarihi >= $${startIdx} AND so.okuma_tarihi <= $${endIdx} AND so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS max_km
+    FROM sayac_okumalari so
+    INNER JOIN erisebilir_araclar ea ON ea.arac_id = so.arac_id
+    GROUP BY so.arac_id
   ),
-  sayac_noktalari AS (
-    SELECT arac_id, COUNT(*)::int AS olcum_sayisi, MIN(km)::numeric(12,1) AS min_sayac, MAX(km)::numeric(12,1) AS max_sayac
-    FROM (
-      SELECT arac_id, km
-      FROM yakitlar
-      WHERE tarih >= $${startIdx} AND tarih <= $${endIdx} AND km IS NOT NULL AND km > 0
-        AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-      UNION ALL
-      SELECT arac_id, km
-      FROM bakimlar
-      WHERE tarih >= $${startIdx} AND tarih <= $${endIdx} AND km IS NOT NULL AND km > 0
-        AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-      UNION ALL
-      SELECT arac_id, sayac_degeri AS km
-      FROM sayac_okumalari
-      WHERE okuma_tarihi >= $${startIdx} AND okuma_tarihi <= $${endIdx} AND sayac_degeri IS NOT NULL AND sayac_degeri > 0
-        AND arac_id IN (SELECT arac_id FROM erisebilir_araclar)
-    ) s
-    GROUP BY arac_id
+  parca_agg AS (
+    SELECT
+      p.arac_id,
+      ROUND(COALESCE(SUM(p.maliyet) FILTER (WHERE p.son_degisim_tarihi >= $${startIdx} AND p.son_degisim_tarihi <= $${endIdx}), 0), 2)::numeric AS parca_maliyet,
+      COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'parca_id', p.parca_id,
+            'arac_id', p.arac_id,
+            'parca_adi', p.parca_adi,
+            'son_degisim_km', p.son_degisim_km,
+            'degisim_araligi_km', p.degisim_araligi_km,
+            'son_degisim_tarihi', p.son_degisim_tarihi::text
+          )
+        ),
+        '[]'::jsonb
+      ) AS parcalar_json
+    FROM parca_takip p
+    INNER JOIN erisebilir_araclar ea ON ea.arac_id = p.arac_id
+    GROUP BY p.arac_id
+  ),
+  birlesik AS (
+    SELECT
+      ea.arac_id, ea.plaka, ea.marka, ea.model, ea.sayac_tipi, ea.arsivlendi_mi,
+      GREATEST(
+        COALESCE(CASE WHEN ea.sayac_tipi = 'SMH' THEN ea.guncel_calisma_saati ELSE ea.guncel_km END, 0),
+        COALESCE(ya.tum_max_km, 0),
+        COALESCE(ba.tum_max_km, 0),
+        COALESCE(oa.tum_max_km, 0)
+      )::numeric(12,1) AS guncel_km,
+      COALESCE(ya.yakit_maliyet, 0)::numeric AS yakit_maliyet,
+      COALESCE(ya.toplam_litre, 0)::numeric AS toplam_litre,
+      COALESCE(ba.bakim_maliyet, 0)::numeric AS bakim_maliyet,
+      COALESCE(pa.parca_maliyet, 0)::numeric AS parca_maliyet,
+      COALESCE(pa.parcalar_json, '[]'::jsonb) AS parcalar_json,
+      (COALESCE(ya.olcum_adedi, 0) + COALESCE(ba.olcum_adedi, 0) + COALESCE(oa.olcum_adedi, 0))::int AS olcum_sayisi,
+      LEAST(ya.min_km, ba.min_km, oa.min_km)::numeric(12,1) AS min_sayac,
+      GREATEST(ya.max_km, ba.max_km, oa.max_km)::numeric(12,1) AS max_sayac
+    FROM erisebilir_araclar ea
+    LEFT JOIN yakit_agg ya ON ya.arac_id = ea.arac_id
+    LEFT JOIN bakim_agg ba ON ba.arac_id = ea.arac_id
+    LEFT JOIN okuma_agg oa ON oa.arac_id = ea.arac_id
+    LEFT JOIN parca_agg pa ON pa.arac_id = ea.arac_id
   )
   SELECT
-    ea.arac_id, ea.plaka, ea.marka, ea.model, ea.sayac_tipi, ea.guncel_km,
-    COALESCE(yd.yakit_maliyet, 0)::numeric AS yakit_maliyet,
-    COALESCE(yd.toplam_litre, 0)::numeric AS toplam_litre,
-    COALESCE(bd.bakim_maliyet, 0)::numeric AS bakim_maliyet,
-    COALESCE(pd.parca_maliyet, 0)::numeric AS parca_maliyet,
-    ROUND(COALESCE(yd.yakit_maliyet, 0) + COALESCE(bd.bakim_maliyet, 0) + COALESCE(pd.parca_maliyet, 0), 2)::numeric AS toplam_maliyet,
-    COALESCE(sn.olcum_sayisi, 0)::int AS olcum_sayisi,
-    COALESCE(sn.min_sayac, 0)::numeric(12,1) AS min_sayac,
-    COALESCE(sn.max_sayac, 0)::numeric(12,1) AS max_sayac,
-    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0)
-         THEN ROUND(sn.max_sayac - sn.min_sayac, 1)::numeric
+    b.arac_id, b.plaka, b.marka, b.model, b.sayac_tipi, b.arsivlendi_mi, b.guncel_km,
+    b.yakit_maliyet, b.toplam_litre, b.bakim_maliyet, b.parca_maliyet, b.parcalar_json,
+    ROUND(b.yakit_maliyet + b.bakim_maliyet + b.parca_maliyet, 2)::numeric AS toplam_maliyet,
+    b.olcum_sayisi,
+    COALESCE(b.min_sayac, 0)::numeric(12,1) AS min_sayac,
+    COALESCE(b.max_sayac, 0)::numeric(12,1) AS max_sayac,
+    CASE WHEN b.olcum_sayisi >= 2 AND COALESCE(b.max_sayac, 0) > COALESCE(b.min_sayac, 0)
+         THEN ROUND(b.max_sayac - b.min_sayac, 1)::numeric
          ELSE 0::numeric END AS donem_mesafe,
-    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0)
-         THEN ROUND((COALESCE(yd.yakit_maliyet, 0) + COALESCE(bd.bakim_maliyet, 0) + COALESCE(pd.parca_maliyet, 0)) / (sn.max_sayac - sn.min_sayac), 2)::numeric
+    CASE WHEN b.olcum_sayisi >= 2 AND COALESCE(b.max_sayac, 0) > COALESCE(b.min_sayac, 0)
+         THEN ROUND((b.yakit_maliyet + b.bakim_maliyet + b.parca_maliyet) / (b.max_sayac - b.min_sayac), 2)::numeric
          ELSE NULL END AS birim_maliyet,
-    CASE WHEN COALESCE(sn.olcum_sayisi, 0) >= 2 AND COALESCE(sn.max_sayac, 0) > COALESCE(sn.min_sayac, 0) AND COALESCE(yd.toplam_litre, 0) > 0
-         THEN CASE WHEN ea.sayac_tipi = 'SMH'
-                   THEN ROUND(yd.toplam_litre / (sn.max_sayac - sn.min_sayac), 2)::numeric
-                   ELSE ROUND((yd.toplam_litre / (sn.max_sayac - sn.min_sayac)) * 100, 2)::numeric END
+    CASE WHEN b.olcum_sayisi >= 2 AND COALESCE(b.max_sayac, 0) > COALESCE(b.min_sayac, 0) AND b.toplam_litre > 0
+         THEN CASE WHEN b.sayac_tipi = 'SMH'
+                   THEN ROUND(b.toplam_litre / (b.max_sayac - b.min_sayac), 2)::numeric
+                   ELSE ROUND((b.toplam_litre / (b.max_sayac - b.min_sayac)) * 100, 2)::numeric END
          ELSE NULL END AS ort_tuketim
-  FROM erisebilir_araclar ea
-  LEFT JOIN yakit_donem yd ON yd.arac_id = ea.arac_id
-  LEFT JOIN bakim_donem bd ON bd.arac_id = ea.arac_id
-  LEFT JOIN parca_donem pd ON pd.arac_id = ea.arac_id
-  LEFT JOIN sayac_noktalari sn ON sn.arac_id = ea.arac_id
+  FROM birlesik b
 `;
 
-const buildParcaAlertCounts = (parcaRows, vehicleMap, bugun) => {
-  const countsMap = new Map();
-  for (const p of parcaRows) {
-    const vehicle = vehicleMap.get(p.arac_id);
-    if (!vehicle) continue;
+const computeAlertCountsForRow = (row, bugun) => {
+  if (row.arsivlendi_mi) return { kritik: 0, uyari: 0 };
+  const parcalar = Array.isArray(row.parcalar_json) ? row.parcalar_json : [];
+  const counts = { kritik: 0, uyari: 0 };
+  for (const p of parcalar) {
     const alerts = evaluateParcaAlerts(
-      { ...p, plaka: vehicle.plaka, sayac_tipi: vehicle.sayac_tipi, guncel_km: vehicle.guncel_km },
+      { ...p, plaka: row.plaka, sayac_tipi: row.sayac_tipi, guncel_km: row.guncel_km },
       bugun
     );
-    if (alerts.length === 0) continue;
-    const entry = countsMap.get(p.arac_id) || { kritik: 0, uyari: 0 };
     for (const alert of alerts) {
-      if (alert.seviye === 'kritik') entry.kritik += 1;
-      else if (alert.seviye === 'uyari') entry.uyari += 1;
+      if (alert.seviye === 'kritik') counts.kritik += 1;
+      else if (alert.seviye === 'uyari') counts.uyari += 1;
     }
-    countsMap.set(p.arac_id, entry);
   }
-  return countsMap;
+  return counts;
 };
 
 const scoreVehicle = (item, grupOrt, alertCounts) => {
@@ -122,12 +150,8 @@ const scoreVehicle = (item, grupOrt, alertCounts) => {
       nedenler: ['Dönem içi yeterli sayaç ölçümü yok'],
     };
   }
-
-  const filo_sapma_yuzde =
-    grupOrt !== null && grupOrt > 0 ? round1(((item.birim_maliyet - grupOrt) / grupOrt) * 100) : 0;
-  const bakimOrani =
-    item.toplam_maliyet > 0 ? (item.bakim_maliyet + item.parca_maliyet) / item.toplam_maliyet : 0;
-
+  const filo_sapma_yuzde = grupOrt !== null && grupOrt > 0 ? round1(((item.birim_maliyet - grupOrt) / grupOrt) * 100) : 0;
+  const bakimOrani = item.toplam_maliyet > 0 ? (item.bakim_maliyet + item.parca_maliyet) / item.toplam_maliyet : 0;
   const kritikParcaSayisi = alertCounts?.kritik || 0;
   const uyariParcaSayisi = alertCounts?.uyari || 0;
 
@@ -139,20 +163,11 @@ const scoreVehicle = (item, grupOrt, alertCounts) => {
   const skor_durum = verimlilik_skoru >= 75 ? 'optimal' : verimlilik_skoru >= 50 ? 'izle' : 'yenileme_adayi';
 
   const nedenler = [];
-  if (filo_sapma_yuzde >= 15) {
-    nedenler.push(`Filo ortalamasının +%${Math.round(filo_sapma_yuzde)} üzerinde birim maliyet`);
-  }
-  if (bakimOrani >= 0.4) {
-    nedenler.push(`Bakım ve parça gideri toplamın %${Math.round(bakimOrani * 100)}'i`);
-  }
-  if (kritikParcaSayisi > 0) {
-    nedenler.push(`${kritikParcaSayisi} gecikmiş kritik parça`);
-  } else if (uyariParcaSayisi > 0) {
-    nedenler.push(`${uyariParcaSayisi} yaklaşan parça değişimi`);
-  }
-  if (nedenler.length === 0) {
-    nedenler.push('Birim maliyet ve bakım yükü filo dengesinde');
-  }
+  if (filo_sapma_yuzde >= 15) nedenler.push(`Filo ortalamasının +%${Math.round(filo_sapma_yuzde)} üzerinde birim maliyet`);
+  if (bakimOrani >= 0.4) nedenler.push(`Bakım ve parça gideri toplamın %${Math.round(bakimOrani * 100)}'i`);
+  if (kritikParcaSayisi > 0) nedenler.push(`${kritikParcaSayisi} gecikmiş kritik parça`);
+  else if (uyariParcaSayisi > 0) nedenler.push(`${uyariParcaSayisi} yaklaşan parça değişimi`);
+  if (nedenler.length === 0) nedenler.push('Birim maliyet ve bakım yükü filo dengesinde');
 
   return { ...item, filo_sapma_yuzde, verimlilik_skoru, skor_durum, nedenler };
 };
@@ -168,78 +183,71 @@ const sortTcoVehicles = (a, b) => {
   return String(a.plaka || '').localeCompare(String(b.plaka || ''), 'tr');
 };
 
-const computeTcoAnalysis = async (user, donemGun = 90) => {
+const summarizePool = (items, validItems, ortBirim, distanceKey) => {
+  const toplam_maliyet = round2(items.reduce((s, v) => s + v.toplam_maliyet, 0));
+  const toplam_kullanim = round1(validItems.reduce((s, v) => s + v.donem_mesafe, 0));
+  const valid_maliyet = round2(validItems.reduce((s, v) => s + v.toplam_maliyet, 0));
+  return {
+    arac_sayisi: items.length,
+    toplam_maliyet,
+    [distanceKey]: toplam_kullanim,
+    birim_maliyet: toplam_kullanim > 0 ? round2(valid_maliyet / toplam_kullanim) : ortBirim,
+    ort_birim_maliyet: ortBirim,
+  };
+};
+
+const computeTcoAnalysis = async (user, donemGun = 90, options = {}) => {
+  const arsivDahil = parseArsivFlag(options.arsivDahil ?? options.arsiv_dahil);
   const bugun = bugunTR();
   const baslangicTarihi = gunEkleTR(bugun, -donemGun);
   const access = buildVehicleAccessFilter(user, 1);
   const startIdx = access.params.length + 1;
   const endIdx = startIdx + 1;
-  const queryParams = [...access.params, baslangicTarihi, bugun];
+  const sql = buildUnifiedTcoCteQuery(access.clause, startIdx, endIdx, arsivDahil);
+  const vehicleRes = await pool.query(sql, [...access.params, baslangicTarihi, bugun]);
 
-  const vehicleSql = buildVehicleTcoQuery(access.clause, startIdx, endIdx);
-  const parcaSql = `
-    SELECT p.parca_id, p.arac_id, p.parca_adi, p.son_degisim_km, p.degisim_araligi_km, p.son_degisim_tarihi
-    FROM parca_takip p
-    INNER JOIN araclar a ON a.arac_id = p.arac_id
-    WHERE (${access.clause}) AND a.arsivlendi_mi = FALSE
-  `;
-
-  const [vehicleRes, parcaRes] = await Promise.all([
-    pool.query(vehicleSql, queryParams),
-    pool.query(parcaSql, access.params),
-  ]);
-
-  const vehicleMap = new Map();
+  const alertMap = new Map();
   const baseItems = vehicleRes.rows.map((row) => {
-    vehicleMap.set(row.arac_id, row);
+    alertMap.set(row.arac_id, computeAlertCountsForRow(row, bugun));
     const sayac_tipi = row.sayac_tipi === 'SMH' ? 'SMH' : 'KM';
-    const yakit_maliyet = toNum(row.yakit_maliyet);
-    const bakim_maliyet = toNum(row.bakim_maliyet);
-    const parca_maliyet = toNum(row.parca_maliyet);
-    const toplam_litre = toNum(row.toplam_litre);
-    const toplam_maliyet = toNum(row.toplam_maliyet);
     const donem_mesafe = toNum(row.donem_mesafe);
-    const veri_yeterli = toNum(row.olcum_sayisi) >= 2 && donem_mesafe > 0;
-    const birim_maliyet = row.birim_maliyet !== null && row.birim_maliyet !== undefined ? toNum(row.birim_maliyet) : null;
-    const ort_tuketim = row.ort_tuketim !== null && row.ort_tuketim !== undefined ? toNum(row.ort_tuketim) : null;
-
     return {
       arac_id: row.arac_id,
       plaka: row.plaka,
       marka_model: [row.marka, row.model].filter(Boolean).join(' '),
       sayac_tipi,
-      veri_yeterli,
-      toplam_maliyet,
-      yakit_maliyet,
-      bakim_maliyet,
-      parca_maliyet,
-      toplam_litre,
+      veri_yeterli: toNum(row.olcum_sayisi) >= 2 && donem_mesafe > 0,
+      toplam_maliyet: toNum(row.toplam_maliyet),
+      yakit_maliyet: toNum(row.yakit_maliyet),
+      bakim_maliyet: toNum(row.bakim_maliyet),
+      parca_maliyet: toNum(row.parca_maliyet),
+      toplam_litre: toNum(row.toplam_litre),
       donem_mesafe,
-      birim_maliyet,
-      ort_tuketim,
+      birim_maliyet: row.birim_maliyet !== null && row.birim_maliyet !== undefined ? toNum(row.birim_maliyet) : null,
+      ort_tuketim: row.ort_tuketim !== null && row.ort_tuketim !== undefined ? toNum(row.ort_tuketim) : null,
     };
   });
 
-  const kmValid = baseItems.filter((v) => v.veri_yeterli && v.sayac_tipi === 'KM');
-  const smhValid = baseItems.filter((v) => v.veri_yeterli && v.sayac_tipi === 'SMH');
-  const km_ort_birim_maliyet =
-    kmValid.length > 0 ? round2(kmValid.reduce((acc, v) => acc + v.birim_maliyet, 0) / kmValid.length) : null;
-  const smh_ort_birim_maliyet =
-    smhValid.length > 0 ? round2(smhValid.reduce((acc, v) => acc + v.birim_maliyet, 0) / smhValid.length) : null;
+  const kmAll = baseItems.filter((v) => v.sayac_tipi === 'KM');
+  const smhAll = baseItems.filter((v) => v.sayac_tipi === 'SMH');
+  const kmValid = kmAll.filter((v) => v.veri_yeterli);
+  const smhValid = smhAll.filter((v) => v.veri_yeterli);
+  const km_ort_birim_maliyet = kmValid.length > 0 ? round2(kmValid.reduce((acc, v) => acc + v.birim_maliyet, 0) / kmValid.length) : null;
+  const smh_ort_birim_maliyet = smhValid.length > 0 ? round2(smhValid.reduce((acc, v) => acc + v.birim_maliyet, 0) / smhValid.length) : null;
 
-  const parcaAlertCounts = buildParcaAlertCounts(parcaRes.rows, vehicleMap, bugun);
   const araclar = baseItems
-    .map((item) => {
-      const grupOrt = item.sayac_tipi === 'SMH' ? smh_ort_birim_maliyet : km_ort_birim_maliyet;
-      return scoreVehicle(item, grupOrt, parcaAlertCounts.get(item.arac_id));
-    })
+    .map((item) => scoreVehicle(item, item.sayac_tipi === 'SMH' ? smh_ort_birim_maliyet : km_ort_birim_maliyet, alertMap.get(item.arac_id)))
     .sort(sortTcoVehicles);
 
   return {
     donem_gun: donemGun,
+    arsiv_dahil: arsivDahil,
     ozet: {
+      toplam_filo_maliyet: round2(baseItems.reduce((s, v) => s + v.toplam_maliyet, 0)),
       km_ort_birim_maliyet,
       smh_ort_birim_maliyet,
+      km_havuzu: summarizePool(kmAll, kmValid, km_ort_birim_maliyet, 'toplam_mesafe'),
+      smh_havuzu: summarizePool(smhAll, smhValid, smh_ort_birim_maliyet, 'toplam_saat'),
       yenileme_adayi_sayisi: araclar.filter((v) => v.skor_durum === 'yenileme_adayi').length,
       izle_sayisi: araclar.filter((v) => v.skor_durum === 'izle').length,
       yetersiz_veri_sayisi: araclar.filter((v) => v.skor_durum === 'yetersiz_veri').length,
@@ -248,4 +256,4 @@ const computeTcoAnalysis = async (user, donemGun = 90) => {
   };
 };
 
-module.exports = { computeTcoAnalysis };
+module.exports = { computeTcoAnalysis, buildUnifiedTcoCteQuery };

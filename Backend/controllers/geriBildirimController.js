@@ -6,6 +6,7 @@ const {
   listFeedbacks,
   updateFeedbackStatus,
 } = require('../services/geriBildirimService');
+const { logAuditEvent } = require('../services/auditService');
 
 const createVisitor = async (req, res, next) => {
   try {
@@ -69,6 +70,17 @@ const updateStatus = async (req, res, next) => {
       durum: req.body?.durum,
       yonetici_notu: req.body?.yonetici_notu,
     });
+    const auditOrgId = kayit?.org_id ?? req.user?.org_id ?? null;
+    if (auditOrgId) {
+      await logAuditEvent(req, {
+        eylem: 'GERI_BILDIRIM_DURUM_GUNCELLENDI',
+        varlik_tipi: 'geri_bildirim',
+        varlik_id: kayit?.id ?? null,
+        org_id: auditOrgId,
+        ozet: `${kayit?.referans_kodu || kayit?.id} destek talebi durumu "${kayit?.durum}" olarak güncellendi.`,
+        detay: { referans_kodu: kayit?.referans_kodu, durum: kayit?.durum },
+      });
+    }
     return res.status(200).json({ message: 'Geri bildirim durumu güncellendi.', geri_bildirim: kayit });
   } catch (err) {
     return next(err);

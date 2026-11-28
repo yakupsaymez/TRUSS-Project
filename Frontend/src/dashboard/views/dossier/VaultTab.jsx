@@ -3,7 +3,7 @@ import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
 import { useDash } from '../../shell/context.js';
 import { Tag, Field } from '../../shell/ui.jsx';
 import { DOC_LABEL, bucketOf, WO_LIVE } from '../../data/derive.js';
-import { dayDiff, fmtDate, fmtStamp, nf } from '../../data/format.js';
+import { dayDiff, fmtDate, fmtStamp, isoDateTR, nf } from '../../data/format.js';
 import {
   VAULT_ENTITY_LABELS,
   fetchVehicleVaultDocs,
@@ -23,7 +23,10 @@ export default function VaultTab({ a, S }) {
   const [busy, setBusy] = useState(false);
 
   const complianceDocs = useMemo(
-    () => S.belgeler.filter((b) => b.arac_id === a.id).map((b) => ({ ...b, days: dayDiff(S.today, b.bitis_tarihi) })),
+    () => S.belgeler.filter((b) => b.arac_id === a.id).map((b) => {
+      const bitis = isoDateTR(b.bitis_tarihi);
+      return { ...b, bitis_tarihi: bitis, days: dayDiff(S.today, bitis) };
+    }),
     [S.belgeler, S.today, a.id]
   );
 
@@ -175,7 +178,7 @@ export default function VaultTab({ a, S }) {
                   {d.orijinal_ad} <Tag tone="ok">{VAULT_ENTITY_LABELS[d.varlik_tipi] || d.varlik_tipi}</Tag>
                 </b>
                 <small>
-                  {d.nesne_anahtari} · {nf(Math.max(1, d.boyut_bayt / 1024), 1)} KB · {fmtStamp(d.olusturma_tarihi)}
+                  {d.nesne_anahtari} · {nf(Math.max(1, d.boyut_bayt / 1024), 1)} KB · {fmtStamp(d.olusturma_tarihi)} · TRT
                 </small>
               </span>
               <span className="dx-vault__d">

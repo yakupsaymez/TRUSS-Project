@@ -187,12 +187,17 @@ async function changePassword(actor, input) {
     [hashed, actor.user_id]
   );
   const row = upd.rows[0];
+  const tv = Number(row.token_version ?? 0);
   const token = jwt.sign(
-    { user_id: row.user_id, email: row.email, org_id: row.org_id || null, role: row.role || 'FLEET_MANAGER', tv: Number(row.token_version ?? 0) },
+    { user_id: row.user_id, email: row.email, org_id: row.org_id || null, role: row.role || 'FLEET_MANAGER', tv },
     getJwtSecret(),
     { expiresIn: process.env.JWT_EXPIRES_IN || '1h' }
   );
-  return { message: 'Şifreniz başarıyla güncellendi.', token, token_version: Number(row.token_version ?? 0) };
+  const auditCtx = {
+    eylem: 'KULLANICI_SIFRE_DEGISTIRDI', varlik_tipi: 'user', varlik_id: row.user_id, org_id: row.org_id,
+    ozet: `${row.email} kullanıcısı parolasını değiştirdi.`, detay: { user_id: row.user_id, email: row.email, token_version: tv },
+  };
+  return { message: 'Şifreniz başarıyla güncellendi.', token, token_version: tv, auditCtx };
 }
 
 async function deleteAccount(actor) {
@@ -257,28 +262,29 @@ async function deleteAccount(actor) {
     if (histRes.rows[0]?.has_history) {
       const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
       const anonRes = await client.query(
-        `UPDATE users
-         SET ad_soyad = 'Anonim Kullanıcı #' || user_id,
-             email = 'deleted.' || user_id || '@anon.truss.local',
-             telefon = NULL,
-             sifre = $2,
-             aktif_mi = FALSE,
-             email_bildirim_aktif = FALSE,
-             sms_bildirim_aktif = FALSE,
-             yetkiler = '{}'::jsonb,
-             token_version = token_version + 1
-         WHERE user_id = $1
-         RETURNING user_id, email, ad_soyad, aktif_mi, token_version`,
+        `UPDATE users SET ad_soyad = 'Anonim Kullanıcı #' || user_id, email = 'deleted.' || user_id || '@anon.truss.local',
+             telefon = NULL, sifre = $2, aktif_mi = FALSE, email_bildirim_aktif = FALSE, sms_bildirim_aktif = FALSE,
+             yetkiler = '{}'::jsonb, token_version = token_version + 1
+         WHERE user_id = $1 RETURNING user_id, email, ad_soyad, aktif_mi, token_version`,
         [curUser.user_id, randomHash]
       );
       await client.query('COMMIT');
-      return { message: 'Hesabınız KVKK kapsamında anonimleştirilerek kapatıldı.', islem: 'anonimlestirildi', user: anonRes.rows[0] };
+      const auditCtx = {
+        eylem: 'HESAP_KAPATILDI', varlik_tipi: 'user', varlik_id: curUser.user_id, org_id: actor.org_id, silindi: false,
+        ozet: `${curUser.email} hesabı KVKK kapsamında anonimleştirilerek kapatıldı.`, detay: { islem: 'anonimlestirildi', eski_user_id: curUser.user_id },
+      };
+      return { message: 'Hesabınız KVKK kapsamında anonimleştirilerek kapatıldı.', islem: 'anonimlestirildi', user: anonRes.rows[0], auditCtx };
     }
 
     await client.query('DELETE FROM bildirim_olaylari WHERE user_id = $1', [curUser.user_id]);
     await client.query('DELETE FROM users WHERE user_id = $1', [curUser.user_id]);
     await client.query('COMMIT');
-    return { message: 'Hesabınız silindi.', islem: 'silindi' };
+    const auditCtx = {
+      eylem: 'HESAP_KAPATILDI', varlik_tipi: 'user', varlik_id: curUser.user_id, org_id: actor.org_id,
+      silindi: true, actor_email: curUser.email, actor_role: curUser.role,
+      ozet: `${curUser.email} hesabı kalıcı olarak silindi.`, detay: { islem: 'silindi', eski_user_id: curUser.user_id },
+    };
+    return { message: 'Hesabınız silindi.', islem: 'silindi', auditCtx };
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
     throw err;

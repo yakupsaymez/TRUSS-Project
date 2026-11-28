@@ -2,23 +2,25 @@ import { memo, useMemo, useRef, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Money, Seg } from '../shell/ui.jsx';
 import { useSize, lin, px, clamp, localPoint } from './geom.js';
-import { fillsFlat, consUnit, zLabel, assetLabel } from '../data/derive.js';
+import { fillsFlat, consUnit, sapmaLabel, assetLabel } from '../data/derive.js';
 import { addDays, dayDiff, fmtDate, fmtShort, nf, parseDay } from '../data/format.js';
 
-const Z_MIN = -3.6;
-const Z_MAX = 4.6;
+const PCT_MIN = -60;
+const PCT_MAX = 80;
 const HIT = 14;
 
-/** Nokta katmanı yalnız seçim değişince yeniden çizilir; nişangah 120 Hz'de bağımsız akar. */
+/** Nokta katmanı: yalnız durum === 'acik' (aktif_anomali === true) olan dolumlar kırmızı darbe halkası alır. */
 const Points = memo(function Points({ pts, sel }) {
   return (
     <g className={`c-pts ${sel ? 'has-sel' : ''}`}>
       {pts.map((p) => {
-        const cls = `c-pt ${p.z > 2 ? 'is-hi' : p.z < -2 ? 'is-lo' : ''} ${sel === p.asset.id ? 'is-sel' : ''}`;
-        return p.asset.sayac_turu === 'KM' ? <circle key={p.id} cx={p.px} cy={p.py} r={p.z > 2 ? 3.4 : 2.4} className={cls} /> : <rect key={p.id} x={p.px - 2.4} y={p.py - 2.4} width="4.8" height="4.8" className={cls} />;
+        const cls = `c-pt ${p.aktif_anomali ? 'is-hi' : ''} ${sel === p.asset.id ? 'is-sel' : ''}`;
+        return p.asset.sayac_turu === 'KM'
+          ? <circle key={p.id} cx={p.px} cy={p.py} r={p.aktif_anomali ? 3.4 : 2.4} className={cls} />
+          : <rect key={p.id} x={p.px - 2.4} y={p.py - 2.4} width="4.8" height="4.8" className={cls} />;
       })}
       {pts
-        .filter((p) => p.z > 2)
+        .filter((p) => p.aktif_anomali)
         .map((p) => (
           <circle key={`p${p.id}`} cx={p.px} cy={p.py} r="7" className="c-pulse" />
         ))}
@@ -27,9 +29,9 @@ const Points = memo(function Points({ pts, sel }) {
 });
 
 /**
- * ENSTRÜMAN 02 — Yakıt Anomali & Sapma Koridoru.
- * Her dolum, kendi sınıf normuna (L/100km | L/SMH) göre σ biriminde konumlanır; ±1σ tünel, ±2σ tolerans sınırı.
- * Sınırı delen dolumlar sodyum darbe halkasıyla işaretlenir; tık → ilgili aracın teknik dosyası.
+ * ENSTRÜMAN 02 — Yakıt Anomali & Sapma Koridoru (BUG-19).
+ * Yapay ±%9 sigma tamamen kaldırılmıştır; doğrudan sunucu beklenen_esik ve sapma_yuzdesi değerleri kullanılır.
+ * Aktif kırmızı alarm ve sayaç yalnız durum === 'acik' olan anomalileri içerir.
  */
 export default function FuelCorridor({ assets, today }) {
   const { openVehicle } = useDash();
@@ -41,22 +43,36 @@ export default function FuelCorridor({ assets, today }) {
 
   const all = useMemo(() => fillsFlat(assets), [assets]);
   const fills = useMemo(() => (mode === 'ALL' ? all : all.filter((f) => f.asset.sayac_turu === mode)), [all, mode]);
-  const suspects = useMemo(() => fills.filter((f) => Math.abs(f.z) > 2).sort((a, b) => b.z - a.z), [fills]);
-  const hi = suspects.filter((f) => f.z > 2).length;
+  const plottable = useMemo(
+    () => fills.filter((f) => f.sapma_yuzdesi != null && Number.isFinite(Number(f.sapma_yuzdesi))),
+    [fills]
+  );
+  const unmappedCount = fills.length - plottable.length;
+  const openAnomalies = useMemo(
+    () => fills
+      .filter((f) => f.aktif_anomali === true)
+      .sort((a, b) => Number(b.sapma_yuzdesi ?? 0) - Number(a.sapma_yuzdesi ?? 0)),
+    [fills]
+  );
+  const hi = openAnomalies.length;
 
   const mobile = w < 560;
   const H = mobile ? 260 : 300;
-  const m = { l: mobile ? 40 : 54, r: 14, t: 18, b: 36 };
+  const m = { l: mobile ? 44 : 58, r: 14, t: 18, b: 36 };
   const pw = Math.max(10, w - m.l - m.r);
   const ph = H - m.t - m.b;
   const d0 = addDays(today, -90);
   const x = lin(parseDay(d0), parseDay(today), m.l, m.l + pw);
-  const y = lin(Z_MIN, Z_MAX, m.t + ph, m.t);
+  const y = lin(PCT_MIN, PCT_MAX, m.t + ph, m.t);
 
   const pts = useMemo(
-    () => fills.map((f) => ({ ...f, px: +x(parseDay(f.tarih)).toFixed(1), py: +y(clamp(f.z, Z_MIN + 0.1, Z_MAX - 0.1)).toFixed(1) })),
+    () => plottable.map((f) => ({
+      ...f,
+      px: +x(parseDay(f.tarih)).toFixed(1),
+      py: +y(clamp(Number(f.sapma_yuzdesi), PCT_MIN + 2, PCT_MAX - 2)).toFixed(1),
+    })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [fills, w, H],
+    [plottable, w, H]
   );
   const hotPt = hot ? pts.find((p) => p.id === hot) : null;
   const sel = hotPt?.asset.id ?? null;
@@ -88,9 +104,9 @@ export default function FuelCorridor({ assets, today }) {
   const ticks = [];
   for (let k = 0; k <= 90; k += 5) ticks.push(k);
   const crossDate = cross ? addDays(d0, Math.round(dayDiff(d0, today) * ((cross.x - m.l) / pw))) : null;
-  const crossZ = cross ? y.inv(cross.y) : 0;
-  const tipLeft = hotPt ? clamp(hotPt.px + 14, 4, Math.max(4, w - 236)) : 0;
-  const tipTop = hotPt ? clamp(hotPt.py - 20, 4, H - 132) : 0;
+  const crossPct = cross ? y.inv(cross.y) : 0;
+  const tipLeft = hotPt ? clamp(hotPt.px + 14, 4, Math.max(4, w - 240)) : 0;
+  const tipTop = hotPt ? clamp(hotPt.py - 20, 4, H - 136) : 0;
 
   return (
     <div className="dx-ins">
@@ -100,7 +116,7 @@ export default function FuelCorridor({ assets, today }) {
           value={mode}
           onChange={setMode}
           options={[
-            ['ALL', 'TÜMÜ · σ'],
+            ['ALL', 'TÜMÜ · % SAPMA'],
             ['KM', 'ARAÇ · L/100km'],
             ['SMH', 'İŞ MAK. · L/SMH'],
           ]}
@@ -116,44 +132,43 @@ export default function FuelCorridor({ assets, today }) {
           </li>
           <li>
             <i className="lg-band" />
-            ±1σ tünel
+            Eşik altı (normal)
           </li>
           <li>
             <i className="lg-lim" />
-            ±2σ sınır
+            Beklenen eşik (%0)
           </li>
           <li>
             <i className="lg-anom" />
-            Şüpheli dolum
+            Açık anomali
           </li>
         </ul>
         <span className="dx-tools__r">
-          {fills.length} dolum · son 90 g
+          {plottable.length} eşikli dolum{unmappedCount > 0 ? ` · ${unmappedCount} eşiksiz` : ''} · son 90 g
         </span>
       </div>
       <div className="dx-ins__grid">
         <div className="dx-plot" ref={wrapRef}>
           {w > 0 && (
-            <svg width={w} height={H} className={`dx-svg ${hotPt ? 'is-pointer' : ''}`} role="img" aria-label="Yakıt sapma koridoru: her dolumun sınıf normuna göre sigma sapması" onPointerMove={onMove} onPointerLeave={() => (setCross(null), setHot(null))} onClick={() => hotPt && open(hotPt)}>
-              <rect x={m.l} y={y(1)} width={pw} height={y(-1) - y(1)} className="c-band1" />
-              <rect x={m.l} y={y(2)} width={pw} height={y(1) - y(2)} className="c-band2" />
-              <rect x={m.l} y={y(-1)} width={pw} height={y(-2) - y(-1)} className="c-band2" />
-              <rect x={m.l} y={m.t} width={pw} height={y(2) - m.t} className="c-breach" />
-              {[-3, -2, -1, 0, 1, 2, 3, 4].map((z) => (
-                <g key={z}>
-                  <line x1={m.l} x2={m.l + pw} y1={px(y(z))} y2={px(y(z))} className={z === 0 ? 'c-baseline' : Math.abs(z) === 2 ? 'c-limit' : 'c-grid'} />
-                  <text x={m.l - 7} y={y(z) + 3.5} textAnchor="end" className={`c-ax ${Math.abs(z) === 2 ? 'is-lim' : ''}`}>
-                    {z === 0 ? 'BAZ' : `${z > 0 ? '+' : '−'}${Math.abs(z)}σ`}
+            <svg width={w} height={H} className={`dx-svg ${hotPt ? 'is-pointer' : ''}`} role="img" aria-label="Yakıt anomali koridoru: beklenen eşiğe göre yüzde sapma" onPointerMove={onMove} onPointerLeave={() => (setCross(null), setHot(null))} onClick={() => hotPt && open(hotPt)}>
+              <rect x={m.l} y={y(0)} width={pw} height={y(-30) - y(0)} className="c-band1" />
+              <rect x={m.l} y={y(-30)} width={pw} height={y(PCT_MIN) - y(-30)} className="c-band2" />
+              <rect x={m.l} y={m.t} width={pw} height={y(0) - m.t} className="c-breach" />
+              {[-40, -20, 0, 20, 40, 60].map((pct) => (
+                <g key={pct}>
+                  <line x1={m.l} x2={m.l + pw} y1={px(y(pct))} y2={px(y(pct))} className={pct === 0 ? 'c-limit' : pct === -20 ? 'c-baseline' : 'c-grid'} />
+                  <text x={m.l - 7} y={y(pct) + 3.5} textAnchor="end" className={`c-ax ${pct === 0 ? 'is-lim' : ''}`}>
+                    {pct === 0 ? 'EŞİK' : `${pct > 0 ? '+' : '−'}%${Math.abs(pct)}`}
                   </text>
                 </g>
               ))}
               {!mobile && (
                 <>
-                  <text x={m.l + 6} y={y(2) - 5} className="c-note is-lim">
-                    +2σ TOLERANS SINIRI · ŞÜPHELİ DOLUM BÖLGESİ
+                  <text x={m.l + 6} y={y(0) - 5} className="c-note is-lim">
+                    BEKLENEN EŞİK SINIRI (%0) · EŞİK AŞIMI BÖLGESİ
                   </text>
-                  <text x={m.l + 6} y={y(0) - 5} className="c-note">
-                    FİLO BAZ ÇİZGİSİ · sınıf normu
+                  <text x={m.l + 6} y={y(-20) - 5} className="c-note">
+                    HEDEF TÜKETİM HATTI
                   </text>
                 </>
               )}
@@ -183,10 +198,10 @@ export default function FuelCorridor({ assets, today }) {
                       {fmtShort(hotPt ? hotPt.tarih : crossDate)}
                     </text>
                   </g>
-                  <g transform={`translate(${m.l - (mobile ? 38 : 50)} ${(hotPt ? hotPt.py : cross.y) - 8})`}>
-                    <rect width={mobile ? 36 : 48} height="16" className="c-tag" />
-                    <text x={mobile ? 18 : 24} y="11.5" textAnchor="middle" className="c-tag-t">
-                      {zLabel(hotPt ? hotPt.z : crossZ)}
+                  <g transform={`translate(${m.l - (mobile ? 42 : 54)} ${(hotPt ? hotPt.py : cross.y) - 8})`}>
+                    <rect width={mobile ? 40 : 52} height="16" className="c-tag" />
+                    <text x={mobile ? 20 : 26} y="11.5" textAnchor="middle" className="c-tag-t">
+                      {sapmaLabel(hotPt ? hotPt.sapma_yuzdesi : crossPct)}
                     </text>
                   </g>
                   {hotPt && <circle cx={hotPt.px} cy={hotPt.py} r="9" className="c-reticle" />}
@@ -195,7 +210,7 @@ export default function FuelCorridor({ assets, today }) {
             </svg>
           )}
           {hotPt && (
-            <div className={`dx-tip ${hotPt.z > 2 ? 'is-hi' : hotPt.z < -2 ? 'is-lo' : ''}`} style={{ left: tipLeft, top: tipTop }}>
+            <div className={`dx-tip ${hotPt.aktif_anomali ? 'is-hi' : ''}`} style={{ left: tipLeft, top: tipTop }}>
               <p className="dx-tip__h">
                 <b>{hotPt.asset.kod}</b> {assetLabel(hotPt.asset)}
               </p>
@@ -203,10 +218,18 @@ export default function FuelCorridor({ assets, today }) {
                 {fmtDate(hotPt.tarih)} · {hotPt.istasyon}
               </p>
               <p>
-                Tüketim <b>{nf(hotPt.tuketim, 1)}</b> {consUnit(hotPt.asset)} <i>baz {nf(hotPt.asset.sinif.baz, 1)}</i>
+                Tüketim <b>{hotPt.tuketim != null ? nf(hotPt.tuketim, 1) : '—'}</b> {consUnit(hotPt.asset)}{' '}
+                <i>eşik {hotPt.beklenen_esik != null ? nf(hotPt.beklenen_esik, 1) : 'yok'}</i>
               </p>
               <p>
-                Sapma <b>{zLabel(hotPt.z)}</b> {hotPt.z > 2 ? '· ŞÜPHELİ' : hotPt.z < -2 ? '· SAYAÇ ŞÜPHESİ' : '· TOLERANSTA'}
+                Sapma <b>{sapmaLabel(hotPt.sapma_yuzdesi)}</b>{' '}
+                {hotPt.aktif_anomali
+                  ? '· AÇIK ANOMALİ'
+                  : hotPt.anomali_durum === 'yoksayildi'
+                    ? '· YOKSAYILDI'
+                    : hotPt.anomali_durum === 'incelendi'
+                      ? '· İNCELENDİ'
+                      : '· TOLERANSTA'}
               </p>
               <p>
                 {nf(hotPt.litre, 1)} L · <Money v={hotPt.tutar} />
@@ -217,24 +240,24 @@ export default function FuelCorridor({ assets, today }) {
         </div>
         <aside className="dx-susp">
           <header className="dx-susp__h">
-            <span>ŞÜPHELİ DOLUMLAR</span>
+            <span>AÇIK ANOMALİLER</span>
             <b className={hi ? 'is-sig' : ''}>{String(hi).padStart(2, '0')}</b>
-            <small>+2σ üstü · {suspects.length - hi} düşük (−2σ)</small>
+            <small>durum = acik · beklenen eşik aşımı</small>
           </header>
           <ol className="dx-susp__list">
-            {suspects.slice(0, 12).map((f) => (
+            {openAnomalies.slice(0, 12).map((f) => (
               <li key={f.id}>
-                <button type="button" className={`${f.z > 2 ? 'is-hi' : 'is-lo'} ${hot === f.id ? 'is-on' : ''}`} onClick={() => open(f)} onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)}>
+                <button type="button" className={`is-hi ${hot === f.id ? 'is-on' : ''}`} onClick={() => open(f)} onMouseEnter={() => setHot(f.id)} onMouseLeave={() => setHot(null)}>
                   <b>{f.asset.kod}</b>
                   <span>{fmtShort(f.tarih)}</span>
                   <span>
-                    {nf(f.tuketim, 1)} <i>{consUnit(f.asset)}</i>
+                    {f.tuketim != null ? nf(f.tuketim, 1) : nf(f.litre, 1)} <i>{f.tuketim != null ? consUnit(f.asset) : 'L'}</i>
                   </span>
-                  <em>{zLabel(f.z)}</em>
+                  <em>{sapmaLabel(f.sapma_yuzdesi)}</em>
                 </button>
               </li>
             ))}
-            {!suspects.length && <li className="dx-empty">Tolerans dışı dolum yok.</li>}
+            {!openAnomalies.length && <li className="dx-empty">Açık yakıt anomalisi yok.</li>}
           </ol>
         </aside>
       </div>

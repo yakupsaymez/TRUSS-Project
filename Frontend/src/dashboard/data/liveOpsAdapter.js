@@ -1,4 +1,4 @@
-import { todayISO } from './format.js';
+import { todayISO, isoDateTR } from './format.js';
 
 export const WO_TO_UI_STATE = Object.freeze({ acik: 'ACIK', serviste: 'DEVAM_EDIYOR', tamamlandi: 'TAMAMLANDI', iptal: 'IPTAL' });
 export const UI_TO_WO_STATE = Object.freeze({ ACIK: 'acik', DEVAM_EDIYOR: 'serviste', TAMAMLANDI: 'tamamlandi', IPTAL: 'iptal' });
@@ -121,8 +121,8 @@ export function adaptWorkOrders(woRows = [], { fin = false, today = todayISO() }
       kategori: WO_TO_UI_CAT[rawKat] || 'ARIZA',
       durum: uiDurum,
       oncelik: WO_TO_UI_PRIO[rawOnc] || 'NORMAL',
-      olusturma: String(w.olusturma_tarihi || today).slice(0, 10),
-      termin: w.planlanan_tarih ? String(w.planlanan_tarih).slice(0, 10) : null,
+      olusturma: isoDateTR(w.olusturma_tarihi || today),
+      termin: w.planlanan_tarih ? isoDateTR(w.planlanan_tarih) : null,
       acan_user_id: w.acan_user_id != null ? Number(w.acan_user_id) : null,
       kaynak: w.acan_ad_soyad || 'Saha kaydı',
       servis_adi: w.servis_adi || null,
@@ -192,7 +192,7 @@ export function adaptTeamAndDrivers({ ekipRows = [], aracRows = [], zimmetRows =
           surucu_id: u.role === 'DRIVER' ? `DRV-${uid}` : null,
           zimmet_plaka: zm?.plaka || null,
           zimmetli_araclar: zList,
-          kayit_tarihi: u.kayit_tarihi ? String(u.kayit_tarihi).slice(0, 10) : null,
+          kayit_tarihi: u.kayit_tarihi ? isoDateTR(u.kayit_tarihi) : null,
           token_version: Number(u.token_version ?? 0),
         };
       })
@@ -210,7 +210,7 @@ export function adaptTeamAndDrivers({ ekipRows = [], aracRows = [], zimmetRows =
           surucu_id: user.role === 'DRIVER' ? `DRV-${user.user_id}` : null,
           zimmet_plaka: activeZimmetByUser.get(Number(user.user_id))?.plaka || null,
           zimmetli_araclar: [],
-          kayit_tarihi: user.kayit_tarihi ? String(user.kayit_tarihi).slice(0, 10) : null,
+          kayit_tarihi: user.kayit_tarihi ? isoDateTR(user.kayit_tarihi) : null,
           token_version: Number(user.token_version ?? 0),
         }]
       : [];

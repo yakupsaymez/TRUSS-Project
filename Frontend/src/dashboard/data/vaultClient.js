@@ -1,6 +1,17 @@
-import api from '@/services/api';
-import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
+import api from '../../services/api.js';
+import { DATA_SCOPES, emitDataChanged } from '../../utils/dataEvents.js';
 import { adaptVaultDocuments } from './liveOpsAdapter.js';
+
+export const MAX_VAULT_FILE_BYTES = 10 * 1024 * 1024;
+const EXT_TO_MIME = Object.freeze({
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+});
+const ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const HANDOVER_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const okRes = (status, code, message, data = null) => ({ ok: true, status, code, message, data });
 const errRes = (err, fallbackCode = 'VAULT_ERROR') => {
@@ -33,6 +44,32 @@ const toSameOriginLocalUrl = (rawUrl) => {
   }
 };
 
+export function validateVaultFileBeforeRead(file, varlikTipi) {
+  if (!file) {
+    return { ok: false, status: 400, code: 'FILE_REQUIRED', message: 'Yüklenecek belge dosyası seçilmelidir.' };
+  }
+  const size = Number(file.size ?? 0);
+  if (!Number.isInteger(size) || size < 1 || size > MAX_VAULT_FILE_BYTES) {
+    return { ok: false, status: 400, code: 'INVALID_FILE_SIZE', message: 'Dosya boyutu 1 bayt ile 10 MB arasında olmalıdır.' };
+  }
+  const extMatch = String(file.name || '').trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+  const ext = extMatch ? extMatch[1] : '';
+  const rawType = String(file.type || '').trim().toLowerCase();
+  const mime = rawType || EXT_TO_MIME[ext] || '';
+  const allowedSet = varlikTipi === 'zimmet' ? HANDOVER_MIMES : ALLOWED_MIMES;
+  if (!allowedSet.has(mime) || (ext && EXT_TO_MIME[ext] && EXT_TO_MIME[ext] !== mime)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_MIME_TYPE',
+      message: varlikTipi === 'zimmet'
+        ? 'Zimmet muayenesi için yalnızca JPG, PNG veya WEBP görseli yüklenebilir.'
+        : 'Yalnızca PDF, JPG, PNG veya WEBP dosyası yüklenebilir.',
+    };
+  }
+  return { ok: true, mime, size };
+}
+
 export async function fetchVehicleVaultDocs(aracNumId, { fin = false, signal } = {}) {
   if (!aracNumId) return [];
   try {
@@ -53,10 +90,25 @@ export async function getVaultSignedAccess(belgeId, { indir = false } = {}) {
   }
 }
 
+/**
+ * FE-BUG-15: Dosya boyutu ve MIME/uzantı kontrolü arrayBuffer() çağrısından ÖNCE yapılır;
+ * yükleme (PUT) veya bağlama (POST /bagla) adımı hata verirse sunucudaki 'yukleniyor' satırı atomik silinir.
+ */
 export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlikId, file }) {
-  if (!file) return { ok: false, status: 400, code: 'FILE_REQUIRED', message: 'Yüklenecek belge dosyası seçilmelidir.' };
-  if (!varlikId) return { ok: false, status: 422, code: 'ENTITY_REQUIRED', message: 'Belgenin bağlanacağı hedef kayıt seçilmelidir.' };
-  const mime = String(file.type || 'application/pdf').toLowerCase();
+  if (!varlikId) {
+    return { ok: false, status: 422, code: 'ENTITY_REQUIRED', message: 'Belgenin bağlanacağı hedef kayıt seçilmelidir.' };
+  }
+  const precheck = validateVaultFileBeforeRead(file, varlikTipi);
+  if (!precheck.ok) return precheck;
+
+  let createdBelgeId = null;
+  const cleanupOrphanDraft = async () => {
+    if (!createdBelgeId) return;
+    const idToDelete = createdBelgeId;
+    createdBelgeId = null;
+    await api.delete(`/belgeler/${Number(idToDelete)}`, { silent403: true }).catch(() => null);
+  };
+
   try {
     const rawBytes = await file.arrayBuffer();
     const pre = await api.post(
@@ -66,15 +118,17 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
         varlik_tipi: varlikTipi,
         varlik_id: Number(varlikId),
         orijinal_ad: file.name || 'belge.pdf',
-        mime_tipi: mime,
+        mime_tipi: precheck.mime,
         boyut_bayt: rawBytes.byteLength,
       },
       { silent403: true }
     );
     const { belge_id, nesne_anahtari, surucu, yukleme } = pre.data;
+    createdBelgeId = belge_id;
+
     const putResp = await fetch(toSameOriginLocalUrl(yukleme.url), {
       method: yukleme.method || 'PUT',
-      headers: yukleme.headers || { 'Content-Type': mime },
+      headers: yukleme.headers || { 'Content-Type': precheck.mime },
       body: rawBytes,
     });
     if (!putResp.ok) {
@@ -85,13 +139,16 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
         if (j?.message) bodyMsg = j.message;
         if (j?.code) bodyCode = j.code;
       } catch { /* non-json */ }
+      await cleanupOrphanDraft();
       return { ok: false, status: putResp.status, code: bodyCode, message: bodyMsg };
     }
+
     const bound = await api.post(
       `/belgeler/${belge_id}/bagla`,
       { varlik_tipi: varlikTipi, varlik_id: Number(varlikId) },
       { silent403: true }
     );
+    createdBelgeId = null;
     emitDataChanged(DATA_SCOPES.DOCUMENT);
     return okRes(201, 'BELGE_YUKLENDI', `${file.name} (${surucu.toUpperCase()}) yüklendi ve bağlandı`, {
       belge: bound.data?.belge,
@@ -100,6 +157,7 @@ export async function uploadAndBindVaultDocument({ aracNumId, varlikTipi, varlik
       surucu,
     });
   } catch (err) {
+    await cleanupOrphanDraft();
     return errRes(err, 'VAULT_UPLOAD_FAILED');
   }
 }

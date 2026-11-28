@@ -69,9 +69,8 @@ const getDenetimKayitlari = async (req, res) => {
 
     const [listRes, countRes] = await Promise.all([
       pool.query(
-        `SELECT dk.*, u.ad_soyad AS kullanici_ad_soyad
+        `SELECT dk.*, (SELECT u.ad_soyad FROM users u WHERE u.user_id = dk.user_id) AS kullanici_ad_soyad
          FROM denetim_kayitlari dk
-         LEFT JOIN users u ON u.user_id = dk.user_id
          ${whereClause}
          ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC
          LIMIT $${limitIdx} OFFSET $${offsetIdx}`,

@@ -34,50 +34,104 @@ export const meterUnit = (a) => a.sayac_turu;
 export const consUnit = (a) => (a.sayac_turu === 'KM' ? 'L/100km' : 'L/SMH');
 export const assetLabel = (a) => (a.plaka && a.plaka !== a.kod ? a.plaka : a.seri_no || a.alt_etiket || a.plaka || a.kod);
 
-/** Aylık filo toplamı (yakıt + bakım/onarım + kullanım) ve birim maliyet. */
+/**
+ * BUG-18: Aylık filo toplamı. KM ve SMH havuzları birim maliyet hesabında kesin ayrılır;
+ * karışık havuzda toplam_tutar / (toplam_km + toplam_smh) BÖLMESİ KESİNLİKLE YASAKTIR.
+ */
 export function aggregateMonthly(assets, months) {
+  let hasKm = false;
+  let hasSmh = false;
+  for (const a of assets) {
+    if (a.sayac_turu === 'SMH') hasSmh = true;
+    else hasKm = true;
+  }
+  const mixedPool = hasKm && hasSmh;
+
   return months.map((ym, k) => {
-    let yakit = 0;
-    let bakim = 0;
-    let kullanim = 0;
-    let litre = 0;
-    let n = 0;
+    let yakit = 0, bakim = 0, litre = 0, n = 0;
+    let kmYakit = 0, kmBakim = 0, kmKullanim = 0;
+    let smhYakit = 0, smhBakim = 0, smhKullanim = 0;
     for (const a of assets) {
       const m = a.tco[k];
       yakit += m.yakit;
       bakim += m.bakim;
-      kullanim += m.kullanim;
       litre += m.litre;
-      if (m.kullanim > 0) n++;
+      if (m.kullanim > 0) n += 1;
+      if (a.sayac_turu === 'SMH') {
+        smhYakit += m.yakit;
+        smhBakim += m.bakim;
+        smhKullanim += m.kullanim;
+      } else {
+        kmYakit += m.yakit;
+        kmBakim += m.bakim;
+        kmKullanim += m.kullanim;
+      }
     }
     const toplam = yakit + bakim;
-    return { ym, yakit, bakim, kullanim, litre, n, toplam, birim: kullanim ? toplam / kullanim : 0 };
+    const kmToplam = kmYakit + kmBakim;
+    const smhToplam = smhYakit + smhBakim;
+    const kmBirim = kmKullanim > 0 ? kmToplam / kmKullanim : 0;
+    const smhBirim = smhKullanim > 0 ? smhToplam / smhKullanim : 0;
+    const kullanim = mixedPool ? 0 : (hasSmh ? smhKullanim : kmKullanim);
+    const birim = mixedPool ? null : (kullanim > 0 ? toplam / kullanim : 0);
+    return {
+      ym, yakit, bakim, litre, n, toplam, kullanim, birim,
+      kmToplam, kmKullanim, kmBirim, smhToplam, smhKullanim, smhBirim,
+    };
   });
 }
 
-/** Sunucu NUMERIC aylik-trend (12 ay) toplamlarını istemci 250-satır penceresinin üstüne bindirir. */
+/** Sunucu NUMERIC aylik-trend (12 ay) toplamlarını KM ve SMH paydalarını karıştırmadan birleştirir. */
 export function mergeServerTrend(clientSeries, aylikTrend, meter = 'ALL') {
   if (!Array.isArray(aylikTrend) || !aylikTrend.length) return clientSeries;
   const byAy = new Map(aylikTrend.map((r) => [String(r.ay), r]));
   return clientSeries.map((m) => {
     const srv = byAy.get(m.ym);
     if (!srv) return m;
-    const yakit = Number(meter === 'KM' ? srv.km_yakit ?? srv.toplam_yakit : meter === 'SMH' ? srv.smh_yakit ?? 0 : srv.toplam_yakit) || 0;
-    const bakim = Number(meter === 'KM' ? srv.km_bakim ?? srv.toplam_bakim : meter === 'SMH' ? srv.smh_bakim ?? 0 : srv.toplam_bakim) || 0;
-    const litre = Number(meter === 'KM' ? srv.km_litre ?? srv.toplam_litre : meter === 'SMH' ? srv.smh_litre ?? 0 : srv.toplam_litre) || 0;
-    const toplam = yakit + bakim;
-    return { ...m, yakit, bakim, litre, toplam, birim: m.kullanim ? toplam / m.kullanim : 0 };
+    const srvKmYakit = Number(srv.km_yakit ?? srv.toplam_yakit) || 0;
+    const srvKmBakim = Number(srv.km_bakim ?? srv.toplam_bakim) || 0;
+    const srvSmhYakit = Number(srv.smh_yakit ?? 0) || 0;
+    const srvSmhBakim = Number(srv.smh_bakim ?? 0) || 0;
+    const kmToplam = srvKmYakit + srvKmBakim;
+    const smhToplam = srvSmhYakit + srvSmhBakim;
+    const kmBirim = m.kmKullanim > 0 ? kmToplam / m.kmKullanim : 0;
+    const smhBirim = m.smhKullanim > 0 ? smhToplam / m.smhKullanim : 0;
+
+    if (meter === 'KM') {
+      const litre = Number(srv.km_litre ?? srv.toplam_litre) || 0;
+      return { ...m, yakit: srvKmYakit, bakim: srvKmBakim, litre, toplam: kmToplam, kullanim: m.kmKullanim, birim: kmBirim, kmToplam, kmBirim };
+    }
+    if (meter === 'SMH') {
+      const litre = Number(srv.smh_litre ?? 0) || 0;
+      return { ...m, yakit: srvSmhYakit, bakim: srvSmhBakim, litre, toplam: smhToplam, kullanim: m.smhKullanim, birim: smhBirim, smhToplam, smhBirim };
+    }
+    const yakit = Number(srv.toplam_yakit) || 0;
+    const bakim = Number(srv.toplam_bakim) || 0;
+    const litre = Number(srv.toplam_litre) || 0;
+    return {
+      ...m, yakit, bakim, litre, toplam: yakit + bakim,
+      kullanim: 0, birim: null,
+      kmToplam, kmBirim, smhToplam, smhBirim,
+    };
   });
 }
 
 export function assetMonthly(a) {
   return a.tco.map((m) => {
     const toplam = m.yakit + m.bakim;
-    return { ...m, n: 1, toplam, birim: m.kullanim ? toplam / m.kullanim : 0 };
+    const birim = m.kullanim ? toplam / m.kullanim : 0;
+    return {
+      ...m, n: 1, toplam, birim,
+      kmToplam: a.sayac_turu === 'KM' ? toplam : 0,
+      kmKullanim: a.sayac_turu === 'KM' ? m.kullanim : 0,
+      kmBirim: a.sayac_turu === 'KM' ? birim : 0,
+      smhToplam: a.sayac_turu === 'SMH' ? toplam : 0,
+      smhKullanim: a.sayac_turu === 'SMH' ? m.kullanim : 0,
+      smhBirim: a.sayac_turu === 'SMH' ? birim : 0,
+    };
   });
 }
 
-/** Araç + sürücü belgelerini kalan takvim günüyle döndürür (DRIVER kapsamında yalnız kendi belgeleri). */
 export function complianceDocs(belgeler, assets, drivers, today) {
   const ids = new Set(assets.map((a) => a.id));
   const byId = new Map(assets.map((a) => [a.id, a]));
@@ -106,19 +160,31 @@ export function fillsFlat(assets) {
   return out;
 }
 
-export const zLabel = (z) => `${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1).replace('.', ',')}σ`;
+export const sapmaLabel = (pct) => {
+  if (pct == null || !Number.isFinite(Number(pct))) return 'Eşik yok';
+  const n = Number(pct);
+  return `${n >= 0 ? '+' : '−'}%${Math.abs(n).toFixed(1).replace('.', ',')}`;
+};
+export const zLabel = sapmaLabel;
 
-/** Satır uyarı özeti (filo matrisi + harita). */
+/** BUG-19: Satır uyarı özeti — yakıt alarmı yalnız durum === 'acik' (aktif_anomali === true) olduğunda tetiklenir. */
 export function assetAlerts(a, docs) {
   const mine = docs.filter((d) => d.arac_id === a.id);
   const worstDoc = mine.length ? mine.reduce((m, d) => (d.days < m.days ? d : m)) : null;
-  const maxZ = a.dolumlar.reduce((m, f) => (f.z > m ? f.z : m), -9);
+  const openAnoms = a.dolumlar.filter((f) => f.aktif_anomali === true);
+  const hasFuelAlarm = openAnoms.length > 0;
+  const maxSapma = hasFuelAlarm
+    ? openAnoms.reduce((m, f) => Math.max(m, Number.isFinite(Number(f.sapma_yuzdesi)) ? Number(f.sapma_yuzdesi) : 0), 0)
+    : null;
   const minPart = a.parca_takip.length ? a.parca_takip.reduce((m, p) => (p.kalan / p.omur < m.kalan / m.omur ? p : m)) : null;
-  const level = (worstDoc && worstDoc.days < 0) || maxZ > 2 || (minPart && minPart.kalan <= 0) ? 'sig' : (worstDoc && worstDoc.days <= 15) || (minPart && minPart.kalan / minPart.omur < 0.1) ? 'amb' : null;
-  return { worstDoc, maxZ, minPart, level };
+  const level = (worstDoc && worstDoc.days < 0) || hasFuelAlarm || (minPart && minPart.kalan <= 0)
+    ? 'sig'
+    : (worstDoc && worstDoc.days <= 15) || (minPart && minPart.kalan / minPart.omur < 0.1)
+      ? 'amb'
+      : null;
+  return { worstDoc, hasFuelAlarm, maxSapma, minPart, level };
 }
 
-/** UTC+3 planlama takvimi: belge bitişleri + parça ömrü tahmini bakım günü + açık iş emri terminleri. */
 export function calendarEvents(docs, parts, wos, byId, today) {
   const ev = [];
   for (const d of docs) ev.push({ id: d.id, tarih: d.bitis_tarihi, kind: 'BELGE', title: `${DOC_LABEL[d.belge_turu]}${d.alt_tur ? ` · ${d.alt_tur}` : ''}`, hedef: d.hedef, days: d.days, doc: d });

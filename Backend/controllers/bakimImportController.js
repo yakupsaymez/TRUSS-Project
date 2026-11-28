@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { previewBakimCsv, importBakimCsv } = require('../services/bakimImportService');
 const { logAuditEvent } = require('../services/auditService');
+const { ensureManagerOrgId } = require('./admin/adminHelpers');
 
 const csvImportSchema = Joi.object({
   csv_text: Joi.string().min(1).max(1000000).required(),
@@ -53,14 +54,19 @@ const commitBakimImport = async (req, res) => {
   if (check.errorStatus) return res.status(check.errorStatus).json(check.errorBody);
 
   try {
-    const data = await importBakimCsv(req.user, check.csvText);
-    await logAuditEvent(req, {
-      eylem: 'BAKIM_TOPLU_AKTARIM',
-      varlik_tipi: 'bakim',
-      org_id: req.user?.org_id || null,
-      ozet: `Toplu bakım CSV aktarımı: ${data.ozet?.eklenen || 0} eklendi, ${data.ozet?.mukerrer || 0} mükerrer, ${data.ozet?.hatali || 0} hatalı.`,
-      detay: data.ozet,
-    });
+    const orgId = req.user?.org_id || (await ensureManagerOrgId(req.user?.user_id));
+    const actor = orgId ? { ...req.user, org_id: orgId } : req.user;
+    const data = await importBakimCsv(actor, check.csvText);
+    await logAuditEvent(
+      { ...req, user: actor },
+      {
+        eylem: 'BAKIM_TOPLU_AKTARIM',
+        varlik_tipi: 'bakim',
+        org_id: orgId || null,
+        ozet: `Toplu bakım CSV aktarımı: ${data.ozet?.eklenen || 0} eklendi, ${data.ozet?.mukerrer || 0} mükerrer, ${data.ozet?.hatali || 0} hatalı.`,
+        detay: data.ozet,
+      }
+    );
     return res.status(201).json(data);
   } catch (err) {
     return handleImportError(res, err, 'Bakım CSV aktarım hatası');

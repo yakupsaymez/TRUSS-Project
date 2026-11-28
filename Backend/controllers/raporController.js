@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const AppError = require('../utils/AppError');
 const svc = require('../services/raporQueryService');
+const { logAuditEvent } = require('../services/auditService');
 
 const butceSchema = Joi.object({
   aylik_yakit_butcesi: Joi.number().min(0).max(100000000).required(),
@@ -46,7 +47,9 @@ const updateButceHedefi = async (req, res) => {
   const { error, value } = butceSchema.validate(req.body);
   if (error) return res.status(400).json({ message: error.details[0].message });
   try {
-    return res.status(200).json(await svc.updateButceHedefi(req.user, value));
+    const { auditCtx, ...payload } = await svc.updateButceHedefi(req.user, value);
+    if (auditCtx) await logAuditEvent(req, auditCtx);
+    return res.status(200).json(payload);
   } catch (err) {
     return handleError(res, err, 'RAPOR BUTCE GUNCELLEME');
   }

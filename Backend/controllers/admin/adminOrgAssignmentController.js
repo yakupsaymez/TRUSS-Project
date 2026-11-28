@@ -111,7 +111,16 @@ const updateOrganization = async (req, res) => {
       [value.unvan.trim(), vergiNo, actor.org_id]
     );
     if (result.rowCount === 0) return res.status(404).json({ message: 'Organizasyon bulunamadı.' });
-    return res.status(200).json({ message: 'Organizasyon profili güncellendi.', organization: result.rows[0] });
+    const updatedOrg = result.rows[0];
+    await logAuditEvent(req, {
+      eylem: 'ORGANIZASYON_GUNCELLENDI',
+      varlik_tipi: 'organization',
+      varlik_id: actor.org_id,
+      org_id: actor.org_id,
+      ozet: `"${updatedOrg.unvan}" organizasyon profili güncellendi.`,
+      detay: { unvan: updatedOrg.unvan, vergi_no: updatedOrg.vergi_no },
+    });
+    return res.status(200).json({ message: 'Organizasyon profili güncellendi.', organization: updatedOrg });
   } catch (err) {
     return handleErr(res, err, 'Organizasyon güncelleme');
   }

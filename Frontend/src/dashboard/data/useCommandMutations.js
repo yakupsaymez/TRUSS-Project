@@ -143,22 +143,35 @@ export async function changeMyPasswordLive({ mevcut_sifre, yeni_sifre }) {
   }
 }
 
+const inFlightNotifications = new Set();
+let markAllInFlight = false;
+
 export async function markNotificationReadLive(bildirimId) {
+  const numId = Number(bildirimId);
+  if (!Number.isInteger(numId) || numId <= 0) return res(400, 'INVALID_ID', 'Geçersiz bildirim kimliği.');
+  if (inFlightNotifications.has(numId)) return res(200, 'ISLENIYOR', 'Bildirim işlemi devam ediyor.');
+  inFlightNotifications.add(numId);
   try {
-    await api.patch(`/bildirimler/${Number(bildirimId)}/okundu`, {}, { silent403: true });
+    await api.patch(`/bildirimler/${numId}/okundu`, {}, { silent403: true });
     emitDataChanged(DATA_SCOPES.NOTIFICATION);
     return res(200, 'BILDIRIM_OKUNDU', 'Bildirim okundu olarak işaretlendi.');
   } catch (err) {
     return normalizeApiError(err, 'NOTIFICATION_UPDATE_FAILED');
+  } finally {
+    inFlightNotifications.delete(numId);
   }
 }
 
 export async function markAllNotificationsReadLive() {
+  if (markAllInFlight) return res(200, 'ISLENIYOR', 'Toplu bildirim işlemi devam ediyor.');
+  markAllInFlight = true;
   try {
     const { data } = await api.patch('/bildirimler/tumunu-oku', {}, { silent403: true });
     emitDataChanged(DATA_SCOPES.NOTIFICATION);
     return res(200, 'BILDIRIMLER_OKUNDU', data?.message || 'Tüm bildirimler okundu.');
   } catch (err) {
     return normalizeApiError(err, 'NOTIFICATION_UPDATE_FAILED');
+  } finally {
+    markAllInFlight = false;
   }
 }

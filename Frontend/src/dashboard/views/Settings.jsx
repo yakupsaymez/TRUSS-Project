@@ -25,7 +25,7 @@ export default function Settings() {
   const authUser = useAuthStore((s) => s.user);
   const org = useStore((s) => s.org);
   const tokenVersion = useStore((s) => s.tokenVersion);
-  const canOrg = can(role, 'org.yonet');
+  const canOrg = role.rol === 'SYSTEM_ADMIN' && can(role, 'org.yonet');
 
   const [prof, setProf] = useState({
     ad_soyad: authUser?.ad_soyad || user?.ad || '',
@@ -79,7 +79,7 @@ export default function Settings() {
 
   const saveOrg = async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (!canOrg || busy) return;
     setBusy(true);
     const r = await updateOrg(role, orgForm);
     setBusy(false);
@@ -185,20 +185,20 @@ export default function Settings() {
         <Panel code="SET.04" title="Organizasyon Profili" sub={`PUT /api/admin/organization · ${canOrg ? 'düzenlenebilir' : 'salt-okunur (org.yonet)'}`}>
           <form className="dx-woform" onSubmit={saveOrg} noValidate>
             <Field label="unvan" className="is-span">
-              <input value={orgForm.unvan} readOnly={!canOrg} onChange={(e) => setOrgForm((x) => ({ ...x, unvan: e.target.value }))} />
+              <input name="org_unvan" value={orgForm.unvan} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgForm((x) => ({ ...x, unvan: e.target.value }))} />
             </Field>
             <Field label="vergi_no (10-11 hane)">
-              <input value={orgForm.vergi_no} readOnly={!canOrg} onChange={(e) => setOrgForm((x) => ({ ...x, vergi_no: e.target.value }))} />
+              <input name="org_vergi_no" value={orgForm.vergi_no} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgForm((x) => ({ ...x, vergi_no: e.target.value }))} />
             </Field>
             <Field label="plan_tipi">
-              <input value={org.plan_tipi || 'ENTERPRISE'} readOnly />
+              <input value={org.plan_tipi || 'ENTERPRISE'} readOnly disabled />
             </Field>
             <Field label="saat_dilimi">
-              <input value={org.saat_dilimi} readOnly />
+              <input value={org.saat_dilimi} readOnly disabled />
             </Field>
             {canOrg && (
               <div className="dx-woform__a is-span">
-                <button type="submit" className="dx-btn dx-btn--solid" disabled={busy}>
+                <button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-org-btn">
                   KURUMU KAYDET ↵
                 </button>
               </div>

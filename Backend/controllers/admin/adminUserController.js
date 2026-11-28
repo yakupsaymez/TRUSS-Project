@@ -73,10 +73,13 @@ const createDriver = async (req, res) => {
        RETURNING user_id, ad_soyad, email, telefon, org_id, role, kayit_tarihi`,
       [ad_soyad.trim(), email.trim().toLowerCase(), hashedPassword, telefon || null, orgId]
     );
-    return res.status(201).json({
-      message: 'Şoför başarıyla filoya eklendi.',
-      user: { ...result.rows[0], zimmetli_araclar: [] },
+    const created = result.rows[0];
+    await logAuditEvent(req, {
+      eylem: 'KULLANICI_EKLENDI', varlik_tipi: 'user', varlik_id: created.user_id, org_id: orgId,
+      ozet: `${created.email} kullanıcısı DRIVER rolüyle filoya eklendi.`,
+      detay: { email: created.email, ad_soyad: created.ad_soyad, role: created.role },
     });
+    return res.status(201).json({ message: 'Şoför başarıyla filoya eklendi.', user: { ...created, zimmetli_araclar: [] } });
   } catch (err) {
     if (err.code === '23505') {
       return res.status(409).json({ message: 'Bu e-posta adresi zaten kayıtlı.' });
@@ -269,6 +272,11 @@ const resetUserPassword = async (req, res) => {
        RETURNING user_id, ad_soyad, email, role`,
       [hashed, targetId, ctx.orgId]
     );
+    await logAuditEvent(req, {
+      eylem: 'KULLANICI_SIFRE_SIFIRLANDI', varlik_tipi: 'user', varlik_id: targetId, org_id: ctx.orgId,
+      ozet: `${result.rows[0]?.email || targetId} kullanıcısının parolası yönetici tarafından sıfırlandı.`,
+      detay: { hedef_user_id: targetId, email: result.rows[0]?.email || null },
+    });
     return res.status(200).json({ message: 'Kullanıcı şifresi sıfırlandı.', user: result.rows[0] });
   } catch (err) {
     console.error('Şifre sıfırlama hatası:', err);

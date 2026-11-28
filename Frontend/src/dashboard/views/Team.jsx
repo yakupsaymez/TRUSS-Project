@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Tag, Switch, Forbidden } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
@@ -16,6 +17,8 @@ export default function Team() {
   const { role, toast, user: me, openVehicle } = useDash();
   const ekip = useStore((s) => s.ekip);
   const assets = useStore((s) => s.assets);
+  const [busyIds, setBusyIds] = useState(() => new Set());
+  const inFlightRef = useRef(new Set());
   const admin = can(role, 'ekip.yonet');
   const admins = ekip.filter((u) => u.rol === 'SYSTEM_ADMIN' && u.aktif_mi).length;
   const frozen = ekip.filter((u) => !u.aktif_mi).length;
@@ -44,8 +47,20 @@ export default function Team() {
   }
 
   const patch = async (u, p) => {
-    const r = await updateUser(role, u, p);
-    toast(r);
+    if (inFlightRef.current.has(u.id)) return;
+    inFlightRef.current.add(u.id);
+    setBusyIds((prev) => new Set(prev).add(u.id));
+    try {
+      const r = await updateUser(role, u, p);
+      toast(r);
+    } finally {
+      inFlightRef.current.delete(u.id);
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(u.id);
+        return next;
+      });
+    }
   };
 
   const openDriverAsset = (plaka) => {
@@ -97,6 +112,7 @@ export default function Team() {
             <tbody>
               {ekip.map((u) => {
                 const last = u.rol === 'SYSTEM_ADMIN' && u.aktif_mi && admins <= 1;
+                const rowBusy = busyIds.has(u.id);
                 const lockedTarget = !admin || (role.rol !== 'SYSTEM_ADMIN' && u.rol === 'SYSTEM_ADMIN');
                 const assignableRoles = role.rol === 'SYSTEM_ADMIN' ? ROLE_IDS : ROLE_IDS.filter((r) => r !== 'SYSTEM_ADMIN');
                 return (
@@ -116,7 +132,7 @@ export default function Team() {
                       {!lockedTarget && me?.id !== u.id ? (
                         <label className="dx-select dx-select--xs">
                           <span className="dx-sr">{u.ad} rolü</span>
-                          <select value={u.rol} onChange={(e) => patch(u, { rol: e.target.value })}>
+                          <select value={u.rol} disabled={rowBusy} onChange={(e) => patch(u, { rol: e.target.value })}>
                             {assignableRoles.map((r) => (
                               <option key={r} value={r}>
                                 {r}
@@ -130,10 +146,10 @@ export default function Team() {
                       {last && <small className="dx-sub is-sig">409 LAST_SYSTEM_ADMIN korumalı</small>}
                     </td>
                     <td>
-                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={lockedTarget || u.rol === 'SYSTEM_ADMIN' || me?.id === u.id} onChange={(v) => patch(u, { finans: v })} />
+                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={rowBusy || lockedTarget || u.rol === 'SYSTEM_ADMIN' || me?.id === u.id} onChange={(v) => patch(u, { finans: v })} />
                     </td>
                     <td>
-                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={lockedTarget} onChange={(v) => patch(u, { aktif_mi: v })} />
+                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={rowBusy || lockedTarget} onChange={(v) => patch(u, { aktif_mi: v })} />
                       <small className="dx-sub">{u.aktif_mi ? 'AKTİF' : '403 ACCOUNT_DISABLED'}</small>
                     </td>
                     <td className="c-num c-h1 c-mono">{u.token_version}</td>

@@ -89,7 +89,7 @@ export async function runFazS2MultiRoleChecks({ browser, feOrigin, resetAllRateL
   await clickRailTab(adminTab, '03', '/app/hareketler');
   await adminTab.waitFor(`document.body.textContent.includes('YAKIT +') && document.body.textContent.includes('34 TRS 101')`);
   const movTxt = await adminTab.evalJs(`document.querySelector('.dx-table')?.textContent || ''`);
-  assert.match(movTxt, /YAKIT \+[2-9],\dσ/);
+  assert.match(movTxt, /YAKIT \+%\d+[.,]?\d*/);
   assert.equal(/16 ORB 801|16 ORB 802/.test(movTxt), false);
 
   await clickRailTab(adminTab, '04', '/app/parcalar');

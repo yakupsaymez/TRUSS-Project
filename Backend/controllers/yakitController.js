@@ -162,6 +162,7 @@ const createYakit = async (req, res) => {
 
   try {
     const out = await withTransaction((client) => createYakitTx(client, req.user, value));
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
     return res.status(201).json({ message: 'Yakit kaydi eklendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
   } catch (err) {
@@ -180,6 +181,7 @@ const updateYakit = async (req, res) => {
 
   try {
     const out = await withTransaction((client) => updateYakitTx(client, req.user, { ...value, yakitId }));
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     const anomaliler = await evaluateAnomaliesSafe(out.anomalyCtx);
     return res.status(200).json({ message: 'Yakit kaydi guncellendi', yakit: maskYakitRow(req.user, out.row), anomaliler });
   } catch (err) {

@@ -12,6 +12,9 @@ const createTransporter = () => {
     host: process.env.SMTP_HOST,
     port: smtpPort,
     secure: smtpSecure,
+    connectionTimeout: parseInt(process.env.SMTP_CONNECT_TIMEOUT_MS, 10) || 8000,
+    greetingTimeout: parseInt(process.env.SMTP_GREETING_TIMEOUT_MS, 10) || 8000,
+    socketTimeout: parseInt(process.env.SMTP_SOCKET_TIMEOUT_MS, 10) || 10000,
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
@@ -84,6 +87,7 @@ const sendNotificationEmail = async (to, subject, htmlBody, options = {}) => {
 
 module.exports = {
   isSmtpConfigured,
+  createTransporter,
   escapeHtml,
   buildObsidianTemplate,
   sendNotificationEmail,

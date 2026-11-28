@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Field } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
@@ -31,6 +32,9 @@ export default function WoComposer({ prefill, assets, onDone }) {
   const [errs, setErrs] = useState({});
   const [out, setOut] = useState(null);
   const [busy, setBusy] = useState(false);
+  useOverlayStack(true, () => {
+    if (!busy) onDone(null);
+  });
   const fRef = useRef(f);
   fRef.current = f;
   const a = assets.find((x) => x.id === f.arac_id);

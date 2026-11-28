@@ -45,10 +45,8 @@ const createYakitTx = async (client, actor, input) => {
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const lockRes = await client.query(
-    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = $1 AND (${clause})
-     FOR UPDATE OF a`,
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+     FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
   if (lockRes.rowCount === 0) {
@@ -74,7 +72,12 @@ const createYakitTx = async (client, actor, input) => {
   if (normKm !== null) {
     await syncVehicleMeterTx(client, actor, { aracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'YAKIT', notlar: notlarDegeri, lockedArac: hedefArac });
   }
-  return { row, anomalyCtx: { yakitId: row.yakit_id, mode: 'create' }, auditCtx: null };
+  const auditCtx = {
+    eylem: 'YAKIT_EKLENDI', varlik_tipi: 'yakit', varlik_id: row.yakit_id, org_id: hedefArac.org_id,
+    ozet: `${hedefArac.plaka} plakalı araca ${gun} tarihli yakıt kaydı eklendi (${litre} L).`,
+    detay: { plaka: hedefArac.plaka, tarih: gun, litre, tutar, km: normKm },
+  };
+  return { row, anomalyCtx: { yakitId: row.yakit_id, mode: 'create' }, auditCtx };
 };
 
 const updateYakitTx = async (client, actor, input) => {
@@ -105,11 +108,8 @@ const updateYakitTx = async (client, actor, input) => {
 
   const lockIds = [...new Set([kaynakAracId, hedefAracId])].sort((a, b) => a - b);
   const kilitRes = await client.query(
-    `SELECT a.arac_id, a.org_id, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
-     FROM araclar a
-     WHERE a.arac_id = ANY($1::int[]) AND (${clause})
-     ORDER BY a.arac_id ASC
-     FOR UPDATE OF a`,
+    `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.guncel_km, a.guncel_calisma_saati, a.arsivlendi_mi
+     FROM araclar a WHERE a.arac_id = ANY($1::int[]) AND (${clause}) ORDER BY a.arac_id ASC FOR UPDATE OF a`,
     [lockIds, ...params]
   );
   const kilitler = kilitRes.rows;
@@ -215,7 +215,12 @@ const updateYakitTx = async (client, actor, input) => {
     kaynakAracId,
   });
 
-  return { row: updated.rows[0], anomalyCtx: { yakitId, mode: 'update' }, auditCtx: null };
+  const auditCtx = {
+    eylem: 'YAKIT_GUNCELLENDI', varlik_tipi: 'yakit', varlik_id: yakitId, org_id: hedefArac.org_id,
+    ozet: `${hedefArac.plaka} plakalı aracın ${gun} tarihli yakıt kaydı güncellendi.`,
+    detay: { plaka: hedefArac.plaka, tarih: gun, litre, tutar: nextTutar, km: normKm },
+  };
+  return { row: updated.rows[0], anomalyCtx: { yakitId, mode: 'update' }, auditCtx };
 };
 
 const deleteYakitTx = async (client, actor, input) => {

@@ -21,6 +21,8 @@ const basePoolOptions = {
   max: parseInt(process.env.DB_POOL_MAX, 10) || 20,
   connectionTimeoutMillis: parseInt(process.env.DB_CONNECT_TIMEOUT_MS, 10) || 5000,
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT_MS, 10) || 30000,
+  query_timeout: parseInt(process.env.DB_QUERY_TIMEOUT_MS, 10) || 15000,
+  statement_timeout: parseInt(process.env.DB_STATEMENT_TIMEOUT_MS, 10) || 15000,
 };
 
 const poolConfig = databaseUrl

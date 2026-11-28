@@ -4,6 +4,7 @@ const { tarihStr } = require('../../utils/dateUtils');
 const AppError = require('../../utils/AppError');
 const { arsivliAracEngelle } = require('../../utils/odometerGuard');
 const { assertVehicleScalarNotRolledBackTx } = require('../../services/meterSyncService');
+const { logAuditEvent } = require('../../services/auditService');
 const { normalizePlakaTR, aracSchema, cozumleVaryantBilgileri, dogrulaKategoriId } = require('./aracHelpers');
 
 // PUT /api/araclar/:arac_id — ARAÇ GÜNCELLE (Sadece SYSTEM_ADMIN ve FLEET_MANAGER)
@@ -203,7 +204,16 @@ const updateArac = async (req, res) => {
     ]);
 
     await client.query('COMMIT');
-    res.status(200).json({ message: 'Araç güncellendi', arac: result.rows[0] });
+    const updated = result.rows[0];
+    await logAuditEvent(req, {
+      eylem: 'ARAC_GUNCELLENDI',
+      varlik_tipi: 'arac',
+      varlik_id: aracId,
+      org_id: updated.org_id ?? mevcut.org_id,
+      ozet: `${updated.plaka} plakalı araç bilgileri güncellendi.`,
+      detay: { eski_plaka: mevcut.plaka, yeni_plaka: updated.plaka, sayac_tipi: sayacTipi, guncel_km: yeniGuncelKm, guncel_calisma_saati: yeniGuncelSaat },
+    });
+    res.status(200).json({ message: 'Araç güncellendi', arac: updated });
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
     if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());

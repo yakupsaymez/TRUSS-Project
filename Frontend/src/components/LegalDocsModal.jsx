@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import useOverlayStack from '@/hooks/useOverlayStack';
 import Mark from '@/components/Mark';
 import CorporateContactCard from '@/components/CorporateContactCard';
 import { getSupportConfig } from '@/utils/supportConfig';
@@ -17,23 +18,26 @@ export default function LegalDocsModal({ open = false, onOpenChange, defaultTab 
     ? `${email}${companyAddress ? ` (${companyAddress})` : ''}`
     : 'kurumsal sistem yöneticiniz veya yetkili destek kanalı';
 
+  const dialogRef = useRef(null);
+  const isModalOpen = !inline && Boolean(open);
+  useOverlayStack(isModalOpen, () => onOpenChange?.(false), { lockScroll: true });
+
   useEffect(() => {
     setTab(defaultTab);
   }, [defaultTab]);
 
   useEffect(() => {
-    if (inline || !open) return undefined;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onOpenChange?.(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [inline, open, onOpenChange]);
+    if (!isModalOpen) return undefined;
+    const id = requestAnimationFrame(() => dialogRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [isModalOpen]);
 
   if (!inline && !open) return null;
 
   const content = (
     <section
+      ref={inline ? undefined : dialogRef}
+      tabIndex={inline ? undefined : -1}
       className="v3-card v3-card--wide"
       role={inline ? 'region' : 'dialog'}
       aria-modal={inline ? undefined : 'true'}

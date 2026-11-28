@@ -1,6 +1,7 @@
 const express = require('express');
 const authMiddleware = require('../middlewares/authMiddleware.js');
 const { authorizeRoles, requirePermission } = require('../middlewares/rbacMiddleware.js');
+const { anomalyScanRateLimiter } = require('../middlewares/rateLimiter.js');
 const {
   getAllYakitlar,
   getYakitlarByArac,
@@ -32,7 +33,7 @@ router.post('/toplu-onizleme', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'F
 router.post('/toplu', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, commitYakitImport);
 router.post('/toplu-aktar', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('yakit'), bulkJsonParser, commitYakitImport);
 router.get('/anomaliler', authMiddleware, requirePermission('finans'), getYakitAnomalileri);
-router.post('/anomaliler/tara', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), scanYakitAnomalileri);
+router.post('/anomaliler/tara', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), anomalyScanRateLimiter, scanYakitAnomalileri);
 router.patch('/anomaliler/:id', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('finans'), updateYakitAnomaliDurum);
 router.get('/arac/:arac_id', authMiddleware, getYakitlarByArac);
 router.post('/', authMiddleware, requirePermission('yakit'), createYakit);

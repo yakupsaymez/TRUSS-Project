@@ -1,6 +1,7 @@
 const AppError = require('../utils/AppError');
 const userSettingsService = require('../services/userSettingsService');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
+const { logAuditEvent } = require('../services/auditService');
 
 function handleError(res, err, logLabel, fallbackMessage) {
   if (err instanceof AppError) {
@@ -64,7 +65,9 @@ async function updatePreferences(req, res) {
 
 async function changePassword(req, res) {
   try {
-    return res.status(200).json(await userSettingsService.changePassword(req.user, req.body));
+    const { auditCtx, ...payload } = await userSettingsService.changePassword(req.user, req.body);
+    if (auditCtx) await logAuditEvent(req, auditCtx);
+    return res.status(200).json(payload);
   } catch (err) {
     return handleError(res, err, 'Şifre güncelleme hatası:', 'Şifre güncellenemedi.');
   }
@@ -72,7 +75,14 @@ async function changePassword(req, res) {
 
 async function deleteAccount(req, res) {
   try {
-    return res.status(200).json(await userSettingsService.deleteAccount(req.user));
+    const { auditCtx, ...payload } = await userSettingsService.deleteAccount(req.user);
+    if (auditCtx) {
+      const reqCtx = auditCtx.silindi
+        ? { headers: req.headers, ip: req.ip, socket: req.socket, user: { user_id: null, email: auditCtx.actor_email, role: auditCtx.actor_role, org_id: auditCtx.org_id } }
+        : req;
+      await logAuditEvent(reqCtx, auditCtx);
+    }
+    return res.status(200).json(payload);
   } catch (err) {
     return handleError(res, err, 'Hesap silme hatası:', 'Hesap silinemedi');
   }

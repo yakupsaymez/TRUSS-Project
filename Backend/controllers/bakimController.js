@@ -155,6 +155,7 @@ const createBakim = async (req, res) => {
 
   try {
     const out = await withTransaction((client) => createBakimTx(client, req.user, value));
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     return res.status(201).json({ message: 'Bakim kaydi eklendi', bakim: maskBakimRow(req.user, out.row) });
   } catch (err) {
     return handleWriteError(res, err, 'Bakım ekleme');
@@ -172,6 +173,7 @@ const updateBakim = async (req, res) => {
 
   try {
     const out = await withTransaction((client) => updateBakimTx(client, req.user, { ...value, bakimId }));
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     return res.status(200).json({ message: 'Bakim kaydi guncellendi', bakim: maskBakimRow(req.user, out.row) });
   } catch (err) {
     return handleWriteError(res, err, 'Bakım güncelleme');

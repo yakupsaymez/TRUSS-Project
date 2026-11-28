@@ -3,8 +3,7 @@ import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Seg, Tag } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
-import { SITES } from '../data/liveAdapter.js';
-import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL, zLabel } from '../data/derive.js';
+import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL, sapmaLabel } from '../data/derive.js';
 import { dayDiff, fmtDate, nf } from '../data/format.js';
 import { assertWritable } from '../data/api.js';
 import { compareTr } from '../lib/parseMeter.js';
@@ -60,7 +59,7 @@ export default function Fleet() {
       okuma: (r) => r.last?.tarih || '',
       saha: (r) => r.a.saha.ad,
       surucu: (r) => r.a.zimmetli_surucu.ad,
-      uyari: (r) => r.score * 100 + Math.max(0, r.al.maxZ),
+      uyari: (r) => r.score * 100 + Math.max(0, Number(r.al.maxSapma ?? 0)),
       tco: (r) => (finance ? r.tco : 0),
       durum: (r) => STATUSES.indexOf(r.a.durum),
     }[sort.k];
@@ -143,7 +142,7 @@ export default function Fleet() {
             <span className="dx-sr">Saha</span>
             <select value={saha} onChange={(e) => setSaha(e.target.value)}>
               <option value="ALL">Tüm sahalar</option>
-              {(S.sites || SITES).map((s) => (
+              {(Array.isArray(S.sites) ? S.sites : []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.ad}
                 </option>
@@ -208,7 +207,7 @@ export default function Fleet() {
                     <td>
                       <span className="dx-alerts">
                         {al.worstDoc && al.worstDoc.days <= 30 && <Tag tone={al.worstDoc.days < 0 ? 'sig' : 'amb'} title={`${al.worstDoc.belge_turu} ${fmtDate(al.worstDoc.bitis_tarihi)}`}>B {al.worstDoc.days}g</Tag>}
-                        {al.maxZ > 2 && <Tag tone="sig" title="Yakıt sapması">Y {zLabel(al.maxZ)}</Tag>}
+                        {al.hasFuelAlarm && <Tag tone="sig" title="Açık yakıt anomalisi">Y {al.maxSapma != null ? sapmaLabel(al.maxSapma) : 'AÇIK'}</Tag>}
                         {al.minPart && al.minPart.kalan / al.minPart.omur < 0.1 && <Tag tone={al.minPart.kalan <= 0 ? 'sig' : 'amb'} title={al.minPart.parca_adi}>P {al.minPart.kalan <= 0 ? 'AŞIM' : `%${nf((al.minPart.kalan / al.minPart.omur) * 100)}`}</Tag>}
                         {!al.level && <span className="dx-dim">—</span>}
                       </span>

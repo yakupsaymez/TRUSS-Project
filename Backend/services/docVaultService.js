@@ -10,6 +10,7 @@ const {
   isMgr, hasPermission, hasFinanceAccess, assertActor, requireVaultDriver, assertNotArchivedDoc,
   assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
 } = require('./docVaultHelpers');
+const { deleteDocumentTx, softDeleteEntityDocumentsTx } = require('./docVaultCleanupService');
 
 const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) => {
   assertActor(actor);
@@ -237,53 +238,6 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
     belge_id: bk.belge_id, nesne_anahtari: bk.nesne_anahtari, orijinal_ad: bk.orijinal_ad,
     mime_tipi: bk.mime_tipi, boyut_bayt: bk.boyut_bayt, erisim_url: signGetUrl(cfg, { baseUrl, row: bk, indir }), expires_in: 300,
   };
-};
-
-const deleteDocumentTx = async (client, actor, { belgeId }) => {
-  assertActor(actor);
-  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
-  const preQ = await client.query(
-    'SELECT bk.belge_id, bk.org_id, bk.arac_id, bk.varlik_tipi, bk.varlik_id, bk.durum, bk.yukleyen_user_id, a.plaka, a.arsivlendi_mi FROM belge_kasasi bk INNER JOIN araclar a ON a.arac_id = bk.arac_id WHERE bk.belge_id = $1',
-    [belgeId]
-  );
-  if (preQ.rowCount === 0 || preQ.rows[0].durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
-  const pre = preQ.rows[0];
-  const sameOrg = Number(actor.org_id) === Number(pre.org_id);
-  const isOwnZimmetDraft = pre.varlik_tipi === 'zimmet' && pre.durum === 'yukleniyor' && Number(pre.yukleyen_user_id) === Number(actor.user_id) && sameOrg;
-  if (pre.varlik_tipi === 'zimmet' && pre.durum === 'aktif' && !isMgr(actor)) {
-    if (!sameOrg) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araca erişim yetkiniz yoktur.');
-    throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
-  }
-  if (!isOwnZimmetDraft) await assertVehicleAccess(client, actor, pre.arac_id);
-  await client.query('SELECT arac_id FROM araclar WHERE arac_id = $1 AND org_id = $2 FOR UPDATE', [pre.arac_id, pre.org_id]);
-  assertNotArchivedDoc(pre, 'silinemez');
-  const parent = pre.varlik_id ? await lockParentEntity(client, pre.varlik_tipi, pre.varlik_id, { aracId: pre.arac_id, orgId: pre.org_id }) : null;
-  const bk = (await client.query('SELECT * FROM belge_kasasi WHERE belge_id = $1 FOR UPDATE', [belgeId])).rows[0];
-  if (bk.durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
-
-  const isOwnDraft = Number(bk.yukleyen_user_id) === Number(actor.user_id) && bk.durum === 'yukleniyor';
-  if (!isOwnDraft) {
-    if (bk.varlik_tipi === 'is_emri') {
-      const driverOk = Number(bk.yukleyen_user_id) === Number(actor.user_id) && (!parent || parent.durum === 'acik');
-      if (!isMgr(actor) && !driverOk) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu belgeyi silme yetkiniz yoktur.');
-    } else if (bk.varlik_tipi === 'zimmet') {
-      if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
-    } else if (!isMgr(actor)) {
-      throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
-    } else {
-      const tbl = bk.varlik_tipi === 'yakit' ? 'yakitlar' : 'bakimlar';
-      await client.query(`UPDATE ${tbl} SET belge_url = NULL WHERE belge_url = $1`, [bk.nesne_anahtari]);
-    }
-  }
-  await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE belge_id = $1", [belgeId]);
-  return {
-    row: bk,
-    auditCtx: { eylem: 'BELGE_SILINDI', varlik_tipi: 'belge', varlik_id: bk.belge_id, org_id: bk.org_id, ozet: `${pre.plaka} aracı için "${bk.orijinal_ad}" belgesi silindi.`, detay: { plaka: pre.plaka, varlik_tipi: bk.varlik_tipi, varlik_id: bk.varlik_id, nesne_anahtari: bk.nesne_anahtari } },
-  };
-};
-
-const softDeleteEntityDocumentsTx = async (client, { varlikTipi, varlikId }) => {
-  await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE varlik_tipi = $1 AND varlik_id = $2 AND durum <> 'silindi'", [varlikTipi, varlikId]);
 };
 
 module.exports = {

@@ -4,7 +4,7 @@ import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
 import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can } from '../data/rbac.js';
-import { zLabel } from '../data/derive.js';
+import { sapmaLabel } from '../data/derive.js';
 import { fmtDate, nf, moneyCell, addDays } from '../data/format.js';
 import { toCSV, downloadCSV, LEDGER_HEADERS } from '../data/csv.js';
 import { compareTr } from '../lib/parseMeter.js';
@@ -24,18 +24,21 @@ const turTone = { YAKIT: 'ok', SAYAC: 'mute', ZIMMET: 'amb2', BAKIM: 'mute' };
 /** Defter birleştirici: yakıt/bakım hareketleri + doğrulanmış sayaç okumaları + zimmet devir/muayene olayları. */
 function buildLedger(S, assets) {
   const ids = new Set(assets.map((a) => a.id));
-  const z = new Map();
+  const fillById = new Map();
   const rows = [];
   for (const a of assets) {
-    a.dolumlar.forEach((f) => z.set(f.id, f.z));
+    a.dolumlar.forEach((f) => fillById.set(f.id, f));
     a.okumalar.forEach((o, i) => rows.push({ id: `SY-${a.id}-${i}`, tarih: o.tarih, arac_id: a.id, kod: a.kod, tur: 'SAYAC', aciklama: o.kaynak, miktar: i ? o.deger - a.okumalar[i - 1].deger : 0, birim: a.sayac_turu, sayac: o.deger, tutar: null, belge_no: '—' }));
     a.reddedilen.forEach((r, i) => rows.push({ id: `SR-${a.id}-${i}`, tarih: r.tarih, arac_id: a.id, kod: a.kod, tur: 'SAYAC', aciklama: `REDDEDİLDİ · ${r.status} ${r.kod}`, miktar: 0, birim: a.sayac_turu, sayac: r.deger, tutar: null, belge_no: '—', flag: `${r.status} ${r.kod}` }));
     a.zimmet_muayeneleri.forEach((m) => rows.push({ id: m.id, tarih: m.tarih, arac_id: a.id, kod: a.kod, tur: 'ZIMMET', aciklama: `${m.tur === 'TESLIM' ? 'Teslim' : 'İade'} muayenesi · ${m.surucu} · ${m.kusurlar.length} kusur · ${m.foto_sayisi} foto`, miktar: 1, birim: 'olay', sayac: null, tutar: null, belge_no: m.id, flag: m.kusurlar.some((k) => k.seviye === 'AĞIR') ? 'AĞIR KUSUR' : null }));
   }
   S.zimmet_devirleri.filter((d) => ids.has(d.arac_id)).forEach((d) => rows.push({ id: d.id, tarih: d.tarih, arac_id: d.arac_id, kod: d.kod, tur: 'ZIMMET', aciklama: `Zimmet devri · ${d.onceki} → ${d.yeni} · ${d.kaynak}`, miktar: 1, birim: 'olay', sayac: null, tutar: null, belge_no: d.id }));
   S.hareketler.filter((h) => ids.has(h.arac_id)).forEach((h) => {
-    const zz = z.get(h.id);
-    rows.push({ ...h, z: zz, flag: zz > 2 ? `YAKIT ${zLabel(zz)}` : zz < -2 ? `SAYAÇ ŞÜPHESİ ${zLabel(zz)}` : null });
+    const f = fillById.get(h.id);
+    const flag = f?.aktif_anomali
+      ? `YAKIT ${f.sapma_yuzdesi != null ? sapmaLabel(f.sapma_yuzdesi) : 'AÇIK ANOMALİ'}`
+      : null;
+    rows.push({ ...h, sapma_yuzdesi: f?.sapma_yuzdesi ?? null, flag });
   });
   return rows.sort((x, y) => compareTr(y.tarih, x.tarih) || compareTr(x.kod, y.kod));
 }

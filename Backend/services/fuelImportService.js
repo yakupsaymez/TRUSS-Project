@@ -161,12 +161,15 @@ const previewFuelCsv = async (user, csvText) => {
 const importFuelCsv = async (user, csvText) => {
   const canFinance = hasFinanceAccess(user);
   const parsedRows = parseFuelCsv(csvText);
-  let client, accepted = [], results = [], insertedIds = [], insertedAracIds = [];
+  let client, accepted = [], results = [], insertedIds = [], insertedAracIds = [], resolvedOrgId = user?.org_id || null;
 
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     const byPlate = await loadAccessibleVehicles(client, user);
+    if (!resolvedOrgId) {
+      for (const v of byPlate.values()) { if (v?.org_id) { resolvedOrgId = v.org_id; break; } }
+    }
     const lockIds = [...new Set(parsedRows.filter((r) => !r.neden_kodu && byPlate.has(r.plaka)).map((r) => byPlate.get(r.plaka).arac_id))];
     const lockMap = lockIds.length > 0 ? new Map((await araclariKilitle(client, lockIds)).map((l) => [l.arac_id, l])) : new Map();
     applyLockedVehicles(byPlate, lockMap);
@@ -227,7 +230,7 @@ const importFuelCsv = async (user, csvText) => {
       console.error('Toplu yakıt anomali değerlendirme hatası:', anomErr);
     }
   }
-  return { ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: accepted.length, yeni_anomali: yeniAnomali }, satirlar: stripInternal(results) };
+  return { org_id: resolvedOrgId, ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: accepted.length, yeni_anomali: yeniAnomali }, satirlar: stripInternal(results) };
 };
 
 module.exports = { previewFuelCsv, importFuelCsv };

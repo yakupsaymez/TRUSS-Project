@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const Joi = require('joi');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { hasFinanceAccess } = require('../services/docVaultHelpers');
+const { logAuditEvent } = require('../services/auditService');
 
 // KAYIT METODU (Register - Multi-Tenant & RBAC)
 const FOUNDER_PERMISSIONS = '{"yakit":true,"bakim":true,"finans":true,"zimmet":true,"envanter":true,"ekip":true}';
@@ -56,6 +57,18 @@ const register = async (req, res) => {
 
     await client.query('COMMIT');
     settled = true;
+
+    await logAuditEvent(
+      { user: createdUser, headers: req.headers, ip: req.ip, socket: req.socket },
+      {
+        eylem: 'ORGANIZASYON_KAYIT_OLUSTURULDU',
+        varlik_tipi: 'organization',
+        varlik_id: org_id,
+        org_id,
+        ozet: `"${org.unvan}" organizasyonu ve kurucu SYSTEM_ADMIN (${createdUser.email}) oluşturuldu.`,
+        detay: { unvan: org.unvan, vergi_no: org.vergi_no, kurucu_user_id: createdUser.user_id, kurucu_email: createdUser.email },
+      }
+    );
 
     const payload = {
       user_id: createdUser.user_id,

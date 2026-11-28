@@ -155,6 +155,16 @@ async function pruneOrphanLocalVaultFiles(keepKeys = []) {
   return removed;
 }
 
+async function deleteLocalObjectIfExists(key) {
+  try {
+    const filePath = resolveSafeVaultPath(key);
+    await fs.promises.unlink(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   getVaultRoot,
   resolveSafeVaultPath,
@@ -165,5 +175,6 @@ module.exports = {
   assertLocalFileUploaded,
   writeLocalObject,
   readLocalObject,
+  deleteLocalObjectIfExists,
   pruneOrphanLocalVaultFiles,
 };

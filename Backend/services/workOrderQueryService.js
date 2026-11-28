@@ -36,8 +36,9 @@ const listWorkOrders = async (actor, filters = {}) => {
   }
 
   const access = buildVehicleAccessFilter(actor, 1);
-  const params = [...access.params];
-  const conditions = [`(${access.clause})`];
+  const params = [...access.params, Number(actor.org_id)];
+  const orgParamIdx = params.length;
+  const conditions = [`ie.org_id = $${orgParamIdx}`, `(${access.clause})`];
 
   if (filters.durum) {
     params.push(filters.durum);
@@ -96,12 +97,12 @@ const listWorkOrders = async (actor, filters = {}) => {
          COUNT(*) FILTER (WHERE ie.durum = 'serviste')::int AS serviste,
          COUNT(*) FILTER (
            WHERE ie.durum = 'tamamlandi'
-             AND ie.kapanis_tarihi >= ($${access.params.length + 1}::date AT TIME ZONE 'Europe/Istanbul')
+             AND ie.kapanis_tarihi >= ($${access.params.length + 2}::date AT TIME ZONE 'Europe/Istanbul')
          )::int AS tamamlandi_bu_ay
        FROM is_emirleri ie
        INNER JOIN araclar a ON a.arac_id = ie.arac_id
-       WHERE (${access.clause})`,
-      [...access.params, ayBaslangic]
+       WHERE ie.org_id = $${access.params.length + 1} AND (${access.clause})`,
+      [...access.params, Number(actor.org_id), ayBaslangic]
     ),
   ]);
 

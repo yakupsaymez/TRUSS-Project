@@ -8,6 +8,7 @@ const API_BASE_URL = rawBase
 
 const api = axios.create({
     baseURL: API_BASE_URL,
+    timeout: 20000,
 });
 
 let lastRequestId = null;
@@ -32,7 +33,16 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-const AUTH_ENDPOINTS = ['/users/login', '/users/register', '/users/logout', '/users/settings/password'];
+const AUTH_ENDPOINTS = [
+    '/users/login',
+    '/auth/login',
+    '/users/register',
+    '/auth/register',
+    '/users/logout',
+    '/auth/logout',
+    '/users/settings/password',
+    '/users/settings/account',
+];
 
 // Aynı anda birden fazla 401/ACCOUNT_DISABLED gelirse yalnızca TEK yönlendirme yapılır.
 let isRedirecting = false;

@@ -4,7 +4,6 @@ import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
 import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
-import { SITES } from '../data/liveAdapter.js';
 import { assetAlerts, assetLabel, complianceDocs, STATUS_LABEL } from '../data/derive.js';
 import { coordStatus, COORD_REASON, MAP_BOUNDS } from '../data/geo.js';
 import { relTime } from '../data/format.js';
@@ -46,7 +45,7 @@ export default function FieldMap() {
     return { points: pts, orphans: orph, outside: out };
   }, [assets, tip, proj]);
   const alerts = useMemo(() => new Map(assets.map((a) => [a.id, assetAlerts(a, docs).level])), [assets, docs]);
-  const sites = S.sites || SITES;
+  const sites = Array.isArray(S.sites) ? S.sites : [];
   const bySite = (id) => points.filter((p) => p.a.saha.id === id);
 
   return (

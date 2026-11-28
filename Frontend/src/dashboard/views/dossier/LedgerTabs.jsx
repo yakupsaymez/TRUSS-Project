@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Money, Field, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
-import { consUnit, zLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
-import { dayDiff, fmtDate, nf, todayISO, addDays } from '../../data/format.js';
+import { consUnit, sapmaLabel, WO_LABEL, WO_TONE, woTotal } from '../../data/derive.js';
+import { fmtDate, nf, todayIso } from '../../data/format.js';
 import { postMeterReading, validateMeter, fetchVehicleMeterHistory, METER_LIMIT } from '../../data/api.js';
 import { parseMeterValue, compareTr } from '../../lib/parseMeter.js';
 import MeterChrono from '../../charts/MeterChrono.jsx';
@@ -13,7 +13,7 @@ export function MeterTab({ a }) {
   const { role, toast } = useDash();
   const isEmirleri = useStore((s) => s.is_emirleri);
   const zimmetDevirleri = useStore((s) => s.zimmet_devirleri);
-  const today = todayISO();
+  const today = todayIso();
   const [liveReadings, setLiveReadings] = useState(null);
   const readings = liveReadings ?? a.okumalar ?? [];
   const last = readings[readings.length - 1] || { tarih: today, deger: a.guncel_sayac };
@@ -69,7 +69,7 @@ export function MeterTab({ a }) {
         </h3>
         <form className="dx-mform" onSubmit={submit} noValidate>
           <Field label="okuma_tarihi (UTC+3)">
-            <input type="date" name="okuma_tarihi" value={f.tarih} max={today} onChange={(e) => setF((x) => ({ ...x, tarih: e.target.value }))} />
+            <input type="date" name="okuma_tarihi" value={f.tarih} max={todayIso()} onChange={(e) => setF((x) => ({ ...x, tarih: e.target.value }))} />
           </Field>
           <Field label={`deger (${a.sayac_turu})`}>
             <input name="sayac_degeri" inputMode="decimal" value={f.deger} placeholder={`> ${nf(last.deger)}`} onChange={(e) => setF((x) => ({ ...x, deger: e.target.value }))} />
@@ -198,7 +198,8 @@ export function FuelTab({ a, focus }) {
   return (
     <div className="dx-stack" ref={ref}>
       <p className="dx-axcap">
-        Sınıf normu <b>{nf(a.sinif.baz, 1)}</b> {consUnit(a)} · σ {nf(a.sinif.sigma, 2)} · tolerans ±2σ
+        Hedef tüketim <b>{a.sinif.baz != null ? `${nf(a.sinif.baz, 1)} ${consUnit(a)}` : 'tanımlanmadı'}</b> · beklenen eşik{' '}
+        <b>{a.sinif.beklenen_esik != null ? `${nf(a.sinif.beklenen_esik, 1)} ${consUnit(a)}` : 'sunucu kuralı'}</b>
       </p>
       <table className="dx-mini">
         <thead>
@@ -211,26 +212,35 @@ export function FuelTab({ a, focus }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((f) => (
-            <tr key={f.id} data-fill={f.id} className={`${f.id === focus ? 'is-focus' : ''} ${f.z > 2 ? 'is-hi' : f.z < -2 ? 'is-lo' : ''}`}>
-              <td>
-                {fmtDate(f.tarih)}
-                <small className="dx-sub">{f.istasyon}</small>
-              </td>
-              <td className="c-num">{nf(f.litre, 1)}</td>
-              <td className="c-num">{nf(f.tuketim, 1)}</td>
-              <td>
-                <span className="dx-zbar" aria-label={zLabel(f.z)}>
-                  <i className="dx-zbar__band" />
-                  <i className="dx-zbar__mk" style={{ left: `${((Math.max(-3.5, Math.min(4.5, f.z)) + 3.5) / 8) * 100}%` }} />
-                </span>
-                <small className="dx-sub">{zLabel(f.z)}</small>
-              </td>
-              <td className="c-num">
-                <Money v={f.tutar} digits={0} />
-              </td>
-            </tr>
-          ))}
+          {rows.map((f) => {
+            const pct = Number.isFinite(Number(f.sapma_yuzdesi)) ? Number(f.sapma_yuzdesi) : null;
+            return (
+              <tr key={f.id} data-fill={f.id} className={`${f.id === focus ? 'is-focus' : ''} ${f.aktif_anomali ? 'is-hi' : ''}`}>
+                <td>
+                  {fmtDate(f.tarih)}
+                  <small className="dx-sub">{f.istasyon}</small>
+                </td>
+                <td className="c-num">{nf(f.litre, 1)}</td>
+                <td className="c-num">{f.tuketim != null ? nf(f.tuketim, 1) : '—'}</td>
+                <td>
+                  {pct != null ? (
+                    <>
+                      <span className="dx-zbar" aria-label={sapmaLabel(pct)}>
+                        <i className="dx-zbar__band" />
+                        <i className="dx-zbar__mk" style={{ left: `${((Math.max(-60, Math.min(80, pct)) + 60) / 140) * 100}%` }} />
+                      </span>
+                      <small className="dx-sub">{sapmaLabel(pct)}</small>
+                    </>
+                  ) : (
+                    <small className="dx-sub">—</small>
+                  )}
+                </td>
+                <td className="c-num">
+                  <Money v={f.tutar} digits={0} />
+                </td>
+              </tr>
+            );
+          })}
           {!rows.length && (
             <tr>
               <td colSpan={5} className="dx-empty">

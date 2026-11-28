@@ -75,6 +75,15 @@ const useAuthStore = create((set, get) => ({
     return data;
   },
 
+  register: async (payload) => {
+    const data = await authService.register(payload);
+    if (!data?.token || !data?.user) {
+      throw new Error('Kayıt oturumu başlatılamadı.');
+    }
+    useAuthStore.getState().setSession(data.token, data.user);
+    return data;
+  },
+
   refreshUser: async () => {
     const curToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null);
     if (!curToken) return { ok: false, reason: 'missing' };
