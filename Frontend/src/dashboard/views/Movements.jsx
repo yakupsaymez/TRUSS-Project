@@ -56,7 +56,7 @@ export default function Movements() {
 
   const exportCSV = () => {
     if (!can(role, 'hareket.disa_aktar')) return toast({ status: 403, code: 'YETKI_YOK', message: 'hareket.disa_aktar yetkisi yok' });
-    const body = rows.map((r) => [r.tarih, r.kod, r.tur, r.aciklama, r.miktar, r.sayac ?? '', r.tutar == null ? '' : moneyCell(r.tutar, finance), r.belge_no, r.flag || '']);
+    const body = rows.map((r) => [r.tarih, r.kod, r.tur, r.aciklama, r.miktar, r.sayac ?? '', r.tur === 'YAKIT' || r.tur === 'BAKIM' || r.tutar != null ? moneyCell(r.tutar, finance) : '', r.belge_no, r.flag || '']);
     downloadCSV(`truss-hareketler-${S.today}.csv`, toCSV([...LEDGER_HEADERS, 'bayrak'], body));
     return toast({ status: 200, code: 'DISA_AKTARILDI', message: `${body.length} satır · UTF-8 BOM · = + - @ TAB CR nötrlendi${finance ? '' : ' · tutarlar ₺ ••••·•• // FİNANS KİLİTLİ'}` });
   };
@@ -144,7 +144,7 @@ export default function Movements() {
                     {nf(r.miktar, r.birim === 'L' ? 1 : 0)} <i className="dx-unit">{r.birim}</i>
                   </td>
                   <td className="c-num c-h2">{r.sayac == null ? '—' : nf(r.sayac)}</td>
-                  <td className="c-num">{r.tutar == null ? <span className="dx-dim">—</span> : <Money v={r.tutar} compact />}</td>
+                  <td className="c-num">{r.tur === 'YAKIT' || r.tur === 'BAKIM' || r.tutar != null ? <Money v={r.tutar} compact /> : <span className="dx-dim">—</span>}</td>
                   <td className="c-h2 c-mono">{r.belge_no}</td>
                   <td>{r.flag ? <Tag tone="sig">{r.flag}</Tag> : <span className="dx-dim">—</span>}</td>
                 </tr>

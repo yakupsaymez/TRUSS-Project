@@ -19,17 +19,17 @@ function Clock() {
   );
 }
 
-/** Canlı simülatör: kanonik rol (SYSTEM_ADMIN / FLEET_MANAGER / DRIVER) + bağımsız hasFinanceAccess anahtarı. */
+/** Oturum rol ve hasFinanceAccess göstergesi (canlı oturumda sunucu yetkisine kilitlidir). */
 export function RoleSim({ wide = false }) {
   const { roleId, setRoleId, finance, setFinance } = useDash();
   return (
     <div className={`dx-sim ${wide ? 'is-wide' : ''}`}>
       <span className="dx-sim__l">
-        ROL · YETKİ
+        OTURUM · RBAC
         <br />
-        SİMÜLATÖRÜ
+        YETKİ KİLİDİ
       </span>
-      <div className="dx-sim__track" role="radiogroup" aria-label="Rol simülatörü">
+      <div className="dx-sim__track" role="radiogroup" aria-label="Aktif rol">
         {ROLES.map((r) => (
           <button key={r.rol} type="button" role="radio" aria-checked={roleId === r.rol} className={`dx-sim__b ${roleId === r.rol ? 'is-on' : ''}`} onClick={() => setRoleId(r.rol)}>
             <b>{wide ? r.etiket : r.kisa}</b>
@@ -48,19 +48,20 @@ export function RoleSim({ wide = false }) {
   );
 }
 
-/** Üst enstrüman çubuğu: konum, canlı rol/finans simülatörü, finans kilidi, token_version, UTC+3 saat. */
+/** Üst enstrüman çubuğu: kurum/konum, aktif kullanıcı/rol/finans mührü, token_version, UTC+3 saat ve güvenli çıkış. */
 export default function TopBar() {
-  const { view, finance, openPalette, user } = useDash();
+  const { view, finance, openPalette, user, role, logout } = useDash();
   const tokenVersion = useStore((s) => s.tokenVersion);
   const org = useStore((s) => s.org);
+  const orgLabel = org.unvan || org.kod;
   return (
     <header className="dx-top db-topbar">
       <div className="dx-top__crumb">
         <span className="dx-top__mark" aria-hidden="true">
           <Mark size={12} />
         </span>
-        <span className="dx-top__path">
-          {org.kod} <i>/</i> app
+        <span className="dx-top__path" title={orgLabel}>
+          {orgLabel} <i>/</i> app
           {view.key ? (
             <>
               <i>/</i>
@@ -78,14 +79,19 @@ export default function TopBar() {
           <i aria-hidden="true" />
           <span>{finance ? 'FİNANS AÇIK' : 'FİNANS KİLİTLİ'}</span>
         </span>
-        <span className="dx-top__tv" title={user ? `${user.ad} · ${user.eposta}` : 'Rol değişimi oturumu yeniden imzalar'}>
-          {user ? user.id : '—'} · token_v <b>{tokenVersion}</b>
+        <span className="dx-top__tv" data-testid="topbar-user" title={user ? `${user.ad} · ${user.eposta} · ${orgLabel}` : 'Aktif oturum'}>
+          {user ? `${user.ad} · ${role.rol}` : '—'} · token_v <b>{tokenVersion}</b>
         </span>
         <Clock />
         <button type="button" className="dx-kbtn" onClick={openPalette} aria-label="Komut paletini aç">
           <span>KOMUT</span>
           <kbd>⌘K</kbd>
         </button>
+        {logout && (
+          <button type="button" className="dx-kbtn" onClick={logout} aria-label="Güvenli çıkış" data-testid="topbar-logout">
+            <span>ÇIKIŞ</span>
+          </button>
+        )}
       </div>
     </header>
   );

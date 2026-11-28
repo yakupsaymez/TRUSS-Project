@@ -6,8 +6,13 @@ const { createLocalPutUrl, createLocalGetUrl } = require('../utils/localVaultDri
 const { WORKORDER_MAX_DOCS, HANDOVER_MAX_DOCS } = require('../utils/docVaultSchema');
 
 const isMgr = (a) => a?.role === 'SYSTEM_ADMIN' || a?.role === 'FLEET_MANAGER';
-const hasPermission = (a, key) => isMgr(a) || a?.yetkiler?.[key] === true;
-const hasFinanceAccess = (a) => isMgr(a) || a?.yetkiler?.finans === true;
+const hasPermission = (a, key) => {
+  if (!a) return false;
+  if (a.role === 'SYSTEM_ADMIN') return true;
+  if (a.yetkiler && typeof a.yetkiler === 'object' && typeof a.yetkiler[key] === 'boolean') return a.yetkiler[key];
+  return a.role === 'FLEET_MANAGER';
+};
+const hasFinanceAccess = (a) => hasPermission(a, 'finans');
 const assertActor = (a) => { if (!a?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.'); };
 
 const requireVaultDriver = () => {

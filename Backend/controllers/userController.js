@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const Joi = require('joi');
 const { getJwtSecret } = require('../utils/jwtSecret');
+const { hasFinanceAccess } = require('../services/docVaultHelpers');
 
 // KAYIT METODU (Register - Multi-Tenant & RBAC)
 const register = async (req, res) => {
@@ -40,9 +41,9 @@ const register = async (req, res) => {
     // 2. Kullanıcıyı FLEET_MANAGER rolü ve org_id ile kaydet
     const normalizedEmail = email.trim().toLowerCase();
     const userResult = await client.query(
-      `INSERT INTO users (ad_soyad, email, sifre, org_id, role)
-       VALUES ($1, $2, $3, $4, 'FLEET_MANAGER')
-       RETURNING user_id, ad_soyad, email, org_id, role, kayit_tarihi`,
+      `INSERT INTO users (ad_soyad, email, sifre, org_id, role, yetkiler)
+       VALUES ($1, $2, $3, $4, 'FLEET_MANAGER', '{"yakit":true,"bakim":true,"finans":true}'::jsonb)
+       RETURNING user_id, ad_soyad, email, org_id, role, yetkiler, kayit_tarihi`,
       [ad_soyad.trim(), normalizedEmail, hashedPassword, org_id]
     );
 
@@ -88,7 +89,14 @@ const login = async (req, res) => {
   const normalizedEmail = email.trim().toLowerCase();
 
   try {
-    const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = $1 LIMIT 1', [normalizedEmail]);
+    const result = await pool.query(
+      `SELECT u.*, o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
+       FROM users u
+       LEFT JOIN organizations o ON o.org_id = u.org_id
+       WHERE LOWER(u.email) = $1
+       LIMIT 1`,
+      [normalizedEmail]
+    );
 
     if (result.rowCount === 0) {
       return res.status(401).json({ message: 'Hatalı email veya şifre' });
@@ -125,8 +133,13 @@ const login = async (req, res) => {
         ad_soyad: user.ad_soyad,
         email: user.email,
         org_id: user.org_id || null,
+        org_unvan: user.org_unvan || null,
+        org_vergi_no: user.org_vergi_no || null,
         role: user.role || 'FLEET_MANAGER',
         yetkiler: user.yetkiler || {},
+        aktif_mi: user.aktif_mi !== false,
+        token_version: Number(user.token_version ?? 0),
+        hasFinanceAccess: hasFinanceAccess(user),
       },
     });
   } catch (err) {
@@ -135,7 +148,10 @@ const login = async (req, res) => {
   }
 };
 
+const logout = (_req, res) => res.status(200).json({ ok: true, message: 'Oturum güvenli şekilde kapatıldı.' });
+
 module.exports = {
   register,
   login,
+  logout,
 };

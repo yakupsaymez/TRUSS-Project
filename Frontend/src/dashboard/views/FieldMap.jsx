@@ -20,12 +20,13 @@ const rawCoord = (a) => (a.enlem == null || a.boylam == null ? 'null, null' : `$
 export default function FieldMap() {
   const { role, openVehicle } = useDash();
   const S = useStore((s) => s);
-  const assets = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
+  const assets = useMemo(() => scopeAssets(role, S.assets).filter((a) => a.durum !== 'ARSIV'), [role, S.assets]);
   const docs = useMemo(() => complianceDocs(S.belgeler, assets, S.drivers, S.today), [S.belgeler, assets, S.drivers, S.today]);
   const [tip, setTip] = useState('ALL');
   const [focus, setFocus] = useState('ALL');
   const [drawer, setDrawer] = useState(false);
-  const proj = useMemo(() => projector(MAP_BOUNDS), []);
+  const bounds = S.mapBounds || MAP_BOUNDS;
+  const proj = useMemo(() => projector(bounds), [bounds]);
 
   const { points, orphans, outside } = useMemo(() => {
     const pts = [];
@@ -45,7 +46,7 @@ export default function FieldMap() {
     return { points: pts, orphans: orph, outside: out };
   }, [assets, tip, proj]);
   const alerts = useMemo(() => new Map(assets.map((a) => [a.id, assetAlerts(a, docs).level])), [assets, docs]);
-  const sites = SITES;
+  const sites = S.sites || SITES;
   const bySite = (id) => points.filter((p) => p.a.saha.id === id);
 
   return (
@@ -114,7 +115,7 @@ export default function FieldMap() {
             </li>
           </ul>
         </div>
-        <TopoMap bounds={MAP_BOUNDS} sites={sites} points={points} focus={focus} alerts={alerts} onPick={(a) => openVehicle(a.id)} />
+        <TopoMap bounds={bounds} sites={sites} points={points} focus={focus} alerts={alerts} onPick={(a) => openVehicle(a.id)} />
       </Panel>
       <div className="dx-sitegrid">
         {sites.map((s) => {

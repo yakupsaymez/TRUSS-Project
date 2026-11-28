@@ -10,6 +10,7 @@ const router = express.Router();
 // KAYIT & GİRİŞ ROTALARI
 router.post('/register', registerRateLimiter, userController.register);
 router.post('/login', loginRateLimiter, userController.login);
+router.post('/logout', authMiddleware, userController.logout);
 
 // MEVCUT KULLANICI & AYAR ROTALARI
 router.get('/me', authMiddleware, userSettingsController.getMe);

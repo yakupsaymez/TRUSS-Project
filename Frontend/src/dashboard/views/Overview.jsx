@@ -56,10 +56,10 @@ export default function Overview() {
         meta={
           <>
             <span>
-              KAPSAM <b>{role.rol === 'DRIVER' ? 'ZİMMETLİ VARLIKLAR' : 'ORG-A · TÜM FİLO'}</b>
+              KAPSAM <b>{role.rol === 'DRIVER' ? 'ZİMMETLİ VARLIKLAR' : `${S.org.unvan || S.org.kod} · TÜM FİLO`}</b>
             </span>
             <span>
-              VERİ <b>ÖNİZLEME · DETERMİNİSTİK</b>
+              VERİ <b>{S.live ? 'CANLI · POSTGRESQL 16' : 'ÖNİZLEME · DETERMİNİSTİK'}</b>
             </span>
             <span>
               DÖNEM <b>{monthLong(S.months[0])} → {monthLong(S.months[11])}</b>

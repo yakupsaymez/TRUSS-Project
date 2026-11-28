@@ -9,11 +9,16 @@ export const COORD_REASON = {
 };
 
 export function coordStatus(lat, lon) {
-  if (lat == null || lon == null || !Number.isFinite(+lat) || !Number.isFinite(+lon)) return 'KOORDINAT_YOK';
-  if (+lat === 0 && +lon === 0) return 'GECERSIZ_0_0';
+  if (lat == null || lon == null) return 'KOORDINAT_YOK';
+  if (typeof lat === 'string' && lat.trim() === '') return 'KOORDINAT_YOK';
+  if (typeof lon === 'string' && lon.trim() === '') return 'KOORDINAT_YOK';
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return 'KOORDINAT_YOK';
+  if (la === 0 && lo === 0) return 'GECERSIZ_0_0';
   const b = TR_BOUNDS;
-  if (lat < b.latMin || lat > b.latMax || lon < b.lonMin || lon > b.lonMax) return 'ARALIK_DISI';
+  if (la < b.latMin || la > b.latMax || lo < b.lonMin || lo > b.lonMax) return 'ARALIK_DISI';
   return 'OK';
 }
 
-export const fmtCoord = (v, pos, neg) => (v == null ? '—' : `${Math.abs(v).toFixed(4)}°${v >= 0 ? pos : neg}`);
+export const fmtCoord = (v, pos, neg) => (v == null || !Number.isFinite(Number(v)) ? '—' : `${Math.abs(Number(v)).toFixed(4)}°${Number(v) >= 0 ? pos : neg}`);

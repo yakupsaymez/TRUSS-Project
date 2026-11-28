@@ -66,7 +66,7 @@ export function CommandPalette({ open, onClose }) {
 }
 
 function PaletteBox({ onClose }) {
-  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance } = useDash();
+  const { go, setRoleId, openVehicle, compose, navigate, role, finance, setFinance, logout } = useDash();
   const assets = useStore((s) => s.assets);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
@@ -83,6 +83,7 @@ function PaletteBox({ onClose }) {
       ...VIEWS.map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
+      ...(logout ? [{ grp: 'EYLEM', id: 'a-logout', t: 'Güvenli çıkış yap', hint: 'POST /api/users/logout', run: () => logout() }] : []),
       ...ROLES.map((r) => ({ grp: 'ROL', id: `r-${r.rol}`, t: `${r.etiket} · ${r.alt}`, hint: 'token_version++', run: () => setRoleId(r.rol) })),
       { grp: 'ROL', id: 'r-fin', t: `hasFinanceAccess → ${!finance}`, hint: finance ? 'FİNANS KİLİTLE' : 'FİNANS AÇ', run: () => setFinance(!finance) },
     ];
@@ -90,7 +91,7 @@ function PaletteBox({ onClose }) {
     const f = fold(q.trim());
     if (!f) return [...base, ...veh.slice(0, 5)];
     return [...base, ...veh].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 16);
-  }, [q, assets, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance]);
+  }, [q, assets, role, go, compose, navigate, setRoleId, openVehicle, finance, setFinance, logout]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });

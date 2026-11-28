@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
-import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
+import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can } from '../data/rbac.js';
 import { partsFlat, assetLabel, WO_LIVE, WO_LABEL } from '../data/derive.js';
@@ -110,7 +110,9 @@ export default function Parts() {
                       <td>
                         <span className="dx-cell-id">
                           <b>{p.parca_adi}</b>
-                          <small>{p.id}</small>
+                          <small>
+                            {p.id} · <Money v={p.maliyet} compact />
+                          </small>
                         </span>
                       </td>
                       <td>

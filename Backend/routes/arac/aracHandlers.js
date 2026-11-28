@@ -9,6 +9,7 @@ const {
   dogrulaKategoriId,
 } = require('./aracHelpers');
 const { ensureManagerOrgId } = require('../../controllers/admin/adminHelpers');
+const { hasFinanceAccess } = require('../../services/docVaultHelpers');
 const { updateArac } = require('./aracMutationHandlers');
 
 // POST /api/araclar/ekle — ARAÇ EKLE (Sadece SYSTEM_ADMIN ve FLEET_MANAGER)
@@ -222,7 +223,8 @@ const listAraclar = async (req, res) => {
        ORDER BY a.arac_id DESC`,
       params
     );
-    res.status(200).json({ message: 'Araçlar listelendi', araclar: result.rows });
+    const araclar = hasFinanceAccess(req.user) ? result.rows : result.rows.map((r) => ({ ...r, son_30_gun_yakit_tutari: null }));
+    res.status(200).json({ message: 'Araçlar listelendi', araclar });
   } catch (err) {
     console.error('Araç Listeleme Hatası:', err);
     res.status(500).json({ message: 'Sunucu hatası' });

@@ -29,7 +29,7 @@ const sendJoiError = (res, error) => {
 };
 
 const maskBakimRows = (user, rows) =>
-  hasFinanceAccess(user) ? rows : rows.map((r) => ({ ...r, belge_url: null }));
+  hasFinanceAccess(user) ? rows : rows.map((r) => ({ ...r, maliyet: null, belge_url: null }));
 
 const bakimCreateSchema = Joi.object({
   ...bakimBaseFields,

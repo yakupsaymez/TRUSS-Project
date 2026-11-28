@@ -9,10 +9,12 @@ const LEVELS = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1, 1.25, 1.4];
 /** Arka plan katmanı (eş yükselti + graticule) yalnız sınırlar değişince yeniden çizilir. */
 const Terrain = memo(function Terrain({ bounds, sites, proj }) {
   const iso = useMemo(() => contours(heightField(sites, proj), LEVELS), [sites, proj]);
+  const latStep = bounds.latMax - bounds.latMin > 2 ? 1 : 0.1;
+  const lonStep = bounds.lonMax - bounds.lonMin > 3 ? 2 : 0.1;
   const lats = [];
   const lons = [];
-  for (let v = Math.ceil(bounds.latMin * 10) / 10; v <= bounds.latMax; v += 0.1) lats.push(+v.toFixed(1));
-  for (let v = Math.ceil(bounds.lonMin * 10) / 10; v <= bounds.lonMax; v += 0.1) lons.push(+v.toFixed(1));
+  for (let v = Math.ceil(bounds.latMin / latStep) * latStep; v <= bounds.latMax; v += latStep) lats.push(+v.toFixed(1));
+  for (let v = Math.ceil(bounds.lonMin / lonStep) * lonStep; v <= bounds.lonMax; v += lonStep) lons.push(+v.toFixed(1));
   return (
     <g className="m-terrain">
       <rect width={MAP_W} height={MAP_H} className="m-bg" />
@@ -61,7 +63,8 @@ export default function TopoMap({ bounds, sites, points, focus, onPick, alerts }
     const h = (w * MAP_H) / MAP_W;
     return { x: cx - w / 2, y: cy - h / 2, w, h, k: MAP_W / w };
   }, [focus, sites, proj]);
-  const km10 = proj.kmPx * 10;
+  const scaleKm = bounds.lonMax - bounds.lonMin > 3 ? 100 : 10;
+  const kmBar = proj.kmPx * scaleKm;
 
   const onMove = (e) => {
     const svg = e.currentTarget;
@@ -106,10 +109,10 @@ export default function TopoMap({ bounds, sites, points, focus, onPick, alerts }
             </g>
           );
         })}
-        <g className="m-scale" transform={`translate(${view.x + view.w - 24 - km10} ${view.y + view.h - 22 * sz})`}>
-          <path d={`M0 -5 V0 H${km10} V-5 M${km10 / 2} 0 V-3`} />
-          <text x={km10 / 2} y={-8 * sz} textAnchor="middle" style={{ fontSize: 10 * sz }}>
-            10 km
+        <g className="m-scale" transform={`translate(${view.x + view.w - 24 - kmBar} ${view.y + view.h - 22 * sz})`}>
+          <path d={`M0 -5 V0 H${kmBar} V-5 M${kmBar / 2} 0 V-3`} />
+          <text x={kmBar / 2} y={-8 * sz} textAnchor="middle" style={{ fontSize: 10 * sz }}>
+            {scaleKm} km
           </text>
         </g>
       </svg>

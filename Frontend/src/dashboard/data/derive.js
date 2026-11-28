@@ -23,7 +23,7 @@ export const COST_LABEL = { PARCA: 'Parça', ISCILIK: 'İşçilik', HARICI: 'Har
 
 export const meterUnit = (a) => a.sayac_turu;
 export const consUnit = (a) => (a.sayac_turu === 'KM' ? 'L/100km' : 'L/SMH');
-export const assetLabel = (a) => a.plaka || a.seri_no || a.kod;
+export const assetLabel = (a) => (a.plaka && a.plaka !== a.kod ? a.plaka : a.seri_no || a.alt_etiket || a.plaka || a.kod);
 
 /** Aylık filo toplamı (yakıt + bakım/onarım + kullanım) ve birim maliyet. */
 export function aggregateMonthly(assets, months) {
@@ -72,7 +72,7 @@ export function complianceDocs(belgeler, assets, drivers, today) {
 
 export function partsFlat(assets) {
   const out = [];
-  for (const a of assets) for (const p of a.parca_takip) out.push({ ...p, asset: a, ratio: p.kalan / p.omur });
+  for (const a of assets) for (const p of a.parca_takip) if (p.omur > 0) out.push({ ...p, asset: a, ratio: p.kalan / p.omur });
   return out.sort((x, y) => x.ratio - y.ratio);
 }
 

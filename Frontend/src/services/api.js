@@ -32,7 +32,7 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-const AUTH_ENDPOINTS = ['/users/login', '/users/register', '/users/settings/password'];
+const AUTH_ENDPOINTS = ['/users/login', '/users/register', '/users/logout', '/users/settings/password'];
 
 // Aynı anda birden fazla 401/ACCOUNT_DISABLED gelirse yalnızca TEK yönlendirme yapılır.
 let isRedirecting = false;
@@ -42,9 +42,16 @@ function clearSessionAndRedirect(reason) {
     localStorage.removeItem('user');
     sessionStorage.removeItem('token');
     sessionStorage.removeItem('user');
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('truss:auth-invalidated', { detail: { reason } }));
+    }
 
     const isOnLogin = window.location.pathname.startsWith('/login');
-    if (!isOnLogin && !isRedirecting) {
+    if (isOnLogin) {
+        isRedirecting = false;
+        return;
+    }
+    if (!isRedirecting) {
         isRedirecting = true;
         const query = reason === 'disabled' || reason === 'expired' ? `?reason=${reason}` : '';
         window.location.href = `/login${query}`;

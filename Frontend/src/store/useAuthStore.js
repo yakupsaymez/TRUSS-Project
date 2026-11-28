@@ -12,11 +12,14 @@ const readUser = () => {
   }
 };
 
-// Rol veya yetkiler gerçekten değiştiyse true (gereksiz render/yazma olmasın)
-const isAccessChanged = (prev, next) => {
-  if ((prev?.role ?? null) !== (next?.role ?? null)) return true;
-  const a = prev?.yetkiler && typeof prev.yetkiler === 'object' ? prev.yetkiler : {};
-  const b = next?.yetkiler && typeof next.yetkiler === 'object' ? next.yetkiler : {};
+const isUserChanged = (prev, next) => {
+  if (!prev || !next) return prev !== next;
+  const scalarKeys = ['user_id', 'ad_soyad', 'email', 'org_id', 'org_unvan', 'org_vergi_no', 'role', 'aktif_mi', 'token_version', 'hasFinanceAccess'];
+  for (const k of scalarKeys) {
+    if ((prev[k] ?? null) !== (next[k] ?? null)) return true;
+  }
+  const a = prev.yetkiler && typeof prev.yetkiler === 'object' ? prev.yetkiler : {};
+  const b = next.yetkiler && typeof next.yetkiler === 'object' ? next.yetkiler : {};
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) {
     if (a[k] !== b[k]) return true;
@@ -26,15 +29,33 @@ const isAccessChanged = (prev, next) => {
 
 let refreshInFlight = null;
 
+const clearStorage = () => {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('truss.app.rol');
+    localStorage.removeItem('truss.app.finans');
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+};
+
 const useAuthStore = create((set, get) => ({
-  token: localStorage.getItem(TOKEN_KEY),
-  user: readUser(),
-  isAuthenticated: Boolean(localStorage.getItem(TOKEN_KEY)),
+  token: typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null,
+  user: typeof localStorage !== 'undefined' ? readUser() : null,
+  isAuthenticated: Boolean(typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)),
 
   setSession: (token, user) => {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user || null));
     set({ token, user: user || null, isAuthenticated: true });
+  },
+
+  clearLocalSession: () => {
+    clearStorage();
+    set({ token: null, user: null, isAuthenticated: false });
   },
 
   login: async (credentials) => {
@@ -46,20 +67,28 @@ const useAuthStore = create((set, get) => ({
     return data;
   },
 
-  // Canlı yetki senkronu: GET /users/me. Endpoint yoksa / hata verirse sessizce geçer.
-  // 401 akışını api.js yönetir (oturumu temizler ve /login'e yönlendirir).
   refreshUser: async () => {
-    if (!get().token || refreshInFlight) return refreshInFlight;
+    const curToken = get().token || (typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null);
+    if (!curToken) return { ok: false, reason: 'missing' };
+    if (refreshInFlight) return refreshInFlight;
     refreshInFlight = (async () => {
       try {
         const data = await authService.getMe();
         const nextUser = data?.user;
-        if (!nextUser || typeof nextUser !== 'object') return;
-        if (!isAccessChanged(get().user, nextUser)) return;
-        localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
-        set({ user: nextUser });
-      } catch {
-        // 404/500/ağ hatası: sessizce vazgeç; uygulama mevcut oturumla çalışmaya devam eder.
+        if (!nextUser || typeof nextUser !== 'object') return { ok: false, reason: 'invalid' };
+        if (isUserChanged(get().user, nextUser) || !get().isAuthenticated) {
+          localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+          set({ token: curToken, user: nextUser, isAuthenticated: true });
+        }
+        return { ok: true, user: nextUser };
+      } catch (err) {
+        const status = err?.response?.status;
+        const code = err?.response?.data?.code;
+        if (status === 401 || (status === 403 && code === 'ACCOUNT_DISABLED')) {
+          get().clearLocalSession();
+          return { ok: false, status, code, reason: status === 403 ? 'disabled' : 'expired' };
+        }
+        return { ok: false, status, reason: 'network' };
       } finally {
         refreshInFlight = null;
       }
@@ -67,11 +96,19 @@ const useAuthStore = create((set, get) => ({
     return refreshInFlight;
   },
 
-  logout: () => {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    set({ token: null, user: null, isAuthenticated: false });
+  logout: async () => {
+    const hadToken = Boolean(get().token || (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)));
+    get().clearLocalSession();
+    if (hadToken) {
+      await authService.logout().catch(() => null);
+    }
   },
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('truss:auth-invalidated', () => {
+    useAuthStore.getState().clearLocalSession();
+  });
+}
 
 export default useAuthStore;

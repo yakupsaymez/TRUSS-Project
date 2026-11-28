@@ -11,12 +11,12 @@ export function TcoToolbar({ single, pool, assets, setScope, meter, setUnit, fin
             label="Kapsam"
             value={single ? 'TEKIL' : 'FILO'}
             onChange={(v) => {
-              if (v === 'FILO') setScope('FILO');
+              if (v === 'FILO' || !assets.length) setScope('FILO');
               else setScope((pool[0] || assets[0]).id);
             }}
             options={[
               ['FILO', 'TÜM FİLO'],
-              ['TEKIL', 'TEKİL ARAÇ'],
+              ['TEKIL', 'TEKİL ARAÇ', !assets.length],
             ]}
           />
           {single && (

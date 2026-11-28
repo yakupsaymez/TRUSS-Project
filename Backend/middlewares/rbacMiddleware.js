@@ -26,17 +26,23 @@ const requirePermission = (key) => {
         message: 'Oturum bulunamadı',
       });
     }
-    if (req.user.role === 'SYSTEM_ADMIN' || req.user.role === 'FLEET_MANAGER') {
+    if (req.user.role === 'SYSTEM_ADMIN') {
       return next();
     }
     if (req.user.yetkiler && typeof req.user.yetkiler === 'object' && !Array.isArray(req.user.yetkiler)) {
       if (req.user.yetkiler[key] === true) {
         return next();
       }
+      if (req.user.role === 'FLEET_MANAGER' && req.user.yetkiler[key] !== false) {
+        return next();
+      }
       return res.status(403).json({
         code: 'FORBIDDEN_PERMISSION',
         message: `Bu işlem için '${key}' yetkiniz bulunmamaktadır.`,
       });
+    }
+    if (req.user.role === 'FLEET_MANAGER') {
+      return next();
     }
     try {
       const userRes = await pool.query(
@@ -50,11 +56,11 @@ const requirePermission = (key) => {
         });
       }
       const row = userRes.rows[0];
-      if (row.role === 'SYSTEM_ADMIN' || row.role === 'FLEET_MANAGER') {
+      if (row.role === 'SYSTEM_ADMIN') {
         return next();
       }
       const yetkiler = row.yetkiler && typeof row.yetkiler === 'object' ? row.yetkiler : {};
-      if (yetkiler[key] === true) {
+      if (yetkiler[key] === true || (row.role === 'FLEET_MANAGER' && yetkiler[key] !== false)) {
         return next();
       }
       return res.status(403).json({

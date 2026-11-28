@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
+import useAuthStore from '@/store/useAuthStore';
+import useVehicleStore from '@/store/useVehicleStore';
 import CommandStage from './CommandStage.jsx';
 import { DashCtx, VIEWS } from './shell/context.js';
 import { Rail, CommandPalette, Toasts } from './shell/Shell.jsx';
 import TopBar from './shell/TopBar.jsx';
-import { makeRole, ROLES } from './data/rbac.js';
-import { bumpTokenVersion, sessionCheck } from './data/api.js';
-import { useStore } from './data/store.js';
+import { makeRole } from './data/rbac.js';
+import { resetLiveStore, useStore } from './data/store.js';
+import { resolveHasFinanceAccess } from './data/liveAdapter.js';
+import { useLiveCommandData } from './data/useLiveCommandData.js';
 import { useTickets, scopeTickets, acikSayisi } from './data/requests.js';
 import Overview from './views/Overview.jsx';
 import Fleet from './views/Fleet.jsx';
@@ -21,26 +24,11 @@ import Settings from './views/Settings.jsx';
 import VehicleDossier from './views/VehicleDossier.jsx';
 
 const COMPONENTS = { '': Overview, filo: Fleet, harita: FieldMap, hareketler: Movements, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
-const KEYS = { theme: 'truss.app.tema', rol: 'truss.app.rol', fin: 'truss.app.finans' };
-const save = (k, v) => {
-  try {
-    localStorage.setItem(k, v);
-  } catch {
-    /* depolama kapalı */
-  }
-};
-const load = (k, d) => {
-  try {
-    return localStorage.getItem(k) ?? d;
-  } catch {
-    return d;
-  }
-};
 
 /**
  * TRUSS Operasyonel Komuta Paneli (/app/*) — sayfa kabuğu.
  * Mühürlü vitrin WebGL sahne motoru (`CommandStage` -> `showcase/gl/Stage.js`) tam ekran arka planda çalışır;
- * Lenis kullanılmaz, kaydırma yerel 120fps ve panel içidir.
+ * aktif oturum `/api/users/me` ile doğrulanır ve komuta verisi PostgreSQL 16 uçlarından beslenir.
  */
 export default function Dashboard({ path, navigate }) {
   const sub = path.replace(/^\/app\/?/, '').split('/')[0];
@@ -48,11 +36,34 @@ export default function Dashboard({ path, navigate }) {
   const View = COMPONENTS[view.key];
   const theme = 'night';
   const setTheme = useCallback(() => {}, []);
-  const [roleId, setRoleIdRaw] = useState(() => (ROLES.some((r) => r.rol === load(KEYS.rol, '')) ? load(KEYS.rol, '') : 'FLEET_MANAGER'));
-  const [finance, setFinanceRaw] = useState(() => load(KEYS.fin, '1') !== '0');
-  const role = useMemo(() => makeRole(roleId, finance), [roleId, finance]);
-  const ekip = useStore((s) => s.ekip);
-  const user = ekip.find((u) => u.id === role.kullanici) || null;
+  const authUser = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
+  const logoutAuth = useAuthStore((s) => s.logout);
+
+  useLiveCommandData(authUser, token, navigate);
+
+  const roleId = authUser?.role || 'FLEET_MANAGER';
+  const finance = resolveHasFinanceAccess(authUser);
+  const role = useMemo(() => {
+    const base = makeRole(roleId, finance);
+    return authUser?.role === 'DRIVER' ? { ...base, surucu_id: `DRV-${authUser.user_id}` } : base;
+  }, [roleId, finance, authUser?.role, authUser?.user_id]);
+
+  const user = useMemo(
+    () =>
+      authUser
+        ? {
+            id: `USR-${String(authUser.user_id).padStart(2, '0')}`,
+            user_id: authUser.user_id,
+            ad: authUser.ad_soyad,
+            eposta: authUser.email,
+            rol: authUser.role,
+            org_unvan: authUser.org_unvan || null,
+          }
+        : null,
+    [authUser]
+  );
+
   const [dossier, setDossier] = useState(null);
   const [dossierOpen, setDossierOpen] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -72,33 +83,27 @@ export default function Dashboard({ path, navigate }) {
   const go = useCallback((key) => navigate(key ? `/app/${key}` : '/app'), [navigate]);
   const toggleTheme = useCallback(() => {}, []);
 
-  /** Rol değişimi oturumu yeniden imzalar; bağlı hesap dondurulmuşsa 403 ACCOUNT_DISABLED → /login?reason=disabled. */
+  const logout = useCallback(async () => {
+    await logoutAuth();
+    useVehicleStore.getState().reset();
+    resetLiveStore();
+    navigate('/login');
+  }, [logoutAuth, navigate]);
+
   const setRoleId = useCallback(
     (id) => {
       if (id === roleId) return;
-      const chk = sessionCheck(id);
-      if (!chk.ok) {
-        toast(chk);
-        navigate('/login?reason=disabled');
-        return;
-      }
-      const tv = bumpTokenVersion();
-      const r = makeRole(id, finance);
-      toast({ status: 200, code: 'OTURUM_YENIDEN_IMZALANDI', message: `${r.etiket} · ${chk.data?.ad ?? r.alt} · token_version → ${tv}` });
-      save(KEYS.rol, id);
-      setRoleIdRaw(id);
+      toast({ status: 403, code: 'OTURUM_MUHURLU', message: `Canlı oturumda rol JWT ile kilitlidir (${roleId}). Farklı rol için çıkış yapıp ilgili hesapla giriş yapın.` });
     },
-    [roleId, finance, toast, navigate],
+    [roleId, toast]
   );
   const setFinance = useCallback(
-    (v) => {
-      const tv = bumpTokenVersion();
-      toast({ status: 200, code: v ? 'FINANS_ACILDI' : 'FINANS_KILITLENDI', message: `hasFinanceAccess = ${v} · token_version → ${tv}${v ? '' : ' · ₺ ••••·•• // FİNANS KİLİTLİ'}` });
-      save(KEYS.fin, v ? '1' : '0');
-      setFinanceRaw(v);
+    () => {
+      toast({ status: 403, code: 'FINANS_YETKISI_MUHURLU', message: `hasFinanceAccess = ${finance} · yetki sunucu tarafından doğrulanır.` });
     },
-    [toast],
+    [finance, toast]
   );
+
   const openVehicle = useCallback((id, opts = {}) => {
     setDossier({ id, tab: opts.tab || 'sayac', fill: opts.fill || null, t: Date.now() });
     setDossierOpen(true);
@@ -110,12 +115,11 @@ export default function Dashboard({ path, navigate }) {
       setDossierOpen(false);
       go('is-emirleri');
     },
-    [go],
+    [go]
   );
   const clearPrefill = useCallback(() => setPrefill(null), []);
 
   useEffect(() => {
-    save(KEYS.theme, 'night');
     const meta = document.querySelector('meta[name="theme-color"]');
     meta?.setAttribute('content', '#0b0b0a');
     return () => meta?.setAttribute('content', '#0b0b0a');
@@ -151,16 +155,17 @@ export default function Dashboard({ path, navigate }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const liveReady = useStore((s) => s.liveReady);
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true) }),
-    [theme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets],
+    () => ({ theme, setTheme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, logout, liveReady, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true) }),
+    [theme, setTheme, toggleTheme, role, roleId, setRoleId, finance, setFinance, user, logout, liveReady, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets]
   );
 
   return (
     <DashCtx.Provider value={ctx}>
       <div className="db-root">
         <CommandStage viewKey={view.key} />
-        <div className="dx db-shell" data-theme={theme} data-finance={finance ? 'open' : 'locked'} data-interactive="">
+        <div className="dx db-shell" data-theme={theme} data-finance={finance ? 'open' : 'locked'} data-live-ready={liveReady ? '1' : '0'} data-interactive="">
           <Rail openTickets={openTickets} />
           <main className="dx-main db-main" ref={mainRef} id="dx-main" tabIndex={-1}>
             <TopBar />

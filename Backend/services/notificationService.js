@@ -36,9 +36,10 @@ const normalizeNotificationMatrix = (raw) => {
 
 const hasFinanceAccess = (user) => {
   if (!user) return false;
-  if (user.role === 'SYSTEM_ADMIN' || user.role === 'FLEET_MANAGER') return true;
+  if (user.role === 'SYSTEM_ADMIN') return true;
   const yetkiler = user.yetkiler && typeof user.yetkiler === 'object' ? user.yetkiler : {};
-  return yetkiler.finans === true;
+  if (typeof yetkiler.finans === 'boolean') return yetkiler.finans;
+  return user.role === 'FLEET_MANAGER';
 };
 
 const resolveUserNotificationChannels = (user, kategori) => {
@@ -134,7 +135,7 @@ const getOrgFinanceRecipients = async (orgId) => {
             email_bildirim_aktif, sms_bildirim_aktif, bildirim_tercihleri
      FROM users
      WHERE org_id = $1
-       AND (role IN ('SYSTEM_ADMIN', 'FLEET_MANAGER') OR COALESCE((yetkiler->>'finans')::boolean, FALSE) = TRUE)
+       AND (role = 'SYSTEM_ADMIN' OR (role = 'FLEET_MANAGER' AND COALESCE((yetkiler->>'finans')::boolean, TRUE) = TRUE) OR COALESCE((yetkiler->>'finans')::boolean, FALSE) = TRUE)
      ORDER BY user_id ASC`,
     [orgId]
   );

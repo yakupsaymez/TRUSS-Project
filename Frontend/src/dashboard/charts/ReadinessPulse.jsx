@@ -1,4 +1,5 @@
 import { useDash } from '../shell/context.js';
+import { useStore } from '../data/store.js';
 import { SITES } from '../data/seed.js';
 import { STATUS_LABEL } from '../data/derive.js';
 import { nf } from '../data/format.js';
@@ -32,7 +33,8 @@ export default function ReadinessPulse({ assets, parts, openTickets }) {
   const ready = live.length ? (cnt('AKTIF') + cnt('BOSTA')) / live.length : 0;
   const util = live.length ? cnt('AKTIF') / live.length : 0;
   const crit = parts.filter((p) => p.kalan <= 0 || p.ratio < 0.1);
-  const sites = SITES.filter((s) => assets.some((a) => a.saha.id === s.id));
+  const siteCatalog = useStore((s) => s.sites) || SITES;
+  const sites = siteCatalog.filter((s) => assets.some((a) => a.saha.id === s.id));
   return (
     <div className="dx-pulse">
       <div className="dx-pulse__big">

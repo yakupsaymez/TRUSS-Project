@@ -33,7 +33,7 @@ const sendJoiError = (res, error) => {
 };
 
 const maskYakitRows = (user, rows) =>
-  hasFinanceAccess(user) ? rows : rows.map((r) => ({ ...r, belge_url: null }));
+  hasFinanceAccess(user) ? rows : rows.map((r) => ({ ...r, tutar: null, belge_url: null }));
 
 const handleWriteError = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());

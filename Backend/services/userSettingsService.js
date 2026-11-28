@@ -4,7 +4,7 @@ const pool = require('../db');
 const AppError = require('../utils/AppError');
 const { sendNotificationEmail, escapeHtml } = require('./emailService');
 const { sendSMS } = require('./smsService');
-const { DEFAULT_NOTIFICATION_MATRIX, normalizeNotificationMatrix } = require('./notificationService');
+const { DEFAULT_NOTIFICATION_MATRIX, normalizeNotificationMatrix, hasFinanceAccess } = require('./notificationService');
 
 const preferencesSchema = Joi.object({
   dil: Joi.string().valid('TR', 'EN', 'RU').required(),
@@ -61,7 +61,12 @@ function buildNotificationSettingsEmailHtml(updatedUser) {
 
 async function getMe(actor) {
   const result = await pool.query(
-    'SELECT user_id, ad_soyad, email, org_id, role, yetkiler FROM users WHERE user_id = $1 LIMIT 1',
+    `SELECT u.user_id, u.ad_soyad, u.email, u.org_id, u.role, u.yetkiler, u.aktif_mi, u.token_version,
+            o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
+     FROM users u
+     LEFT JOIN organizations o ON o.org_id = u.org_id
+     WHERE u.user_id = $1
+     LIMIT 1`,
     [actor.user_id]
   );
   if (result.rowCount === 0) throw new AppError(401, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
@@ -72,8 +77,13 @@ async function getMe(actor) {
       ad_soyad: row.ad_soyad,
       email: row.email,
       org_id: row.org_id || null,
+      org_unvan: row.org_unvan || null,
+      org_vergi_no: row.org_vergi_no || null,
       role: row.role || 'FLEET_MANAGER',
       yetkiler: row.yetkiler || {},
+      aktif_mi: row.aktif_mi !== false,
+      token_version: Number(row.token_version ?? 0),
+      hasFinanceAccess: hasFinanceAccess(row),
     },
   };
 }

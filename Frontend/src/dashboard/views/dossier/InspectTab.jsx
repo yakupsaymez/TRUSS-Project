@@ -68,8 +68,9 @@ function Blueprint({ machine, defects }) {
 export default function InspectTab({ a }) {
   const { compose } = useDash();
   const list = a.zimmet_muayeneleri;
-  const [sel, setSel] = useState(list[list.length - 1].id);
+  const [sel, setSel] = useState(list[list.length - 1]?.id || null);
   const ins = list.find((m) => m.id === sel) || list[0];
+  if (!ins) return <p className="dx-empty">Bu varlık için kayıtlı zimmet muayenesi bulunmuyor.</p>;
   return (
     <div className="dx-stack">
       <div className="dx-insp__tabs" role="tablist" aria-label="Muayeneler">

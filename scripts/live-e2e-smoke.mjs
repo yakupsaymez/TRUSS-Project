@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyDualDesignSeals } from './seal-command-theme.mjs';
 import { decodeAndVerifyPng } from './generate-brand-icons.mjs';
+import { seedDemoEnvironment } from './seed-demo-env.mjs';
+import { runFazS2MultiRoleChecks } from './live-e2e-s2-checks.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -62,7 +64,12 @@ async function connectWs(wsUrl) {
     if (msg.id && pending.has(msg.id)) { const p = pending.get(msg.id); pending.delete(msg.id); if (msg.error) p.reject(new Error(msg.error.message)); else p.resolve(msg.result); }
     else if (msg.method) for (const fn of listeners) fn(msg);
   });
-  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params })); });
+  const send = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 15000);
+    pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
+  });
   return { ws, send, onEvent: (fn) => listeners.push(fn) };
 }
 
@@ -90,7 +97,8 @@ async function launchBrowser(chromeBin, userDataDir) {
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__webglLost = 0; window.addEventListener('webglcontextlost', () => { window.__webglLost += 1; }, true);` });
     const evalJs = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(`Eval: ${r.exceptionDetails.text}`); return r.result?.value; };
     const waitFor = async (expr, timeoutMs = 12000) => { const end = Date.now() + timeoutMs; while (Date.now() < end) { const v = await evalJs(expr); if (v) return v; await sleep(100); } throw new Error(`Timeout: ${expr.slice(0, 120)}`); };
-    return { send, evalJs, waitFor, pageErrors, consoleErrors, requests };
+    const close = async () => { await cdp.send('Target.closeTarget', { targetId }).catch(() => null); await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => null); };
+    return { send, evalJs, waitFor, close, pageErrors, consoleErrors, requests };
   };
   return { proc, cdp, openIsolatedPage };
 }
@@ -116,6 +124,7 @@ async function main() {
 
   await runMigrations(pool);
   await cleanupTestSuite();
+  await seedDemoEnvironment({ env: { ...process.env, NODE_ENV: 'test', DB_HOST: '127.0.0.1', DB_NAME: process.env.DB_NAME || 'truss_db' }, pool, ensureMigrations: false });
   const fePort = await getFreePort(), feOrigin = `http://127.0.0.1:${fePort}`;
   const beServer = http.createServer(createApp({ corsOriginRaw: feOrigin }));
   await new Promise((r) => beServer.listen(0, '127.0.0.1', r));
@@ -174,6 +183,7 @@ async function main() {
     assert.equal(kvkkGlass.hook, 'rgb(255, 91, 20)');
     assert.equal(shellTab.requests.filter((u) => LAZY_3D_RE.test(u)).length, 0);
     assert.equal(shellTab.pageErrors.length + shellTab.consoleErrors.length, 0);
+    await shellTab.close();
 
     const coldTab = await browser.openIsolatedPage();
     await coldTab.send('Page.navigate', { url: `${feOrigin}/login` });
@@ -184,6 +194,7 @@ async function main() {
     assert.equal(coldTab.requests.filter((u) => SHOWCASE_CHUNK_RE.test(u) || LEGACY_V2_RE.test(u)).length, 0);
     assert.equal((await coldTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     assert.equal(coldTab.pageErrors.length + coldTab.consoleErrors.length, 0);
+    await coldTab.close();
 
     // 3) / (WebGL + .fig + marka) -> /login -> /app (WebGL + .panel===.fig + seffaf cam + 10 sekme) -> / -> /app
     const flowTab = await browser.openIsolatedPage();
@@ -236,12 +247,16 @@ async function main() {
     assert.equal((await flowTab.evalJs(SAMPLE_WEBGL_EXPR)).ok, true);
     assert.equal(await flowTab.evalJs(`window.__trussSpa === 1`), true);
     assert.equal(flowTab.pageErrors.length + flowTab.consoleErrors.length, 0);
+    await flowTab.close();
 
-    console.log('\n=== TRUSS LIVE E2E: SAFARI BRAND ICONS + V3 SHELLS + WEBGL DUAL SEAL ===');
+    await runFazS2MultiRoleChecks({ browser, feOrigin, resetAllRateLimiters });
+
+    console.log('\n=== TRUSS LIVE E2E: SAFARI BRAND ICONS + V3 SHELLS + WEBGL DUAL SEAL + FAZ S2 LIVE PG16 ===');
     console.log(`[PASS] 1. Safari Marka Ikonlari: truss-mark-32/16/180.png (image/png, #ff5b14+#0b0b0a), truss-mask.svg (#000000 seffaf), favicon.ico (${icoBuf.length}B), DOM #1=32x32`);
     console.log('[PASS] 2. V3 Sistem Kabuklari: 404 & /kvkk rgba(12,12,11,0.8) + blur(14px) + #ff5b14 L-kanca, 0 3D sizintisi, 0 hata');
     console.log(`[PASS] 3. Aktif WebGL (/ & /app): "${appGl.version}", .panel === .fig, 10/10 sekme, SPA dongusu 0 hata`);
-    console.log(`[PASS] 4. ${dualSeal.summary}\n`);
+    console.log('[PASS] 4. Faz S2 Canli PG16 + RBAC: SYSTEM_ADMIN (00..04 canli plaka, Null-Island 0 pin, +2sigma anomali, ORG-B=0), FLEET_MANAGER (finans=false maskeli), DRIVER (aktif_mi=false -> 403 ACCOUNT_DISABLED)');
+    console.log(`[PASS] 5. ${dualSeal.summary}\n`);
   } finally {
     if (browser?.cdp?.ws) browser.cdp.ws.close();
     if (browser?.proc) browser.proc.kill('SIGKILL');

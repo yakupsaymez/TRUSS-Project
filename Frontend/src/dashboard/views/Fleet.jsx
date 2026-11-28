@@ -141,7 +141,7 @@ export default function Fleet() {
             <span className="dx-sr">Saha</span>
             <select value={saha} onChange={(e) => setSaha(e.target.value)}>
               <option value="ALL">Tüm sahalar</option>
-              {SITES.map((s) => (
+              {(S.sites || SITES).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.ad}
                 </option>
