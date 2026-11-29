@@ -3,6 +3,7 @@ import { runEvre2P2Checks } from './live-e2e-evre2-p2-checks.mjs';
 import { runEvre2P3Checks } from './live-e2e-evre2-p3-checks.mjs';
 import { runEvre2P4Checks } from './live-e2e-evre2-p4-checks.mjs';
 import { runEvre2P5Checks } from './live-e2e-evre2-p5-checks.mjs';
+import { runEvre2P6Checks } from './live-e2e-evre2-p6-checks.mjs';
 
 /**
  * EVRE 2 Canlı CDP + F5 Dağıtıcısı.
@@ -14,5 +15,6 @@ export async function runEvre2Checks(ctx) {
   const p3 = await runEvre2P3Checks(ctx);
   const p4 = await runEvre2P4Checks(ctx);
   const p5 = await runEvre2P5Checks(ctx);
-  return { p1, p2, p3, p4, p5 };
+  const p6 = await runEvre2P6Checks(ctx);
+  return { p1, p2, p3, p4, p5, p6 };
 }

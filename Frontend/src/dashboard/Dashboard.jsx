@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './dashboard.css';
 import useAuthStore from '@/store/useAuthStore';
 import CommandStage from './CommandStage.jsx';
@@ -22,7 +22,9 @@ import Requests from './views/Requests.jsx';
 import Settings from './views/Settings.jsx';
 import VehicleDossier from './views/VehicleDossier.jsx';
 
-const COMPONENTS = { '': Overview, filo: Fleet, harita: FieldMap, hareketler: Movements, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
+const LazyQuickCreateHost = lazy(() => import('./components/QuickCreateHost.jsx'));
+
+const COMPONENTS = { '': Overview, filo: Fleet, hareketler: Movements, harita: FieldMap, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
 
 /**
  * TRUSS Operasyonel Komuta Paneli (/app/*) — sayfa kabuğu.
@@ -66,6 +68,7 @@ export default function Dashboard({ path, navigate }) {
   const [dossier, setDossier] = useState(null);
   const [dossierOpen, setDossierOpen] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [quickCreate, setQuickCreate] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [prefill, setPrefill] = useState(null);
   const tickets = useTickets();
@@ -102,6 +105,10 @@ export default function Dashboard({ path, navigate }) {
     [go]
   );
   const clearPrefill = useCallback(() => setPrefill(null), []);
+  const openQuickCreate = useCallback((kind) => {
+    setPalette(false);
+    setQuickCreate(kind);
+  }, []);
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -137,8 +144,8 @@ export default function Dashboard({ path, navigate }) {
   const liveReady = useStore((s) => s.liveReady);
   const loadError = useStore((s) => s.loadError);
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true) }),
-    [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets]
+    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true), openQuickCreate }),
+    [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openQuickCreate]
   );
 
   return (
@@ -168,6 +175,11 @@ export default function Dashboard({ path, navigate }) {
           </main>
           <VehicleDossier state={dossier} open={dossierOpen} onClose={closeVehicle} />
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
+          {quickCreate && (
+            <Suspense fallback={null}>
+              <LazyQuickCreateHost kind={quickCreate} onClose={() => setQuickCreate(null)} />
+            </Suspense>
+          )}
           <Toasts items={toasts} dismiss={dismiss} />
         </div>
       </div>

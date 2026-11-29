@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import useOverlayStack from '@/hooks/useOverlayStack';
 import Mark from '../../components/Mark.jsx';
 import { useDash, VIEWS } from './context.js';
-import { scopeAssets } from '../data/rbac.js';
+import { can, canManageFuel, scopeAssets } from '../data/rbac.js';
 import { useStore } from '../data/store.js';
 import { assetLabel } from '../data/derive.js';
 import { scopeTickets } from '../data/requests.js';
@@ -73,7 +73,7 @@ export function CommandPalette({ open, onClose }) {
 }
 
 function PaletteBox({ onClose }) {
-  const { go, openVehicle, compose, navigate, role, logout, toast } = useDash();
+  const { go, openVehicle, openQuickCreate, navigate, role, logout, toast } = useDash();
   const assets = useStore((s) => s.assets);
   const bildirimler = useStore((s) => s.bildirimler);
   const talepler = useStore((s) => s.talepler);
@@ -95,9 +95,14 @@ function PaletteBox({ onClose }) {
       go('talepler');
       setTimeout(() => window.dispatchEvent(new CustomEvent('truss:open-ticket-composer')), 60);
     };
+    const quick = [
+      ...(can(role, 'envanter') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-asset', testId: 'cmd-quick-create-asset', t: '+ Yeni Varlık Ekle', hint: 'POST /api/araclar/ekle', run: () => openQuickCreate('asset') }] : []),
+      ...(canManageFuel(role) ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-fuel', testId: 'cmd-quick-create-fuel', t: '+ Yakıt Fişi Gir', hint: 'POST /api/yakitlar', run: () => openQuickCreate('fuel') }] : []),
+      ...(can(role, 'is_emri.ac') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-wo', testId: 'cmd-quick-create-wo', t: '+ Yeni İş Emri Aç', hint: 'POST /api/is-emirleri', run: () => openQuickCreate('wo') }] : []),
+      ...(can(role, 'ekip.yonet') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-user', testId: 'cmd-quick-create-user', t: '+ Yeni Sürücü / Kullanıcı Ekle', hint: 'POST /api/admin/users', run: () => openQuickCreate('user') }] : []),
+    ];
     const base = [
       ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
-      { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
@@ -134,9 +139,9 @@ function PaletteBox({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...veh.slice(0, 5), ...notifs.slice(0, 3), ...base.slice(0, 12)];
-    return [...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
-  }, [q, assets, bildirimler, talepler, role, go, compose, navigate, openVehicle, logout, toast]);
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 10)];
+    return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
+  }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, navigate, openVehicle, logout, toast]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });
@@ -186,7 +191,7 @@ function PaletteBox({ onClose }) {
               setSel(0);
             }}
             onKeyDown={onKey}
-            placeholder="Plaka (34 TRS 101), görünüm, talep (TRS-), bildirim veya eylem…"
+            placeholder="Plaka (34 TRS 101), hızlı oluştur, görünüm, talep (TRS-) veya eylem…"
             aria-label="Komut ara"
             aria-activedescendant={items[sel] ? `pal-${items[sel].id}` : undefined}
             aria-controls="dx-pal-list"
@@ -201,7 +206,7 @@ function PaletteBox({ onClose }) {
             return (
               <li key={it.id} role="presentation">
                 {head && <p className="dx-pal__g">{it.grp}</p>}
-                <button type="button" id={`pal-${it.id}`} role="option" aria-selected={i === sel} disabled={Boolean(busyId)} className={i === sel ? 'is-sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => run(it)}>
+                <button type="button" id={`pal-${it.id}`} role="option" aria-selected={i === sel} disabled={Boolean(busyId)} className={i === sel ? 'is-sel' : ''} data-testid={it.testId} onMouseEnter={() => setSel(i)} onClick={() => run(it)}>
                   <span>{it.t}</span>
                   <small>{isItemBusy ? 'İŞLENİYOR…' : it.hint}</small>
                 </button>

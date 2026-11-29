@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
@@ -6,8 +6,9 @@ import { scopeAssets, can } from '../data/rbac.js';
 import { WO_LABEL, WO_TONE, PRIO_LABEL, CAT_LABEL, woTotal, assetLabel } from '../data/derive.js';
 import { dayDiff, fmtShort } from '../data/format.js';
 import { fold } from '../../lib/rand.js';
-import WoComposer from './workorders/WoComposer.jsx';
 import WoDetail from './workorders/WoDetail.jsx';
+
+const LazyWoComposer = lazy(() => import('./workorders/WoComposer.jsx'));
 
 const TABS = [
   ['AKTIF', 'AKTİF'],
@@ -154,7 +155,9 @@ export default function WorkOrders() {
         </Panel>
         <div className="dx-2col__r">
           {composing ? (
-            <WoComposer key={prefill?._t || 'manual'} prefill={prefill} assets={scoped} onDone={done} />
+            <Suspense fallback={null}>
+              <LazyWoComposer key={prefill?._t || 'manual'} prefill={prefill} assets={scoped} onDone={done} />
+            </Suspense>
           ) : sel ? (
             <WoDetail key={`${sel.id}-${sel.durum}-${sel.kalemler.length}-${woTotal(sel)}`} wo={sel} asset={byId.get(sel.arac_id)} />
           ) : (

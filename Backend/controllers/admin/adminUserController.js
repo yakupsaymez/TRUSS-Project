@@ -1,13 +1,24 @@
 const pool = require('../../db');
-const bcrypt = require('bcrypt');
 const Joi = require('joi');
+const withTransaction = require('../../utils/withTransaction');
+const AppError = require('../../utils/AppError');
 const {
   USER_ID_PARAM_SCHEMA,
-  PERMISSION_KEYS,
   ensureManagerOrgId,
   resolveManageableUser,
 } = require('./adminHelpers');
 const { logAuditEvent } = require('../../services/auditService');
+const {
+  createUserTx,
+  resetUserPasswordTx,
+  updateUserPermissionsTx,
+} = require('../../services/adminUserWriteService');
+
+async function resolveActorWithOrg(req) {
+  const orgId = req.user?.org_id || (await ensureManagerOrgId(req.user?.user_id));
+  if (!orgId) throw new AppError(404, 'ORG_NOT_FOUND', 'Yönetici organizasyonu bulunamadı.');
+  return { ...req.user, org_id: orgId };
+}
 
 // 1. GET /api/admin/users — Yöneticiyle aynı org_id'ye sahip kullanıcıları ve zimmetli araçlarını listele
 const getOrgUsers = async (req, res) => {
@@ -47,45 +58,15 @@ const getOrgUsers = async (req, res) => {
   }
 };
 
-// 2. POST /api/admin/users — Filoya yeni bir Şoför (DRIVER rolünde) ekle
-const createDriver = async (req, res) => {
-  const schema = Joi.object({
-    ad_soyad: Joi.string().min(3).required(),
-    email: Joi.string().email({ tlds: { allow: false } }).required(),
-    sifre: Joi.string().min(6).required(),
-    telefon: Joi.string().max(20).allow('', null).optional(),
-  });
-  const { error, value } = schema.validate(req.body);
-  if (error) {
-    return res.status(400).json({ message: error.details[0].message });
-  }
-  const { ad_soyad, email, sifre, telefon } = value;
-
+// 2. POST /api/admin/users — Organizasyona yeni sürücü veya yönetici ekle (ADD-14)
+const createDriver = async (req, res, next) => {
   try {
-    const orgId = await ensureManagerOrgId(req.user?.user_id);
-    if (!orgId) {
-      return res.status(404).json({ message: 'Yönetici organizasyonu bulunamadı.' });
-    }
-    const hashedPassword = await bcrypt.hash(sifre, 10);
-    const result = await pool.query(
-      `INSERT INTO users (ad_soyad, email, sifre, telefon, org_id, role)
-       VALUES ($1, $2, $3, $4, $5, 'DRIVER')
-       RETURNING user_id, ad_soyad, email, telefon, org_id, role, kayit_tarihi`,
-      [ad_soyad.trim(), email.trim().toLowerCase(), hashedPassword, telefon || null, orgId]
-    );
-    const created = result.rows[0];
-    await logAuditEvent(req, {
-      eylem: 'KULLANICI_EKLENDI', varlik_tipi: 'user', varlik_id: created.user_id, org_id: orgId,
-      ozet: `${created.email} kullanıcısı DRIVER rolüyle filoya eklendi.`,
-      detay: { email: created.email, ad_soyad: created.ad_soyad, role: created.role },
-    });
-    return res.status(201).json({ message: 'Şoför başarıyla filoya eklendi.', user: { ...created, zimmetli_araclar: [] } });
+    const actor = await resolveActorWithOrg(req);
+    const out = await withTransaction((client) => createUserTx(client, actor, req.body || {}));
+    await logAuditEvent(req, out.auditCtx);
+    return res.status(201).json({ message: 'Kullanıcı başarıyla filoya eklendi.', user: out.user });
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ message: 'Bu e-posta adresi zaten kayıtlı.' });
-    }
-    console.error('Şoför ekleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
+    return next(err);
   }
 };
 
@@ -191,96 +172,31 @@ const updateUserRole = async (req, res) => {
   }
 };
 
-// 5. PUT /api/admin/users/:id/permissions — Kullanıcı yetki anahtarlarını güncelle
-const updateUserPermissions = async (req, res) => {
-  const paramCheck = USER_ID_PARAM_SCHEMA.validate(req.params);
-  if (paramCheck.error) {
-    return res.status(400).json({ message: paramCheck.error.details[0].message });
-  }
-  const permissionShape = PERMISSION_KEYS.reduce((acc, key) => {
-    acc[key] = Joi.boolean().optional();
-    return acc;
-  }, {});
-  const { error, value } = Joi.object({
-    yetkiler: Joi.object(permissionShape).min(1).unknown(false).required(),
-  }).validate(req.body);
-  if (error) {
-    return res.status(400).json({ message: error.details[0].message });
-  }
-
-  const targetId = paramCheck.value.id;
-  if (targetId === req.user?.user_id) {
-    return res.status(403).json({
-      code: 'SELF_PERMISSION_LOCKED',
-      message: 'Kendi yetkilerinizi değiştiremezsiniz.',
-    });
-  }
-
+// 5. PUT /api/admin/users/:id/permissions — FLEET_MANAGER 6'lı granüler yetki matrisi (ADD-16)
+const updateUserPermissions = async (req, res, next) => {
   try {
-    const ctx = await resolveManageableUser(req, res, targetId);
-    if (!ctx) return;
-
-    const result = await pool.query(
-      `UPDATE users SET yetkiler = COALESCE(yetkiler, '{}'::jsonb) || $1::jsonb
-       WHERE user_id = $2 AND org_id = $3
-       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
-      [JSON.stringify(value.yetkiler), targetId, ctx.orgId]
+    const actor = await resolveActorWithOrg(req);
+    const out = await withTransaction((client) =>
+      updateUserPermissionsTx(client, actor, { targetId: req.params?.id, yetkiler: req.body?.yetkiler })
     );
-    await logAuditEvent(req, {
-      eylem: 'KULLANICI_YETKI_GUNCELLENDI',
-      varlik_tipi: 'user',
-      varlik_id: targetId,
-      org_id: ctx.orgId,
-      ozet: `${result.rows[0].email} kullanıcısının yetkileri güncellendi.`,
-      detay: { email: result.rows[0].email, degisen_yetkiler: value.yetkiler, guncel_yetkiler: result.rows[0].yetkiler },
-    });
-    return res.status(200).json({ message: 'Kullanıcı yetkileri güncellendi.', user: result.rows[0] });
+    await logAuditEvent(req, out.auditCtx);
+    return res.status(200).json({ message: 'Kullanıcı yetkileri güncellendi.', user: out.user });
   } catch (err) {
-    console.error('Yetki güncelleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
+    return next(err);
   }
 };
 
-// 6. PUT /api/admin/users/:id/password — Kullanıcı şifresini yönetici tarafından sıfırla
-const resetUserPassword = async (req, res) => {
-  const paramCheck = USER_ID_PARAM_SCHEMA.validate(req.params);
-  if (paramCheck.error) {
-    return res.status(400).json({ message: paramCheck.error.details[0].message });
-  }
-  const { error, value } = Joi.object({
-    yeni_sifre: Joi.string().min(6).max(128).required(),
-  }).validate(req.body);
-  if (error) {
-    return res.status(400).json({ message: error.details[0].message });
-  }
-
-  const targetId = paramCheck.value.id;
-  if (targetId === req.user?.user_id) {
-    return res.status(403).json({
-      code: 'SELF_PASSWORD_RESET_LOCKED',
-      message: 'Kendi şifrenizi Ayarlar > Güvenlik ekranından değiştirebilirsiniz.',
-    });
-  }
-
+// 6. PUT /api/admin/users/:id/password — Yönetici parola sıfırlama ve token_version++ (ADD-15 / BUG-15)
+const resetUserPassword = async (req, res, next) => {
   try {
-    const ctx = await resolveManageableUser(req, res, targetId);
-    if (!ctx) return;
-
-    const hashed = await bcrypt.hash(value.yeni_sifre, 10);
-    const result = await pool.query(
-      `UPDATE users SET sifre = $1, token_version = token_version + 1 WHERE user_id = $2 AND org_id = $3
-       RETURNING user_id, ad_soyad, email, role`,
-      [hashed, targetId, ctx.orgId]
+    const actor = await resolveActorWithOrg(req);
+    const out = await withTransaction((client) =>
+      resetUserPasswordTx(client, actor, { targetId: req.params?.id, yeni_sifre: req.body?.yeni_sifre })
     );
-    await logAuditEvent(req, {
-      eylem: 'KULLANICI_SIFRE_SIFIRLANDI', varlik_tipi: 'user', varlik_id: targetId, org_id: ctx.orgId,
-      ozet: `${result.rows[0]?.email || targetId} kullanıcısının parolası yönetici tarafından sıfırlandı.`,
-      detay: { hedef_user_id: targetId, email: result.rows[0]?.email || null },
-    });
-    return res.status(200).json({ message: 'Kullanıcı şifresi sıfırlandı.', user: result.rows[0] });
+    await logAuditEvent(req, out.auditCtx);
+    return res.status(200).json({ message: 'Kullanıcı şifresi sıfırlandı.', user: out.user });
   } catch (err) {
-    console.error('Şifre sıfırlama hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
+    return next(err);
   }
 };
 

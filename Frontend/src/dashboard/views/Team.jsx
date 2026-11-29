@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Tag, Switch, Forbidden } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
@@ -6,20 +6,27 @@ import { can, ROLES, ROLE_IDS, PERM_CATALOG, scopeAssets } from '../data/rbac.js
 import { updateUser } from '../data/api.js';
 import { fmtDate } from '../data/format.js';
 
-const roleTone = { SYSTEM_ADMIN: 'sig', FLEET_MANAGER: 'ok', DRIVER: 'mute' };
-const mark = (rol, perm) => can({ rol }, perm);
+const LazyTeamUserCreateDrawer = lazy(() => import('../components/drawers/TeamUserCreateDrawer.jsx'));
+const LazyTeamPasswordResetModal = lazy(() => import('../components/drawers/TeamPasswordResetModal.jsx'));
+const LazyTeamPermissionsDrawer = lazy(() => import('../components/drawers/TeamPermissionsDrawer.jsx'));
 
-/**
- * /app/ekip — Ekip & Yetki Matrisi. Kanonik roller: SYSTEM_ADMIN · FLEET_MANAGER · DRIVER + hasFinanceAccess.
- * aktif_mi=false → sonraki istekte 403 ACCOUNT_DISABLED · son aktif SYSTEM_ADMIN → 409 LAST_SYSTEM_ADMIN.
- */
+const roleTone = { SYSTEM_ADMIN: 'sig', FLEET_MANAGER: 'ok', DRIVER: 'mute' };
+const PERM_BADGES = [['yakit', 'YKT'], ['bakim', 'BKM'], ['finans', 'FİN'], ['zimmet', 'ZİM'], ['envanter', 'ENV'], ['ekip', 'EKP']];
+const mark = (rol, perm) => can({ rol }, perm);
+const hasUserPerm = (u, k) => (k === 'finans' ? Boolean(u.finans || u.yetkiler?.finans) : u.yetkiler?.[k] !== false);
+
+/** /app/ekip — Ekip & 6'lı Granüler Yetki Matrisi (ADD-14 · ADD-15 · ADD-16). */
 export default function Team() {
   const { role, toast, user: me, openVehicle } = useDash();
   const ekip = useStore((s) => s.ekip);
   const assets = useStore((s) => s.assets);
   const [busyIds, setBusyIds] = useState(() => new Set());
+  const [createOpen, setCreateOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState(null);
+  const [permTarget, setPermTarget] = useState(null);
   const inFlightRef = useRef(new Set());
   const admin = can(role, 'ekip.yonet');
+  const isSysAdmin = role.rol === 'SYSTEM_ADMIN';
   const admins = ekip.filter((u) => u.rol === 'SYSTEM_ADMIN' && u.aktif_mi).length;
   const frozen = ekip.filter((u) => !u.aktif_mi).length;
 
@@ -32,11 +39,7 @@ export default function Team() {
           kicker="EKİP · ZİMMET KAPSAMI"
           title="Ekip & Yetki Matrisi"
           serif="Yetki matrisi yalnız yönetim rollerine açıktır; sürücü oturumu kendi zimmet kapsamıyla sınırlıdır."
-          meta={
-            <span>
-              AKTİF ZİMMET <b>{myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'BOŞTA'}</b>
-            </span>
-          }
+          meta={<span>AKTİF ZİMMET <b>{myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'BOŞTA'}</b></span>}
         />
         <Forbidden perm="ekip.oku">
           DRIVER rolü organizasyon ekip listesini göremez (`/api/admin/users` çağrılmaz). Aktif oturum: {me ? `${me.ad} (${me.eposta})` : '—'} · Zimmetli varlık:{' '}
@@ -51,8 +54,7 @@ export default function Team() {
     inFlightRef.current.add(u.id);
     setBusyIds((prev) => new Set(prev).add(u.id));
     try {
-      const r = await updateUser(role, u, p);
-      toast(r);
+      toast(await updateUser(role, u, p));
     } finally {
       inFlightRef.current.delete(u.id);
       setBusyIds((prev) => {
@@ -74,25 +76,29 @@ export default function Team() {
         idx="07"
         kicker="EKİP · YETKİ"
         title="Ekip & Yetki Matrisi"
-        serif="Üç rol, bir finans bayrağı — fazlası saldırı yüzeyidir."
+        serif="Üç rol, altı granüler yetki bayrağı — fazlası saldırı yüzeyidir."
         meta={
           <>
-            <span>
-              KULLANICI <b>{ekip.length}</b>
-            </span>
-            <span>
-              AKTİF SYSTEM_ADMIN <b className={admins <= 1 ? 'is-sig' : ''}>{admins}</b>
-            </span>
-            <span>
-              DONDURULMUŞ <b>{frozen}</b>
-            </span>
-            <span>
-              MOD <b>{admin ? 'YÖNETİM' : 'SALT-OKUNUR'}</b>
-            </span>
+            <span>KULLANICI <b>{ekip.length}</b></span>
+            <span>AKTİF SYSTEM_ADMIN <b className={admins <= 1 ? 'is-sig' : ''}>{admins}</b></span>
+            <span>DONDURULMUŞ <b>{frozen}</b></span>
+            <span>MOD <b>{admin ? 'YÖNETİM' : 'SALT-OKUNUR'}</b></span>
           </>
         }
       />
-      <Panel code="TEAM.01" title="Hesaplar" sub="PUT /api/admin/users/:id/role · permissions · PATCH status · token_version++" bodyClass="dx-pb--flush">
+      <Panel
+        code="TEAM.01"
+        title="Hesaplar"
+        sub="POST /api/admin/users · PUT role / permissions / password · PATCH status · token_version++"
+        bodyClass="dx-pb--flush"
+        actions={
+          admin ? (
+            <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => setCreateOpen(true)} data-testid="btn-open-user-create">
+              + YENİ SÜRÜCÜ / KULLANICI
+            </button>
+          ) : null
+        }
+      >
         {!admin && <p className="dx-lockline">ekip.yonet yetkisi kapalı · tablo salt-okunur modda</p>}
         <div className="dx-tablewrap">
           <table className="dx-table">
@@ -100,28 +106,28 @@ export default function Team() {
               <tr>
                 <th>Kullanıcı</th>
                 <th>Rol</th>
-                <th>Finans</th>
+                <th>Yetkiler (6)</th>
                 <th>aktif_mi</th>
                 <th className="c-num c-h1">token_v</th>
                 <th className="c-h2">Kayıt tarihi</th>
-                <th className="c-act">
-                  <span className="dx-sr">Zimmet</span>
-                </th>
+                <th className="c-act"><span className="dx-sr">Eylem</span></th>
               </tr>
             </thead>
             <tbody>
               {ekip.map((u) => {
                 const last = u.rol === 'SYSTEM_ADMIN' && u.aktif_mi && admins <= 1;
                 const rowBusy = busyIds.has(u.id);
-                const lockedTarget = !admin || (role.rol !== 'SYSTEM_ADMIN' && u.rol === 'SYSTEM_ADMIN');
-                const assignableRoles = role.rol === 'SYSTEM_ADMIN' ? ROLE_IDS : ROLE_IDS.filter((r) => r !== 'SYSTEM_ADMIN');
+                const isSelf = me?.id === u.id;
+                const isAnon = Boolean(u.eposta?.endsWith('@anon.truss.local'));
+                const lockedTarget = !admin || (!isSysAdmin && u.rol === 'SYSTEM_ADMIN');
+                const assignableRoles = isSysAdmin ? ROLE_IDS : ROLE_IDS.filter((r) => r !== 'SYSTEM_ADMIN');
+                const canResetPwd = !lockedTarget && !isSelf && u.aktif_mi && !isAnon;
+                const canEditPerms = isSysAdmin && u.rol === 'FLEET_MANAGER' && !isSelf && u.aktif_mi && !isAnon;
                 return (
-                  <tr key={u.id} className={`${u.aktif_mi ? '' : 'is-arch'} ${me?.id === u.id ? 'is-me' : ''}`}>
+                  <tr key={u.id} className={`${u.aktif_mi ? '' : 'is-arch'} ${isSelf ? 'is-me' : ''}`}>
                     <td>
                       <span className="dx-cell-id">
-                        <b>
-                          {u.ad} {me?.id === u.id && <Tag tone="ok">SİZ</Tag>}
-                        </b>
+                        <b>{u.ad} {isSelf && <Tag tone="ok">SİZ</Tag>}</b>
                         <small>
                           {u.id} · {u.eposta}
                           {u.rol === 'DRIVER' ? ` · ${u.zimmet_plaka ? `${u.zimmet_plaka} zimmetinde` : 'BOŞTA'}` : ''}
@@ -129,15 +135,11 @@ export default function Team() {
                       </span>
                     </td>
                     <td>
-                      {!lockedTarget && me?.id !== u.id ? (
+                      {!lockedTarget && !isSelf ? (
                         <label className="dx-select dx-select--xs">
                           <span className="dx-sr">{u.ad} rolü</span>
                           <select value={u.rol} disabled={rowBusy} onChange={(e) => patch(u, { rol: e.target.value })}>
-                            {assignableRoles.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
+                            {assignableRoles.map((r) => <option key={r} value={r}>{r}</option>)}
                           </select>
                         </label>
                       ) : (
@@ -146,7 +148,22 @@ export default function Team() {
                       {last && <small className="dx-sub is-sig">409 LAST_SYSTEM_ADMIN korumalı</small>}
                     </td>
                     <td>
-                      <Switch on={u.finans} label={`${u.ad} hasFinanceAccess`} disabled={rowBusy || lockedTarget || u.rol === 'SYSTEM_ADMIN' || me?.id === u.id} onChange={(v) => patch(u, { finans: v })} />
+                      {u.rol === 'SYSTEM_ADMIN' ? (
+                        <Tag tone="sig">TAM YETKİ · 6/6</Tag>
+                      ) : u.rol === 'DRIVER' ? (
+                        <Tag tone="mute">ZİMMET KAPSAMI</Tag>
+                      ) : (
+                        <span className="dx-chips" style={{ alignItems: 'center' }}>
+                          {PERM_BADGES.map(([k, lbl]) => (
+                            <Tag key={k} tone={hasUserPerm(u, k) ? 'ok' : 'line'}>{lbl}</Tag>
+                          ))}
+                          {canEditPerms && (
+                            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={rowBusy} onClick={() => setPermTarget(u)} data-testid="btn-open-user-permissions">
+                              YETKİLER (6)
+                            </button>
+                          )}
+                        </span>
+                      )}
                     </td>
                     <td>
                       <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={rowBusy || lockedTarget} onChange={(v) => patch(u, { aktif_mi: v })} />
@@ -155,24 +172,24 @@ export default function Team() {
                     <td className="c-num c-h1 c-mono">{u.token_version}</td>
                     <td className="c-h2">{u.kayit_tarihi ? fmtDate(u.kayit_tarihi) : '—'}</td>
                     <td className="c-act">
-                      {u.zimmet_plaka ? (
-                        <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDriverAsset(u.zimmet_plaka)}>
-                          {u.zimmet_plaka} →
-                        </button>
-                      ) : (
-                        <span className="dx-dim">—</span>
-                      )}
+                      <span className="dx-chips" style={{ justifyContent: 'flex-end' }}>
+                        {u.zimmet_plaka && (
+                          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDriverAsset(u.zimmet_plaka)}>
+                            {u.zimmet_plaka} →
+                          </button>
+                        )}
+                        {canResetPwd && (
+                          <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={rowBusy} onClick={() => setResetTarget(u)} data-testid="btn-open-password-reset">
+                            PAROLA SIFIRLA
+                          </button>
+                        )}
+                        {!u.zimmet_plaka && !canResetPwd && <span className="dx-dim">—</span>}
+                      </span>
                     </td>
                   </tr>
                 );
               })}
-              {!ekip.length && (
-                <tr>
-                  <td colSpan={7} className="dx-empty">
-                    Organizasyonda kayıtlı kullanıcı yok.
-                  </td>
-                </tr>
-              )}
+              {!ekip.length && <tr><td colSpan={7} className="dx-empty">Organizasyonda kayıtlı kullanıcı yok.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -183,22 +200,13 @@ export default function Team() {
             <thead>
               <tr>
                 <th>İzin</th>
-                {ROLES.map((r) => (
-                  <th key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>
-                    {r.etiket}
-                  </th>
-                ))}
+                {ROLES.map((r) => <th key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>{r.etiket}</th>)}
               </tr>
             </thead>
             <tbody>
               {PERM_CATALOG.map(([p, l]) => (
                 <tr key={p}>
-                  <td>
-                    <span className="dx-cell-id">
-                      <b>{l}</b>
-                      <small className="c-mono">{p}</small>
-                    </span>
-                  </td>
+                  <td><span className="dx-cell-id"><b>{l}</b><small className="c-mono">{p}</small></span></td>
                   {ROLES.map((r) => (
                     <td key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>
                       <i className={`dx-perm ${mark(r.rol, p) ? 'is-yes' : ''}`}>{mark(r.rol, p) ? '■' : '·'}</i>
@@ -207,22 +215,28 @@ export default function Team() {
                 </tr>
               ))}
               <tr>
-                <td>
-                  <span className="dx-cell-id">
-                    <b>Maliyet alanları (TL)</b>
-                    <small className="c-mono">hasFinanceAccess</small>
-                  </span>
-                </td>
-                {ROLES.map((r) => (
-                  <td key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>
-                    <i className="dx-perm is-flag">BAYRAK</i>
-                  </td>
-                ))}
+                <td><span className="dx-cell-id"><b>Maliyet alanları (TL)</b><small className="c-mono">hasFinanceAccess</small></span></td>
+                {ROLES.map((r) => <td key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}><i className="dx-perm is-flag">BAYRAK</i></td>)}
               </tr>
             </tbody>
           </table>
         </div>
       </Panel>
+      {createOpen && (
+        <Suspense fallback={null}>
+          <LazyTeamUserCreateDrawer open={createOpen} onClose={() => setCreateOpen(false)} />
+        </Suspense>
+      )}
+      {resetTarget && (
+        <Suspense fallback={null}>
+          <LazyTeamPasswordResetModal targetUser={resetTarget} open={Boolean(resetTarget)} onClose={() => setResetTarget(null)} />
+        </Suspense>
+      )}
+      {permTarget && (
+        <Suspense fallback={null}>
+          <LazyTeamPermissionsDrawer targetUser={permTarget} open={Boolean(permTarget)} onClose={() => setPermTarget(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

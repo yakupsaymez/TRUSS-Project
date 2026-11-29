@@ -32,19 +32,21 @@ export const PERM_CATALOG = [
 const PERMS = {
   SYSTEM_ADMIN: ['*'],
   FLEET_MANAGER: [
-    'arac.oku', 'arac.yaz', 'zimmet.devret', 'arac.arsiv', 'sayac.yaz', 'belge.imzala',
+    'arac.oku', 'arac.yaz', 'envanter', 'zimmet.devret', 'arac.arsiv', 'sayac.yaz', 'belge.imzala',
     'yakit.ekle', 'yakit.yonet', 'bakim', 'finans',
     'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar',
-    'talep.ac', 'ekip.oku', 'ekip.yonet',
+    'talep.ac', 'ekip.oku', 'ekip.yonet', 'ekip',
   ],
   DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'yakit.ekle', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
 };
 
 const PERM_FLAG_GUARD = {
   'arac.yaz': 'envanter',
+  envanter: 'envanter',
   'arac.arsiv': 'envanter',
   'zimmet.devret': 'zimmet',
   'ekip.yonet': 'ekip',
+  ekip: 'ekip',
   'yakit.ekle': 'yakit',
   'yakit.yonet': 'yakit',
   bakim: 'bakim',
