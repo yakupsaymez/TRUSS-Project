@@ -85,7 +85,7 @@ const computePredictiveSummaryFromRow = (row, now = new Date()) => {
   const [yeniKayit, oncekiKayit] = recentRows;
   const hamGunFarki = gunFarkiTR(yeniKayit.tarih, oncekiKayit.tarih);
   const gunFarki = Math.max(1, Math.abs(hamGunFarki ?? 1));
-  const kmFarki = Math.abs((Number(yeniKayit.km) || 0) - (Number(oncekiKayit.km) || 0));
+  const kmFarki = Math.round(Math.abs((Number(yeniKayit.km) || 0) - (Number(oncekiKayit.km) || 0)) * 10) / 10;
   const gunlukOrtalamaKm = kmFarki / gunFarki;
 
   const isSmh = row.sayac_tipi === 'SMH';
@@ -94,8 +94,8 @@ const computePredictiveSummaryFromRow = (row, now = new Date()) => {
     ? Number(row.calisma_saati_bakim) || 250
     : Number(row.onerilen_bakim_km) || 15000;
   const periyot = Number(row.bakim_periyodu) || varsayilanPeriyot;
-  const hedefKm = (Number(row.son_bakim_km) || 0) + periyot;
-  const kalanKm = hedefKm - currentKm;
+  const hedefKm = Math.round(((Number(row.son_bakim_km) || 0) + periyot) * 10) / 10;
+  const kalanKm = Math.round((hedefKm - currentKm) * 10) / 10;
   const bugun = bugunTR(now);
 
   if (!Number.isFinite(gunlukOrtalamaKm) || gunlukOrtalamaKm <= 0) {

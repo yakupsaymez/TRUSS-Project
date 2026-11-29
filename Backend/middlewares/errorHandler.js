@@ -34,6 +34,12 @@ function mapPgErrorToAppError(err) {
   if (err.code === '22P02' || err.code === '22003') {
     return new AppError(400, 'INVALID_DATA_FORMAT', 'Gönderilen veri biçimi veya sayısal aralık geçersiz.');
   }
+  if (err.code === '22007' || err.code === '22008') {
+    return new AppError(400, 'INVALID_DATE', 'Geçersiz tarih veya saat değeri.');
+  }
+  if (err.code === '22012') {
+    return new AppError(422, 'DIVISION_BY_ZERO', 'Sıfıra bölme hatası engellendi.');
+  }
   if (err.code === '40P01' || err.code === '40001') {
     return new AppError(409, 'CONCURRENCY_CONFLICT', 'Eşzamanlı işlem çakışması oluştu. Lütfen işlemi tekrar deneyin.');
   }

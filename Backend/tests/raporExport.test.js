@@ -112,7 +112,7 @@ describe('FORGE-C3 Rapor CSV Export & Backward Compatibility Tests', () => {
     assert.match(res.headers.get('content-disposition'), /^attachment; filename="hareketler-\d{4}-\d{2}-\d{2}\.csv"; filename\*=UTF-8''/);
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
-    assert.equal(res.headers.get('x-export-limit'), '10000');
+    assert.equal(res.headers.get('x-export-limit'), '50000');
     assert.equal(res.headers.get('x-export-count'), '2');
     assert.equal(res.headers.get('x-export-truncated'), 'false');
     assert.equal(

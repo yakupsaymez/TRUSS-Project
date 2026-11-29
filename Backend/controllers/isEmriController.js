@@ -34,8 +34,8 @@ const baseFields = {
   servis_adi: Joi.string().trim().max(120).allow('', null).optional(),
   atanan: Joi.string().trim().max(120).allow('', null).optional(),
   tahmini_maliyet: Joi.number().min(0).max(999999999.99).allow(null, '').optional(),
-  planlanan_tarih: Joi.alternatives().try(Joi.string().trim().max(32), Joi.date()).allow('', null).optional(),
-  termin_tarihi: Joi.alternatives().try(Joi.string().trim().max(32), Joi.date()).allow('', null).optional(),
+  planlanan_tarih: Joi.alternatives().try(Joi.string().trim().max(64), Joi.date().options({ convert: false })).allow('', null).optional(),
+  termin_tarihi: Joi.alternatives().try(Joi.string().trim().max(64), Joi.date().options({ convert: false })).allow('', null).optional(),
   kalemler: Joi.array().items(kalemSchema).max(100).optional(),
 };
 
@@ -68,7 +68,7 @@ const updateSchema = Joi.object({
 }).min(1);
 
 const completeSchema = Joi.object({
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false })).optional(),
   sayac_degeri: Joi.number().min(0).max(99999999999.9).required(),
   tutar: Joi.number().min(0).max(9999999999.99).allow(null).optional(),
   islem_tipi: Joi.string().trim().max(150).allow('', null).optional(),

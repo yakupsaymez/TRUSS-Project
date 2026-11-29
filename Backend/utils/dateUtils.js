@@ -14,24 +14,50 @@ const pad2 = (n) => String(n).padStart(2, '0');
 // Türkiye'de bugünün takvim günü (now parametresi test edilebilirlik içindir)
 const bugunTR = (now = new Date()) => tarihFormatlayici.format(now);
 
-// Girdiyi 'YYYY-MM-DD' takvim gününe çevirir; çözülemezse null döner
+const isValidYmdParts = (y, m, d) => {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+};
+
+// Girdiyi Europe/Istanbul duvar saatine göre 'YYYY-MM-DD' takvim gününe çevirir; çözülemezse null döner
 const tarihStr = (input) => {
-  // Kullanıcının girdiği takvim günü aynen korunur (saat dilimi çevrimi yapılmaz)
-  if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}/.test(input)) {
-    const gun = input.slice(0, 10);
-    const [y, m, d] = gun.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    // Takvimde olmayan günleri (2026-13-45, 2026-02-30) reddeder
-    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
-      return null;
+  if (typeof input === 'string') {
+    const s = input.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      const [y, m, d] = s.split('-').map(Number);
+      return isValidYmdParts(y, m, d) ? s : null;
     }
-    return gun;
+    const tsMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?([Zz]|[+-]\d{2}(?::?\d{2})?)?$/);
+    if (tsMatch) {
+      const [, ys, ms, ds, hh, mm, ss = '00', tz] = tsMatch;
+      const [y, m, d, h, min, sec] = [Number(ys), Number(ms), Number(ds), Number(hh), Number(mm), Number(ss)];
+      if (!isValidYmdParts(y, m, d) || h > 23 || min > 59 || sec > 59) return null;
+      if (tz) {
+        const normIso = `${ys}-${ms}-${ds}T${hh}:${mm}:${ss}${/^[+-]\d{2}$/.test(tz) ? `${tz}:00` : tz}`;
+        const dt = new Date(normIso);
+        return Number.isNaN(dt.getTime()) ? null : tarihFormatlayici.format(dt);
+      }
+      return `${ys}-${ms}-${ds}`;
+    }
+    return null;
   }
-  // Geçerli Date nesnesi Türkiye takvim gününe çevrilir
   if (input instanceof Date && !Number.isNaN(input.getTime())) {
     return tarihFormatlayici.format(input);
   }
   return null;
+};
+
+// 'YYYY-MM' ay anahtarını o ayın ilk ve son takvim gününe ('YYYY-MM-DD') çevirir; geçersizse null döner
+const ayAraligiTR = (ayInput) => {
+  const s = typeof ayInput === 'string' ? ayInput.trim() : '';
+  const m = s.match(/^(\d{4})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  if (year < 1950 || year > 2100 || month < 1 || month > 12) return null;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { start: `${m[1]}-${m[2]}-01`, end: `${m[1]}-${m[2]}-${pad2(lastDay)}`, ay: `${m[1]}-${m[2]}` };
 };
 
 // Girdi Türkiye'deki bugünden ileri bir tarihse true döner
@@ -99,6 +125,7 @@ const trTarihFormatla = (input) => {
 module.exports = {
   bugunTR,
   tarihStr,
+  ayAraligiTR,
   ileriTarihMi,
   parseCalendarUtcMs,
   gunFarkiTR,

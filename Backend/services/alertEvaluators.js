@@ -67,7 +67,7 @@ const evaluateParcaAlerts = (item, bugun) => {
   if (item.degisim_araligi_km !== null && item.degisim_araligi_km !== undefined && Number(item.degisim_araligi_km) > 0) {
     const aralik = Number(item.degisim_araligi_km);
     const sonKm = Number(item.son_degisim_km) || 0;
-    const kalanKm = (sonKm + aralik) - currentKm;
+    const kalanKm = Math.round(((sonKm + aralik) - currentKm) * 10) / 10;
     const esik = isSmh
       ? Math.max(25, Math.round(aralik * 0.15))
       : Math.min(PARCA_KM_WARNING_THRESHOLD, Math.round(aralik * 0.15) || PARCA_KM_WARNING_THRESHOLD);

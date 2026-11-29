@@ -7,11 +7,11 @@ const { logAuditEvent } = require('../services/auditService');
 const { listParcalar, listParcalarByArac } = require('../services/parcaQueryService');
 const { createParcaTx, updateParcaTx, deleteParcaTx } = require('../services/parcaWriteService');
 
-const dateField = Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date());
+const dateField = Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false }));
 const baseFields = {
   degisim_araligi_km: Joi.number().precision(1).max(99999999999.9).allow(null, '').optional(),
   degisim_periyodu: Joi.number().precision(1).max(99999999999.9).allow(null, '').optional(),
-  maliyet: Joi.number().min(0).optional().allow(null),
+  maliyet: Joi.number().precision(2).min(0).max(9999999999.99).optional().allow(null),
   notlar: Joi.string().max(1000).optional().allow(null, ''),
 };
 const parcaEkleSchema = Joi.object({

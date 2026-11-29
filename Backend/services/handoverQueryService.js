@@ -57,63 +57,87 @@ const formatInspectionRow = (r, belgeler = []) => {
   };
 };
 
-const listZimmetler = async (actor, filters = {}) => {
-  assertActor(actor);
+const buildHandoverListQuery = (actor, filters = {}) => {
   const params = [actor.org_id];
-  const conds = ['a.org_id = $1'];
+  const vehicleConds = ['a.org_id = $1'];
+  const baseAsaConds = ['s.arac_id = a.arac_id'];
 
   if (!isMgr(actor)) {
     params.push(actor.user_id);
-    conds.push(`asa.sofor_user_id = $${params.length}`);
+    baseAsaConds.push(`s.sofor_user_id = $${params.length}`);
   }
+  const baseParamLen = params.length;
 
-  const baseWhere = conds.join(' AND ');
-  const filterConds = [baseWhere];
-
+  const filterAsaConds = [...baseAsaConds];
   if (filters.arac_id) {
     params.push(Number(filters.arac_id));
-    filterConds.push(`asa.arac_id = $${params.length}`);
+    vehicleConds.push(`a.arac_id = $${params.length}`);
   }
   if (filters.sofor_user_id && isMgr(actor)) {
     params.push(Number(filters.sofor_user_id));
-    filterConds.push(`asa.sofor_user_id = $${params.length}`);
+    filterAsaConds.push(`s.sofor_user_id = $${params.length}`);
   }
   if (filters.aktif !== undefined && filters.aktif !== null && filters.aktif !== '') {
     params.push(Boolean(filters.aktif));
-    filterConds.push(`asa.aktif = $${params.length}`);
+    filterAsaConds.push(`s.aktif = $${params.length}`);
   }
 
-  const whereClause = filterConds.join(' AND ');
+  const vehWhere = vehicleConds.join(' AND ');
+  const asaWhere = filterAsaConds.join(' AND ');
+  const baseAsaWhere = baseAsaConds.join(' AND ');
   const limit = Number(filters.limit || 100);
   const offset = Number(filters.offset || 0);
 
+  const listSql = `SELECT asa.atama_id, asa.arac_id, asa.sofor_user_id, asa.atanma_tarihi, asa.teslim_tarihi, asa.aktif,
+      a.org_id, a.plaka, a.marka, a.model, a.yil, a.sayac_tipi, a.arsivlendi_mi,
+      CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::numeric(12,1) AS guncel_sayac,
+      u.ad_soyad AS sofor_ad_soyad, u.email AS sofor_email, u.telefon AS sofor_telefon
+    FROM araclar a
+    CROSS JOIN LATERAL (
+      SELECT s.atama_id, s.arac_id, s.sofor_user_id, s.atanma_tarihi, s.teslim_tarihi, s.aktif
+      FROM arac_sofor_atamalari s
+      WHERE ${asaWhere}
+      OFFSET 0
+    ) asa
+    LEFT JOIN LATERAL (
+      SELECT u2.ad_soyad, u2.email, u2.telefon FROM users u2 WHERE u2.user_id = asa.sofor_user_id OFFSET 0
+    ) u ON TRUE
+    WHERE ${vehWhere}
+    ORDER BY asa.aktif DESC, asa.atanma_tarihi DESC, asa.atama_id DESC
+    LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+
+  const countSql = `SELECT COUNT(*)::int AS toplam
+    FROM araclar a
+    CROSS JOIN LATERAL (SELECT 1 FROM arac_sofor_atamalari s WHERE ${asaWhere} OFFSET 0) asa
+    WHERE ${vehWhere}`;
+
+  const summarySql = `SELECT COUNT(*)::int AS toplam,
+      COUNT(*) FILTER (WHERE asa.aktif = TRUE)::int AS aktif_sayisi,
+      COUNT(*) FILTER (WHERE asa.aktif = FALSE)::int AS tamamlanan_sayisi,
+      COUNT(*) FILTER (WHERE asa.aktif = TRUE AND NOT EXISTS (
+        SELECT 1 FROM zimmet_muayeneleri zm WHERE zm.atama_id = asa.atama_id AND zm.muayene_tipi = 'TESLIM_ALMA'
+      ))::int AS teslim_alma_bekleyen
+    FROM araclar a
+    CROSS JOIN LATERAL (SELECT s.atama_id, s.aktif FROM arac_sofor_atamalari s WHERE ${baseAsaWhere} OFFSET 0) asa
+    WHERE a.org_id = $1`;
+
+  return {
+    listSql,
+    listParams: [...params, limit, offset],
+    countSql,
+    countParams: params,
+    summarySql,
+    summaryParams: params.slice(0, baseParamLen),
+  };
+};
+
+const listZimmetler = async (actor, filters = {}, db = pool) => {
+  assertActor(actor);
+  const built = buildHandoverListQuery(actor, filters);
   const [listRes, countRes, summaryRes] = await Promise.all([
-    pool.query(
-      `SELECT asa.atama_id, asa.arac_id, asa.sofor_user_id, asa.atanma_tarihi, asa.teslim_tarihi, asa.aktif,
-              a.org_id, a.plaka, a.marka, a.model, a.yil, a.sayac_tipi, a.arsivlendi_mi,
-              CASE WHEN a.sayac_tipi = 'SMH' THEN COALESCE(a.guncel_calisma_saati, 0) ELSE COALESCE(a.guncel_km, 0) END::numeric(12,1) AS guncel_sayac,
-              u.ad_soyad AS sofor_ad_soyad, u.email AS sofor_email, u.telefon AS sofor_telefon
-       FROM arac_sofor_atamalari asa
-       INNER JOIN araclar a ON a.arac_id = asa.arac_id
-       INNER JOIN users u ON u.user_id = asa.sofor_user_id
-       WHERE ${whereClause}
-       ORDER BY asa.aktif DESC, asa.atanma_tarihi DESC, asa.atama_id DESC
-       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
-      [...params, limit, offset]
-    ),
-    pool.query(`SELECT COUNT(*)::int AS toplam FROM arac_sofor_atamalari asa INNER JOIN araclar a ON a.arac_id = asa.arac_id WHERE ${whereClause}`, params),
-    pool.query(
-      `SELECT COUNT(*)::int AS toplam,
-              COUNT(*) FILTER (WHERE asa.aktif = TRUE)::int AS aktif_sayisi,
-              COUNT(*) FILTER (WHERE asa.aktif = FALSE)::int AS tamamlanan_sayisi,
-              COUNT(*) FILTER (WHERE asa.aktif = TRUE AND NOT EXISTS (
-                SELECT 1 FROM zimmet_muayeneleri zm WHERE zm.atama_id = asa.atama_id AND zm.muayene_tipi = 'TESLIM_ALMA'
-              ))::int AS teslim_alma_bekleyen
-       FROM arac_sofor_atamalari asa
-       INNER JOIN araclar a ON a.arac_id = asa.arac_id
-       WHERE ${baseWhere}`,
-      params.slice(0, conds.length)
-    ),
+    db.query(built.listSql, built.listParams),
+    db.query(built.countSql, built.countParams),
+    db.query(built.summarySql, built.summaryParams),
   ]);
 
   const atamaIds = listRes.rows.map((r) => r.atama_id);
@@ -192,4 +216,4 @@ const getZimmetDetail = async (actor, atamaId) => {
   return { zimmet: { ...zimmet, teslim_alma: teslimAlma, teslim_etme: teslimEtme, muayeneler } };
 };
 
-module.exports = { listZimmetler, getZimmetDetail };
+module.exports = { listZimmetler, getZimmetDetail, buildHandoverListQuery };

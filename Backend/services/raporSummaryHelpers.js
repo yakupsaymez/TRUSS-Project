@@ -6,25 +6,34 @@ const { getButceAnalizi: getButceAnaliziCore, updateOrgBudgetTx } = require('./b
 
 const buildTrendSelectSql = (monthsCte, clause, arsivSql, yDateSql, bDateSql) => `
   WITH ${monthsCte},
+  erisebilir AS NOT MATERIALIZED (
+    SELECT a.arac_id, a.sayac_tipi FROM araclar a WHERE (${clause}) ${arsivSql}
+  ),
   yakit_aylik AS (
     SELECT TO_CHAR(date_trunc('month', y.tarih), 'YYYY-MM') AS ay,
            ROUND(COALESCE(SUM(y.tutar), 0), 2)::numeric AS toplam_yakit,
            ROUND(COALESCE(SUM(y.litre), 0), 2)::numeric AS toplam_litre,
-           ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_yakit,
-           ROUND(COALESCE(SUM(y.litre) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_litre,
-           ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_yakit,
-           ROUND(COALESCE(SUM(y.litre) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_litre
-    FROM yakitlar y JOIN araclar a ON a.arac_id = y.arac_id
-    WHERE (${clause}) ${arsivSql} AND ${yDateSql}
+           ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE y.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_yakit,
+           ROUND(COALESCE(SUM(y.litre) FILTER (WHERE y.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_litre,
+           ROUND(COALESCE(SUM(y.tutar) FILTER (WHERE y.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_yakit,
+           ROUND(COALESCE(SUM(y.litre) FILTER (WHERE y.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_litre
+    FROM erisebilir ea
+    CROSS JOIN LATERAL (
+      SELECT y2.tarih, y2.tutar, y2.litre, ea.sayac_tipi
+      FROM yakitlar y2 WHERE y2.arac_id = ea.arac_id AND ${yDateSql} OFFSET 0
+    ) y
     GROUP BY 1
   ),
   bakim_aylik AS (
     SELECT TO_CHAR(date_trunc('month', b.tarih), 'YYYY-MM') AS ay,
            ROUND(COALESCE(SUM(b.maliyet), 0), 2)::numeric AS toplam_bakim,
-           ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE a.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_bakim,
-           ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE a.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_bakim
-    FROM bakimlar b JOIN araclar a ON a.arac_id = b.arac_id
-    WHERE (${clause}) ${arsivSql} AND ${bDateSql}
+           ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE b.sayac_tipi <> 'SMH'), 0), 2)::numeric AS km_bakim,
+           ROUND(COALESCE(SUM(b.maliyet) FILTER (WHERE b.sayac_tipi = 'SMH'), 0), 2)::numeric AS smh_bakim
+    FROM erisebilir ea
+    CROSS JOIN LATERAL (
+      SELECT b2.tarih, b2.maliyet, ea.sayac_tipi
+      FROM bakimlar b2 WHERE b2.arac_id = ea.arac_id AND ${bDateSql} OFFSET 0
+    ) b
     GROUP BY 1
   )
   SELECT m.ay,
@@ -48,22 +57,22 @@ const queryAylikTrend = async (actor, { monthsCount = 6, arsivDahil = false, bas
     const eIdx = sIdx + 1;
     const sql = buildTrendSelectSql(
       `months AS (SELECT TO_CHAR(gs, 'YYYY-MM') AS ay FROM generate_series(date_trunc('month', $${sIdx}::date), date_trunc('month', $${eIdx}::date), interval '1 month') AS gs)`,
-      clause, arsivSql, `y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date`, `b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date`
+      clause, arsivSql, `y2.tarih >= $${sIdx}::date AND y2.tarih <= $${eIdx}::date`, `b2.tarih >= $${sIdx}::date AND b2.tarih <= $${eIdx}::date`
     );
     return (await db.query(sql, [...params, baslangic, bitis])).rows;
   }
   const safeMonths = Math.min(36, Math.max(1, Number(monthsCount) || 6));
   const lookback = safeMonths - 1;
   const lbIdx = params.length + 1;
-  const cutoff = `date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - ($${lbIdx} || ' months')::interval)`;
+  const cutoff = `date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - ($${lbIdx} || ' months')::interval)::date`;
   const sql = buildTrendSelectSql(
     `months AS (SELECT TO_CHAR(date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - (n || ' months')::interval), 'YYYY-MM') AS ay FROM generate_series(0, $${lbIdx}::int) AS n)`,
-    clause, arsivSql, `y.tarih >= ${cutoff}`, `b.tarih >= ${cutoff}`
+    clause, arsivSql, `y2.tarih >= ${cutoff}`, `b2.tarih >= ${cutoff}`
   );
   return (await db.query(sql, [...params, lookback])).rows;
 };
 
-const getGenelOzet = async (actor, queryParams = {}) => {
+const getGenelOzet = async (actor, queryParams = {}, db = pool) => {
   const arsivDahil = parseArsivDahil(queryParams?.arsiv_dahil);
   const win = resolveReportDateWindow(queryParams, { defaultDays: null });
   const arsivSql = arsivDahil ? '' : 'AND a.arsivlendi_mi = FALSE';
@@ -74,45 +83,62 @@ const getGenelOzet = async (actor, queryParams = {}) => {
     const sIdx = qParams.push(win.start), eIdx = qParams.push(win.end);
     yF = `AND y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date`;
     bF = `AND b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date`;
-    soF = `AND okuma_tarihi >= $${sIdx}::date AND okuma_tarihi <= $${eIdx}::date`;
+    soF = `AND so.okuma_tarihi >= $${sIdx}::date AND so.okuma_tarihi <= $${eIdx}::date`;
   }
   const query = `
     WITH kullanici_araclari AS (
       SELECT a.arac_id, CASE WHEN a.sayac_tipi = 'SMH' THEN 'SMH' ELSE 'KM' END AS havuz_tipi, a.arsivlendi_mi,
         GREATEST(COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
-          COALESCE((SELECT MAX(km) FROM bakimlar WHERE arac_id = a.arac_id), 0),
-          COALESCE((SELECT MAX(km) FROM yakitlar WHERE arac_id = a.arac_id), 0),
-          COALESCE((SELECT MAX(sayac_degeri) FROM sayac_okumalari WHERE arac_id = a.arac_id), 0)) AS guncel_km
-      FROM araclar a WHERE (${clause}) ${arsivSql}
-    ),
-    yakit_arac AS (SELECT ka.arac_id, ka.havuz_tipi, COALESCE(SUM(y.tutar), 0) AS yakit_tutar, COALESCE(SUM(y.litre), 0) AS litre FROM kullanici_araclari ka LEFT JOIN yakitlar y ON y.arac_id = ka.arac_id ${yF} GROUP BY ka.arac_id, ka.havuz_tipi),
-    bakim_arac AS (SELECT ka.arac_id, ka.havuz_tipi, COALESCE(SUM(b.maliyet), 0) AS bakim_tutar, COUNT(b.bakim_id)::int AS bakim_adedi FROM kullanici_araclari ka LEFT JOIN bakimlar b ON b.arac_id = ka.arac_id ${bF} GROUP BY ka.arac_id, ka.havuz_tipi),
-    sayac_delta AS (
-      SELECT ka.arac_id, ka.havuz_tipi, CASE WHEN COUNT(s.val) >= 2 AND MAX(s.val) > MIN(s.val) THEN (MAX(s.val) - MIN(s.val))::numeric ELSE 0::numeric END AS kullanim
-      FROM kullanici_araclari ka LEFT JOIN (
-        SELECT arac_id, km AS val FROM yakitlar y WHERE km IS NOT NULL AND km > 0 ${yF}
-        UNION ALL SELECT arac_id, km AS val FROM bakimlar b WHERE km IS NOT NULL AND km > 0 ${bF}
-        UNION ALL SELECT arac_id, sayac_degeri AS val FROM sayac_okumalari WHERE sayac_degeri IS NOT NULL AND sayac_degeri > 0 ${soF}
-      ) s ON s.arac_id = ka.arac_id GROUP BY ka.arac_id, ka.havuz_tipi
+          COALESCE(ba.tum_max_km, 0), COALESCE(ya.tum_max_km, 0), COALESCE(oa.tum_max_km, 0)) AS guncel_km,
+        COALESCE(ya.yakit_tutar, 0) AS yakit_tutar, COALESCE(ya.litre, 0) AS litre,
+        COALESCE(ba.bakim_tutar, 0) AS bakim_tutar, COALESCE(ba.bakim_adedi, 0)::int AS bakim_adedi,
+        CASE WHEN (ya.cnt + ba.cnt + oa.cnt) >= 2 AND GREATEST(ya.max_v, ba.max_v, oa.max_v) > LEAST(ya.min_v, ba.min_v, oa.min_v)
+             THEN (GREATEST(ya.max_v, ba.max_v, oa.max_v) - LEAST(ya.min_v, ba.min_v, oa.min_v))::numeric ELSE 0::numeric END AS kullanim
+      FROM araclar a
+      LEFT JOIN LATERAL (
+        SELECT MAX(y.km) AS tum_max_km, COALESCE(SUM(y.tutar) FILTER (WHERE TRUE ${yF}), 0) AS yakit_tutar,
+               COALESCE(SUM(y.litre) FILTER (WHERE TRUE ${yF}), 0) AS litre,
+               COUNT(*) FILTER (WHERE y.km IS NOT NULL AND y.km > 0 ${yF})::int AS cnt,
+               MIN(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0 ${yF}) AS min_v,
+               MAX(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0 ${yF}) AS max_v
+        FROM yakitlar y WHERE y.arac_id = a.arac_id
+      ) ya ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT MAX(b.km) AS tum_max_km, COALESCE(SUM(b.maliyet) FILTER (WHERE TRUE ${bF}), 0) AS bakim_tutar,
+               COUNT(b.bakim_id) FILTER (WHERE TRUE ${bF})::int AS bakim_adedi,
+               COUNT(*) FILTER (WHERE b.km IS NOT NULL AND b.km > 0 ${bF})::int AS cnt,
+               MIN(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0 ${bF}) AS min_v,
+               MAX(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0 ${bF}) AS max_v
+        FROM bakimlar b WHERE b.arac_id = a.arac_id
+      ) ba ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT MAX(so.sayac_degeri) AS tum_max_km,
+               COUNT(*) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0 ${soF})::int AS cnt,
+               MIN(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0 ${soF}) AS min_v,
+               MAX(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0 ${soF}) AS max_v
+        FROM sayac_okumalari so WHERE so.arac_id = a.arac_id
+      ) oa ON TRUE
+      WHERE (${clause}) ${arsivSql}
     ),
     havuz_ozet AS (
       SELECT ka.havuz_tipi, COUNT(*)::int AS arac_sayisi,
-        ROUND(COALESCE(SUM(ya.yakit_tutar), 0), 2)::numeric AS yakit_gideri,
-        ROUND(COALESCE(SUM(ba.bakim_tutar), 0), 2)::numeric AS bakim_gideri,
-        ROUND(COALESCE(SUM(ya.yakit_tutar + ba.bakim_tutar), 0), 2)::numeric AS toplam_gider,
-        ROUND(COALESCE(SUM(ya.litre), 0), 2)::numeric AS toplam_litre,
-        COALESCE(SUM(ba.bakim_adedi), 0)::int AS bakim_sayisi,
-        ROUND(COALESCE(SUM(sd.kullanim), 0), 1)::numeric AS toplam_kullanim
+        ROUND(COALESCE(SUM(ka.yakit_tutar), 0), 2)::numeric AS yakit_gideri,
+        ROUND(COALESCE(SUM(ka.bakim_tutar), 0), 2)::numeric AS bakim_gideri,
+        ROUND(COALESCE(SUM(ka.yakit_tutar + ka.bakim_tutar), 0), 2)::numeric AS toplam_gider,
+        ROUND(COALESCE(SUM(ka.litre), 0), 2)::numeric AS toplam_litre,
+        COALESCE(SUM(ka.bakim_adedi), 0)::int AS bakim_sayisi,
+        ROUND(COALESCE(SUM(ka.kullanim), 0), 1)::numeric AS toplam_kullanim
       FROM kullanici_araclari ka
-      LEFT JOIN yakit_arac ya ON ya.arac_id = ka.arac_id
-      LEFT JOIN bakim_arac ba ON ba.arac_id = ka.arac_id
-      LEFT JOIN sayac_delta sd ON sd.arac_id = ka.arac_id
       GROUP BY ka.havuz_tipi
     ),
     parca_uyari AS (
-      SELECT COUNT(*)::int AS yaklasan_parca_sayisi FROM parca_takip p INNER JOIN kullanici_araclari ka ON ka.arac_id = p.arac_id
-      WHERE ka.arsivlendi_mi = FALSE AND p.degisim_araligi_km IS NOT NULL AND p.degisim_araligi_km > 0
-        AND ((COALESCE(p.son_degisim_km, 0) + p.degisim_araligi_km) - GREATEST(ka.guncel_km, COALESCE(p.son_degisim_km, 0))) <= LEAST(1500, ROUND(p.degisim_araligi_km * 0.15))
+      SELECT COALESCE(SUM(pu.c), 0)::int AS yaklasan_parca_sayisi
+      FROM kullanici_araclari ka
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS c FROM parca_takip p
+        WHERE p.arac_id = ka.arac_id AND p.degisim_araligi_km IS NOT NULL AND p.degisim_araligi_km > 0
+          AND ((COALESCE(p.son_degisim_km, 0) + p.degisim_araligi_km) - GREATEST(ka.guncel_km, COALESCE(p.son_degisim_km, 0))) <= LEAST(1500, ROUND(p.degisim_araligi_km * 0.15))
+      ) pu ON ka.arsivlendi_mi = FALSE
     )
     SELECT
       (SELECT COUNT(*)::int FROM kullanici_araclari WHERE arsivlendi_mi = FALSE) AS toplam_arac,
@@ -131,7 +157,7 @@ const getGenelOzet = async (actor, queryParams = {}) => {
       COALESCE((SELECT toplam_gider FROM havuz_ozet WHERE havuz_tipi = 'SMH'), 0)::numeric AS smh_toplam_gider,
       COALESCE((SELECT toplam_kullanim FROM havuz_ozet WHERE havuz_tipi = 'SMH'), 0)::numeric AS smh_toplam_saat,
       (SELECT CASE WHEN toplam_kullanim > 0 THEN ROUND(toplam_gider / toplam_kullanim, 2)::numeric ELSE NULL END FROM havuz_ozet WHERE havuz_tipi = 'SMH') AS smh_birim_maliyet`;
-  const r = (await pool.query(query, qParams)).rows[0];
+  const r = (await db.query(query, qParams)).rows[0];
   return {
     ...r, arsiv_dahil: arsivDahil, baslangic: win.start, bitis: win.end,
     km_havuzu: { arac_sayisi: r.km_arac_sayisi, toplam_gider: r.km_toplam_gider, toplam_mesafe: r.km_toplam_mesafe, birim_maliyet: r.km_birim_maliyet },
@@ -163,30 +189,15 @@ const getAracMaliyetDagilimi = async (actor, queryParams = {}) => {
   let yWhere = '', bWhere = '', soWhere = '';
   if (win.hasDateFilter) {
     const sIdx = qParams.push(win.start), eIdx = qParams.push(win.end);
-    yWhere = `WHERE y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date`;
-    bWhere = `WHERE b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date`;
-    soWhere = `WHERE so.okuma_tarihi >= $${sIdx}::date AND so.okuma_tarihi <= $${eIdx}::date`;
+    yWhere = `AND y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date`;
+    bWhere = `AND b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date`;
+    soWhere = `AND so.okuma_tarihi >= $${sIdx}::date AND so.okuma_tarihi <= $${eIdx}::date`;
   }
   const query = `
-    WITH erisebilir_araclar AS (
+    WITH erisebilir_araclar AS NOT MATERIALIZED (
       SELECT a.arac_id, a.plaka, COALESCE(a.kategori, 'Otomobil') AS kategori, a.marka, a.model, a.yil,
              CASE WHEN a.sayac_tipi = 'SMH' THEN 'SMH' ELSE 'KM' END AS sayac_tipi, a.arsivlendi_mi
       FROM araclar a WHERE (${clause}) ${arsivSql}
-    ),
-    yakit_ozet AS (
-      SELECT y.arac_id, ROUND(COALESCE(SUM(y.tutar), 0), 2)::numeric AS toplam_yakit, ROUND(COALESCE(SUM(y.litre), 0), 2)::numeric AS toplam_litre,
-             COUNT(*) FILTER (WHERE y.km IS NOT NULL AND y.km > 0)::int AS cnt, MIN(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0) AS min_s, MAX(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0) AS max_s
-      FROM yakitlar y INNER JOIN erisebilir_araclar ea ON ea.arac_id = y.arac_id ${yWhere} GROUP BY y.arac_id
-    ),
-    bakim_ozet AS (
-      SELECT b.arac_id, ROUND(COALESCE(SUM(b.maliyet), 0), 2)::numeric AS toplam_bakim,
-             COUNT(*) FILTER (WHERE b.km IS NOT NULL AND b.km > 0)::int AS cnt, MIN(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0) AS min_s, MAX(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0) AS max_s
-      FROM bakimlar b INNER JOIN erisebilir_araclar ea ON ea.arac_id = b.arac_id ${bWhere} GROUP BY b.arac_id
-    ),
-    okuma_ozet AS (
-      SELECT so.arac_id, COUNT(*) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0)::int AS cnt,
-             MIN(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS min_s, MAX(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS max_s
-      FROM sayac_okumalari so INNER JOIN erisebilir_araclar ea ON ea.arac_id = so.arac_id ${soWhere} GROUP BY so.arac_id
     ),
     hesap AS (
       SELECT ea.*, CONCAT_WS(' ', ea.marka, ea.model) AS marka_model,
@@ -194,7 +205,27 @@ const getAracMaliyetDagilimi = async (actor, queryParams = {}) => {
         COALESCE(b.toplam_bakim, 0)::numeric AS toplam_bakim, ROUND(COALESCE(y.toplam_yakit, 0) + COALESCE(b.toplam_bakim, 0), 2)::numeric AS toplam_maliyet,
         (COALESCE(y.cnt, 0) + COALESCE(b.cnt, 0) + COALESCE(o.cnt, 0))::int AS olcum_sayisi,
         LEAST(y.min_s, b.min_s, o.min_s)::numeric(12,1) AS min_sayac, GREATEST(y.max_s, b.max_s, o.max_s)::numeric(12,1) AS max_sayac
-      FROM erisebilir_araclar ea LEFT JOIN yakit_ozet y ON y.arac_id = ea.arac_id LEFT JOIN bakim_ozet b ON b.arac_id = ea.arac_id LEFT JOIN okuma_ozet o ON o.arac_id = ea.arac_id
+      FROM erisebilir_araclar ea
+      LEFT JOIN LATERAL (
+        SELECT ROUND(COALESCE(SUM(y.tutar), 0), 2)::numeric AS toplam_yakit, ROUND(COALESCE(SUM(y.litre), 0), 2)::numeric AS toplam_litre,
+               COUNT(*) FILTER (WHERE y.km IS NOT NULL AND y.km > 0)::int AS cnt,
+               MIN(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0) AS min_s,
+               MAX(y.km) FILTER (WHERE y.km IS NOT NULL AND y.km > 0) AS max_s
+        FROM yakitlar y WHERE y.arac_id = ea.arac_id ${yWhere}
+      ) y ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT ROUND(COALESCE(SUM(b.maliyet), 0), 2)::numeric AS toplam_bakim,
+               COUNT(*) FILTER (WHERE b.km IS NOT NULL AND b.km > 0)::int AS cnt,
+               MIN(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0) AS min_s,
+               MAX(b.km) FILTER (WHERE b.km IS NOT NULL AND b.km > 0) AS max_s
+        FROM bakimlar b WHERE b.arac_id = ea.arac_id ${bWhere}
+      ) b ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0)::int AS cnt,
+               MIN(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS min_s,
+               MAX(so.sayac_degeri) FILTER (WHERE so.sayac_degeri IS NOT NULL AND so.sayac_degeri > 0) AS max_s
+        FROM sayac_okumalari so WHERE so.arac_id = ea.arac_id ${soWhere}
+      ) o ON TRUE
     )
     SELECT h.arac_id, h.plaka, h.kategori, h.marka, h.model, h.marka_model, h.yil, h.sayac_tipi, h.arsivlendi_mi,
       h.toplam_yakit, h.toplam_litre, h.toplam_bakim, h.toplam_maliyet,

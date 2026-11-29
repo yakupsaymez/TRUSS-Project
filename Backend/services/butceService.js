@@ -1,10 +1,25 @@
 const pool = require('../db');
 const AppError = require('../utils/AppError');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
-const { bugunTR } = require('../utils/dateUtils');
-const { parseArsivDahil, safePct } = require('./raporPeriodHelpers');
+const { bugunTR, ayAraligiTR } = require('../utils/dateUtils');
+const { parseArsivDahil, safePct, resolveReportDateWindow } = require('./raporPeriodHelpers');
 
 const MAX_BUDGET_AMOUNT = 999999999.99;
+const buildBudgetMtdQuery = (clause, arsivSql, sIdx, eIdx) => `
+  SELECT
+    ROUND(COALESCE(SUM(ya.s), 0), 2)::numeric AS yakit_gerceklesen,
+    ROUND(COALESCE(SUM(ba.s), 0), 2)::numeric AS bakim_gerceklesen
+  FROM araclar a
+  LEFT JOIN LATERAL (
+    SELECT SUM(y.tutar) AS s FROM yakitlar y
+    WHERE y.arac_id = a.arac_id AND y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date
+  ) ya ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT SUM(b.maliyet) AS s FROM bakimlar b
+    WHERE b.arac_id = a.arac_id AND b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date
+  ) ba ON TRUE
+  WHERE (${clause}) ${arsivSql}
+`;
 const round2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 
 const parseBudgetAmount = (raw, fieldName) => {
@@ -81,8 +96,34 @@ const getButceAnaliziQuery = async (db, actor, queryParams = {}, queryTrendFn = 
   const toplamButce = round2(yakitButce + bakimButce);
 
   const bugun = bugunTR();
-  const ayBasi = `${bugun.slice(0, 7)}-01`;
-  const ayKey = bugun.slice(0, 7);
+  let winStart = `${bugun.slice(0, 7)}-01`;
+  let winEnd = bugun;
+  let ayKey = bugun.slice(0, 7);
+  let customWindow = false;
+
+  if (queryParams?.ay !== undefined && queryParams?.ay !== null && queryParams?.ay !== '') {
+    const ayWin = ayAraligiTR(queryParams.ay);
+    if (!ayWin) throw new AppError(422, 'INVALID_DATE_RANGE', 'Geçersiz ay parametresi (YYYY-MM beklenir).');
+    winStart = ayWin.start;
+    winEnd = ayWin.end;
+    ayKey = ayWin.ay;
+    customWindow = true;
+  } else if (
+    queryParams?.baslangic !== undefined ||
+    queryParams?.bitis !== undefined ||
+    queryParams?.donem !== undefined ||
+    queryParams?.donem_gun !== undefined ||
+    queryParams?.ay_sayisi !== undefined
+  ) {
+    const resolved = resolveReportDateWindow(queryParams, { defaultDays: null });
+    if (resolved.hasDateFilter) {
+      winStart = resolved.start;
+      winEnd = resolved.end;
+      ayKey = winStart.slice(0, 7);
+      customWindow = true;
+    }
+  }
+
   const scopedActor = { ...actor, org_id: orgId };
   const { clause, params } = buildVehicleAccessFilter(scopedActor, 1);
   const arsivSql = arsivDahil ? '' : 'AND a.arsivlendi_mi = FALSE';
@@ -90,24 +131,20 @@ const getButceAnaliziQuery = async (db, actor, queryParams = {}, queryTrendFn = 
   const eIdx = sIdx + 1;
 
   const mtdRes = await db.query(
-    `WITH erisebilir AS (
-       SELECT a.arac_id FROM araclar a WHERE (${clause}) ${arsivSql}
-     )
-     SELECT
-       ROUND(COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN erisebilir e ON e.arac_id = y.arac_id WHERE y.tarih >= $${sIdx}::date AND y.tarih <= $${eIdx}::date), 0), 2)::numeric AS yakit_gerceklesen,
-       ROUND(COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN erisebilir e ON e.arac_id = b.arac_id WHERE b.tarih >= $${sIdx}::date AND b.tarih <= $${eIdx}::date), 0), 2)::numeric AS bakim_gerceklesen`,
-    [...params, ayBasi, bugun]
+    buildBudgetMtdQuery(clause, arsivSql, sIdx, eIdx),
+    [...params, winStart, winEnd]
   );
   const mtdRow = mtdRes.rows[0] || {};
   const mevcutAy = {
     ...buildBudgetRow(ayKey, mtdRow.yakit_gerceklesen, mtdRow.bakim_gerceklesen, yakitButce, bakimButce),
-    baslangic: ayBasi,
-    bitis: bugun,
+    baslangic: winStart,
+    bitis: winEnd,
   };
 
   let aylikSerisi = [mevcutAy];
   if (typeof queryTrendFn === 'function') {
-    const trendRows = await queryTrendFn(scopedActor, { arsivDahil }, db);
+    const trendOpts = customWindow ? { arsivDahil, baslangic: winStart, bitis: winEnd } : { arsivDahil };
+    const trendRows = await queryTrendFn(scopedActor, trendOpts, db);
     aylikSerisi = trendRows.map((r) => buildBudgetRow(r.ay, r.toplam_yakit, r.toplam_bakim, yakitButce, bakimButce));
   }
 
@@ -187,6 +224,7 @@ const updateOrgBudgetTx = async (client, actor, input, meta = {}, queryTrendFn =
 
 module.exports = {
   validateBudgetInput,
+  buildBudgetMtdQuery,
   getButceAnaliziQuery,
   updateOrgBudgetTx,
   getButceAnalizi: (actor, queryParams, queryTrendFn) => getButceAnaliziQuery(pool, actor, queryParams, queryTrendFn),

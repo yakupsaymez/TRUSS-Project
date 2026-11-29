@@ -13,7 +13,7 @@ const bakimBaseFields = {
   bakim_tipi: Joi.string().trim().min(1).max(150).optional(),
   bakim_turu: Joi.string().trim().min(1).max(150).optional(),
   servis_adi: Joi.string().trim().max(120).allow('', null).optional(),
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false })).optional(),
   km: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   sayac: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   maliyet: Joi.number().min(0).max(9999999999.99).allow(null).optional(),

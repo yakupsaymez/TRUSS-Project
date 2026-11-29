@@ -12,7 +12,7 @@ const { hasFinanceAccess } = require('../services/docVaultService');
 
 const yakitBaseFields = {
   yakit_tipi: Joi.string().trim().max(50).allow('', null).optional(),
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false })).required(),
   litre: Joi.number().greater(0).max(99999999.99).required(),
   tutar: Joi.number().greater(0).max(9999999999.99).required(),
   km: Joi.number().precision(1).min(0).max(99999999999.9).allow(null, '').optional(),

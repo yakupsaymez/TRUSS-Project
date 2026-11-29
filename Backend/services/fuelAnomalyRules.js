@@ -55,7 +55,7 @@ const evalConsecutiveFillRule = ({ plaka, curTarih, curZaman, curKm, prev, sayac
   const prevKm = Number(prev.km);
   if (!Number.isFinite(curNumKm) || !Number.isFinite(prevKm) || prevKm <= 0) return null;
 
-  const delta = curNumKm - prevKm;
+  const delta = Math.round((curNumKm - prevKm) * 10) / 10;
   if (delta < 0) return null;
 
   const curDate = tarihStr(curTarih || curZaman);
@@ -119,7 +119,7 @@ const evalUnitPriceRule = ({ plaka, litre, tutar, cnt, medyanBirimFiyat, ortBiri
 const evalHighConsumptionRule = ({ plaka, curKm, prev, litre, sayacTipi, hedef, cnt, ortTuketim }) => {
   if (curKm === null || !prev || !litre) return null;
   const prevKm = Number(prev.km);
-  const delta = Number.isFinite(prevKm) ? curKm - prevKm : 0;
+  const delta = Number.isFinite(prevKm) ? Math.round((curKm - prevKm) * 10) / 10 : 0;
   if (delta <= 0) return null;
 
   const tuketim = sayacTipi === 'SMH' ? litre / delta : (litre / delta) * 100;

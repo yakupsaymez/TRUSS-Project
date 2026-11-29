@@ -13,10 +13,12 @@ async function queryBudgetAlerts(db, orgId, bugun) {
   const [orgRes, spendRes] = await Promise.all([
     db.query('SELECT aylik_yakit_butcesi, aylik_bakim_butcesi FROM organizations WHERE org_id = $1 LIMIT 1', [orgId]),
     db.query(
-      `SELECT
-         COALESCE((SELECT SUM(y.tutar) FROM yakitlar y INNER JOIN araclar a ON a.arac_id = y.arac_id WHERE a.org_id = $1 AND y.tarih >= $2::date), 0)::numeric AS ay_yakit,
-         COALESCE((SELECT SUM(b.maliyet) FROM bakimlar b INNER JOIN araclar a ON a.arac_id = b.arac_id WHERE a.org_id = $1 AND b.tarih >= $2::date), 0)::numeric AS ay_bakim`,
-      [orgId, ayBaslangic]
+      `SELECT COALESCE(SUM(ya.s), 0)::numeric AS ay_yakit, COALESCE(SUM(ba.s), 0)::numeric AS ay_bakim
+       FROM araclar a
+       LEFT JOIN LATERAL (SELECT SUM(y.tutar) AS s FROM yakitlar y WHERE y.arac_id = a.arac_id AND y.tarih >= $2::date AND y.tarih <= $3::date) ya ON TRUE
+       LEFT JOIN LATERAL (SELECT SUM(b.maliyet) AS s FROM bakimlar b WHERE b.arac_id = a.arac_id AND b.tarih >= $2::date AND b.tarih <= $3::date) ba ON TRUE
+       WHERE a.org_id = $1`,
+      [orgId, ayBaslangic, bugun]
     ),
   ]);
   if (orgRes.rowCount === 0) return { butce: [], items: [] };
@@ -24,9 +26,9 @@ async function queryBudgetAlerts(db, orgId, bugun) {
   const toplamButce = Number(orgRes.rows[0].aylik_yakit_butcesi ?? 50000) + Number(orgRes.rows[0].aylik_bakim_butcesi ?? 25000);
   const ayYakit = Number(spendRes.rows[0]?.ay_yakit || 0);
   const ayBakim = Number(spendRes.rows[0]?.ay_bakim || 0);
-  const ayToplam = ayYakit + ayBakim;
-  const yuzde = toplamButce > 0 ? Math.round((ayToplam / toplamButce) * 100) : (ayToplam > 0 ? 101 : 0);
-  const durum = ayToplam > toplamButce ? 'ASIM' : (yuzde >= 80 ? 'RISK' : 'NORMAL');
+  const ayToplam = Math.round((ayYakit + ayBakim) * 100) / 100;
+  const yuzde = toplamButce > 0 ? Math.round((ayToplam / toplamButce) * 100) : 0;
+  const durum = toplamButce <= 0 ? 'TANIMSIZ' : (ayToplam > toplamButce ? 'ASIM' : (yuzde >= 80 ? 'RISK' : 'NORMAL'));
 
   const butce = [{
     ay: bugun.slice(0, 7), toplam_butce: toplamButce, toplam_gerceklesen: ayToplam,
@@ -111,7 +113,7 @@ async function buildActionCenterData(db, actor, now = new Date()) {
     queryOpenWorkOrderItems(db, orgId, accessFilter),
     finansYetkisi ? queryOpenAnomalyItems(db, orgId, accessFilter) : Promise.resolve([]),
     db.query(
-      `SELECT COUNT(*)::int AS okunmamis FROM bildirim_olaylari WHERE user_id = $1 AND COALESCE(org_id, $2) = $2 AND okundu_mu = FALSE AND ${VISIBLE_COND}${financeFilter}`,
+      `SELECT COUNT(*)::int AS okunmamis FROM bildirim_olaylari WHERE user_id = $1 AND (org_id = $2 OR org_id IS NULL) AND okundu_mu = FALSE AND ${VISIBLE_COND}${financeFilter}`,
       [actor.user_id, orgId]
     ),
   ]);

@@ -5,7 +5,7 @@ const {
   seedVehicleDefaultPartsTx,
 } = require('../../services/parcaSablonService');
 
-const optDate = Joi.date().iso().raw().optional().allow(null, '');
+const optDate = Joi.alternatives().try(Joi.string().trim().max(64), Joi.date().options({ convert: false })).optional().allow(null, '');
 
 const aracSchema = Joi.object({
   plaka: Joi.string().trim().min(4).max(20).required(),

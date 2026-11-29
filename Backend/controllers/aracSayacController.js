@@ -14,8 +14,8 @@ const idParamSchema = Joi.object({
 const createMeterSchema = Joi.object({
   sayac_degeri: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
   deger: Joi.number().precision(1).min(0).max(99999999999.9).optional(),
-  okuma_tarihi: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
-  tarih: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).optional(),
+  okuma_tarihi: Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false })).optional(),
+  tarih: Joi.alternatives().try(Joi.string().trim().min(1).max(64), Joi.date().options({ convert: false })).optional(),
   notlar: Joi.string().trim().max(500).allow('', null).optional(),
 }).or('sayac_degeri', 'deger');
 
