@@ -27,6 +27,12 @@ export function resetLiveStore() {
   subs.forEach((f) => f());
 }
 
+if (typeof window !== 'undefined') {
+  const clearOnAuthExit = () => resetLiveStore();
+  window.addEventListener('truss:auth-invalidated', clearOnAuthExit);
+  window.addEventListener('truss:session-cleared', clearOnAuthExit);
+}
+
 export const subscribeStore = (f) => {
   subs.add(f);
   return () => subs.delete(f);

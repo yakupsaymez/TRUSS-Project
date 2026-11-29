@@ -11,6 +11,7 @@ function onGlobalKeyDown(e) {
   if (!top) return;
   e.preventDefault();
   e.stopPropagation();
+  if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
   top.onCloseRef.current?.();
 }
 

@@ -46,11 +46,12 @@ const useAuthStore = create((set, get) => ({
   token: typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null,
   user: typeof localStorage !== 'undefined' ? readUser() : null,
   isAuthenticated: Boolean(typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)),
+  lastExitReason: null,
 
   setSession: (token, user) => {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user || null));
-    set({ token, user: user || null, isAuthenticated: true });
+    set({ token, user: user || null, isAuthenticated: true, lastExitReason: null });
   },
 
   patchUser: (partial) => {
@@ -61,9 +62,12 @@ const useAuthStore = create((set, get) => ({
     set({ user: nextUser });
   },
 
-  clearLocalSession: () => {
+  clearLocalSession: (reason = 'logout') => {
     clearStorage();
-    set({ token: null, user: null, isAuthenticated: false });
+    set({ token: null, user: null, isAuthenticated: false, lastExitReason: reason || 'logout' });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('truss:session-cleared', { detail: { reason: reason || 'logout' } }));
+    }
   },
 
   login: async (credentials) => {
@@ -102,7 +106,7 @@ const useAuthStore = create((set, get) => ({
         const status = err?.response?.status;
         const code = err?.response?.data?.code;
         if (status === 401 || (status === 403 && code === 'ACCOUNT_DISABLED')) {
-          get().clearLocalSession();
+          get().clearLocalSession(status === 403 ? 'disabled' : 'expired');
           return { ok: false, status, code, reason: status === 403 ? 'disabled' : 'expired' };
         }
         return {
@@ -121,7 +125,7 @@ const useAuthStore = create((set, get) => ({
 
   logout: async () => {
     const hadToken = Boolean(get().token || (typeof localStorage !== 'undefined' && localStorage.getItem(TOKEN_KEY)));
-    get().clearLocalSession();
+    get().clearLocalSession('logout');
     if (hadToken) {
       await authService.logout().catch(() => null);
     }
@@ -129,8 +133,8 @@ const useAuthStore = create((set, get) => ({
 }));
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('truss:auth-invalidated', () => {
-    useAuthStore.getState().clearLocalSession();
+  window.addEventListener('truss:auth-invalidated', (ev) => {
+    useAuthStore.getState().clearLocalSession(ev?.detail?.reason || 'expired');
   });
 }
 

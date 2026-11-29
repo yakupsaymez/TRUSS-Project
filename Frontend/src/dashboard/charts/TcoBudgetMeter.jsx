@@ -5,10 +5,10 @@ import { nf } from '../data/format.js';
 export default function TcoBudgetMeter({ butceSummary, onOpenSettings }) {
   const b = butceSummary?.butce;
   const m = butceSummary?.mevcut_ay;
-  const totalTarget = Number(b?.toplam_butce ?? 0);
-  const yakitTarget = Number(b?.aylik_yakit_butcesi ?? 0);
-  const bakimTarget = Number(b?.aylik_bakim_butcesi ?? 0);
-  const spent = Number(m?.toplam_gerceklesen ?? 0);
+  const totalTarget = Number.isFinite(Number(b?.toplam_butce)) ? Number(b.toplam_butce) : 0;
+  const yakitTarget = Number.isFinite(Number(b?.aylik_yakit_butcesi)) ? Number(b.aylik_yakit_butcesi) : 0;
+  const bakimTarget = Number.isFinite(Number(b?.aylik_bakim_butcesi)) ? Number(b.aylik_bakim_butcesi) : 0;
+  const spent = Number.isFinite(Number(m?.toplam_gerceklesen)) ? Number(m.toplam_gerceklesen) : 0;
   const pct = Number.isFinite(Number(m?.kullanim_yuzdesi)) ? Number(m.kullanim_yuzdesi) : 0;
   const isDefined = totalTarget > 0;
   const isOver = isDefined && (Boolean(m?.asim) || spent > totalTarget);

@@ -41,7 +41,9 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
   );
   const laneY = (k) => m.t + k * laneH;
   const marks = useMemo(
-    () => docs.filter((d) => d.days <= 120).map((d) => ({ ...d, lane: DOC_LANES.indexOf(d.belge_turu), mx: x(clamp(d.days, -30, 120)), jit: ((hash(d.id) % 5) - 2) * 2.5 })),
+    () => docs
+      .filter((d) => Number.isFinite(d.days) && d.days <= 120 && DOC_LANES.includes(d.belge_turu))
+      .map((d) => ({ ...d, lane: DOC_LANES.indexOf(d.belge_turu), mx: x(clamp(d.days, -30, 120)), jit: ((hash(d.id) % 5) - 2) * 2.5 })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [docs, w],
   );

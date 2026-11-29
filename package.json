@@ -20,6 +20,7 @@
     "seed:demo": "node scripts/seed-demo-env.mjs",
     "test:core": "node --test --test-concurrency=1 Backend/tests/*.test.js",
     "test:live": "node scripts/live-e2e-smoke.mjs",
+    "test:stress": "node scripts/live-e2e-evre3-runner.mjs",
     "preflight:prod": "node scripts/preflight-prod.mjs"
   }
 }

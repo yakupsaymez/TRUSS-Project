@@ -17,13 +17,24 @@ export default function TicketPane({ t }) {
   const [reviewBanner, setReviewBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const noteRef = useRef(t.yonetici_notu || '');
+  const noteDirtyRef = useRef(false);
+  const durumDirtyRef = useRef(false);
+  const ticketKeyRef = useRef(t.id || t.ref);
 
-  useEffect(() => { setDurumDraft(t.durum); }, [t.durum]);
   useEffect(() => {
-    const next = t.yonetici_notu || '';
-    noteRef.current = next;
-    setAdminNote(next);
-  }, [t.yonetici_notu]);
+    const curKey = t.id || t.ref;
+    if (ticketKeyRef.current !== curKey) {
+      ticketKeyRef.current = curKey;
+      noteDirtyRef.current = false;
+      durumDirtyRef.current = false;
+    }
+    if (!durumDirtyRef.current) setDurumDraft(t.durum);
+    if (!noteDirtyRef.current) {
+      const next = t.yonetici_notu || '';
+      noteRef.current = next;
+      setAdminNote(next);
+    }
+  }, [t.id, t.ref, t.durum, t.yonetici_notu]);
 
   const isTenantTicket = t.kaynak !== 'vitrin';
   const canManage = role.rol === 'SYSTEM_ADMIN' && can(role, 'talep.yonet') && isTenantTicket;
@@ -44,6 +55,7 @@ export default function TicketPane({ t }) {
 
   const onStateChange = async (nextDurum) => {
     if (!canManage || busy) return;
+    durumDirtyRef.current = true;
     setDurumDraft(nextDurum);
     setBusy(true);
     setReviewBanner(null);
@@ -51,6 +63,10 @@ export default function TicketPane({ t }) {
     const noteArg = curNote.trim() !== (t.yonetici_notu || '') ? curNote : undefined;
     const r = await setTicketState(role, t, nextDurum, noteArg);
     setBusy(false);
+    if (r.ok) {
+      durumDirtyRef.current = false;
+      if (noteArg !== undefined) noteDirtyRef.current = false;
+    }
     setReviewBanner(r);
     toast(r);
   };
@@ -62,6 +78,10 @@ export default function TicketPane({ t }) {
     setReviewBanner(null);
     const r = await setTicketState(role, t, durumDraft, noteRef.current);
     setBusy(false);
+    if (r.ok) {
+      noteDirtyRef.current = false;
+      durumDirtyRef.current = false;
+    }
     setReviewBanner(r);
     toast(r);
   };
@@ -93,7 +113,7 @@ export default function TicketPane({ t }) {
             <Seg label="Talep durumu" value={durumDraft} onChange={onStateChange} options={TICKET_STATES} />
           </div>
           <Field label="yonetici_notu (en fazla 500 krk)" className="is-span">
-            <textarea rows={2} maxLength={500} disabled={busy} value={adminNote} onChange={(e) => { noteRef.current = e.target.value; setAdminNote(e.target.value); }} placeholder="Talep sahibi ve yöneticilerin göreceği resmi inceleme/çözüm notu…" data-testid="input-ticket-admin-note" />
+            <textarea rows={2} maxLength={500} disabled={busy} value={adminNote} onChange={(e) => { noteDirtyRef.current = true; noteRef.current = e.target.value; setAdminNote(e.target.value); }} placeholder="Talep sahibi ve yöneticilerin göreceği resmi inceleme/çözüm notu…" data-testid="input-ticket-admin-note" />
           </Field>
           <div className="dx-woform__a is-span">
             <button type="submit" className="dx-btn dx-btn--solid dx-btn--xs" disabled={busy} data-testid="btn-save-ticket-review">

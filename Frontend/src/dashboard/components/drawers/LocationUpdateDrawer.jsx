@@ -20,8 +20,12 @@ export default function LocationUpdateDrawer({
   const tenantSites = useMemo(() => buildTenantSiteModel(S.assets).sites, [S.assets]);
   const [selectedId, setSelectedId] = useState(() => lockedAsset?.id || initialAssetId || editableAssets[0]?.id || '');
   const target = useMemo(
-    () => lockedAsset || editableAssets.find((a) => a.id === selectedId || String(a.arac_id) === String(selectedId)) || editableAssets[0] || null,
-    [lockedAsset, editableAssets, selectedId]
+    () => lockedAsset || S.assets.find((a) => a.id === selectedId || String(a.arac_id) === String(selectedId)) || editableAssets[0] || null,
+    [lockedAsset, S.assets, editableAssets, selectedId]
+  );
+  const selectOptions = useMemo(
+    () => (target && !editableAssets.some((a) => a.id === target.id) ? [target, ...editableAssets] : editableAssets),
+    [target, editableAssets]
   );
 
   const [enlem, setEnlem] = useState(() => (pickedCoord?.enlem != null ? String(pickedCoord.enlem) : target?.enlem != null ? String(target.enlem) : ''));
@@ -31,19 +35,21 @@ export default function LocationUpdateDrawer({
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => { if (!busyRef.current) onClose?.(); }, [onClose]);
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
     const t = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
   }, [open]);
 
   useEffect(() => {
     if (pickedCoord && Number.isFinite(Number(pickedCoord.enlem)) && Number.isFinite(Number(pickedCoord.boylam))) {
+      dirtyRef.current = true;
       setEnlem(String(pickedCoord.enlem));
       setBoylam(String(pickedCoord.boylam));
       setErrBanner(null);
@@ -52,8 +58,9 @@ export default function LocationUpdateDrawer({
 
   const onChangeVehicle = (nextId) => {
     setSelectedId(nextId);
+    dirtyRef.current = false;
     setErrBanner(null);
-    const next = editableAssets.find((a) => a.id === nextId);
+    const next = selectOptions.find((a) => a.id === nextId);
     if (next && !pickedCoord) {
       setEnlem(next.enlem != null ? String(next.enlem) : '');
       setBoylam(next.boylam != null ? String(next.boylam) : '');
@@ -62,6 +69,7 @@ export default function LocationUpdateDrawer({
   };
 
   const applySitePreset = (s) => {
+    dirtyRef.current = true;
     setEnlem(String(s.centroidLat ?? s.enlem));
     setBoylam(String(s.centroidLng ?? s.boylam));
     setKonumAdi(s.ad || '');
@@ -131,7 +139,7 @@ export default function LocationUpdateDrawer({
           <label className="dx-field">
             <span className="dx-field__l">Hedef Varlık</span>
             <select value={target.id} disabled={busy || lockVehicleSelect} onChange={(e) => onChangeVehicle(e.target.value)} data-testid="select-loc-vehicle">
-              {editableAssets.map((a) => (
+              {selectOptions.map((a) => (
                 <option key={a.id} value={a.id}>{a.kod} · {a.marka_model} {coordStatus(a.enlem, a.boylam) !== 'OK' ? '· [KONUMSUZ]' : `· (${a.saha.ad})`}</option>
               ))}
             </select>
@@ -167,16 +175,16 @@ export default function LocationUpdateDrawer({
           <div className="dx-grid2">
             <label className="dx-field">
               <span className="dx-field__l">Enlem (°K / -90..90)</span>
-              <input value={enlem} disabled={busy} onChange={(e) => { setEnlem(e.target.value); setErrBanner(null); }} placeholder="40,8028" data-testid="input-loc-lat" />
+              <input value={enlem} disabled={busy} onChange={(e) => { dirtyRef.current = true; setEnlem(e.target.value); setErrBanner(null); }} placeholder="40,8028" data-testid="input-loc-lat" />
             </label>
             <label className="dx-field">
               <span className="dx-field__l">Boylam (°D / -180..180)</span>
-              <input value={boylam} disabled={busy} onChange={(e) => { setBoylam(e.target.value); setErrBanner(null); }} placeholder="29,4307" data-testid="input-loc-lng" />
+              <input value={boylam} disabled={busy} onChange={(e) => { dirtyRef.current = true; setBoylam(e.target.value); setErrBanner(null); }} placeholder="29,4307" data-testid="input-loc-lng" />
             </label>
           </div>
           <label className="dx-field">
             <span className="dx-field__l">Saha / Konum Etiketi (İsteğe Bağlı)</span>
-            <input value={konumAdi} disabled={busy} maxLength={160} onChange={(e) => setKonumAdi(e.target.value)} placeholder="Ör. Bursa Nilüfer Lojistik Sahası" data-testid="input-loc-label" />
+            <input value={konumAdi} disabled={busy} maxLength={160} onChange={(e) => { dirtyRef.current = true; setKonumAdi(e.target.value); }} placeholder="Ör. Bursa Nilüfer Lojistik Sahası" data-testid="input-loc-label" />
           </label>
           <div className="dx-flow__a">
             <button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="btn-submit-location">{busy ? 'KAYDEDİLİYOR…' : 'KONUMU KAYDET ↵'}</button>

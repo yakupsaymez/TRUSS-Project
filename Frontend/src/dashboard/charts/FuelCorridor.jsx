@@ -45,7 +45,7 @@ export default function FuelCorridor({ assets, today }) {
   const all = useMemo(() => fillsFlat(assets), [assets]);
   const fills = useMemo(() => (mode === 'ALL' ? all : all.filter((f) => f.asset.sayac_turu === mode)), [all, mode]);
   const plottable = useMemo(
-    () => fills.filter((f) => f.sapma_yuzdesi != null && Number.isFinite(Number(f.sapma_yuzdesi))),
+    () => fills.filter((f) => f.sapma_yuzdesi != null && Number.isFinite(Number(f.sapma_yuzdesi)) && Number.isFinite(parseDay(f.tarih))),
     [fills]
   );
   const unmappedCount = fills.length - plottable.length;

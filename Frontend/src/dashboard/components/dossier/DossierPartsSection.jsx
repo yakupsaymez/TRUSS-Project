@@ -16,10 +16,11 @@ export default function DossierPartsSection({ a, onHistorySaved }) {
   const showManage = canManageBakim(role) && writable;
   const parts = partsFlat([a]);
 
-  if (!showManage) return null;
+  if (!showManage && !partDrawer && !partAction) return null;
 
   return (
     <section className="dx-sub">
+      {showManage && (
       <div className="dx-dos__top">
         <h3 className="dx-h3"><span>PARÇA YÖNETİMİ</span> İzlenen parça ({parts.length}) · {a.sayac_turu}</h3>
         <button
@@ -31,7 +32,8 @@ export default function DossierPartsSection({ a, onHistorySaved }) {
           + PARÇA TANIMLA
         </button>
       </div>
-      {parts.length > 0 && (
+      )}
+      {showManage && parts.length > 0 && (
         <table className="dx-mini">
           <thead>
             <tr>

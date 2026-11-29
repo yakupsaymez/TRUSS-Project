@@ -29,6 +29,8 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const anomIdRef = useRef(anomaly?.anomali_id ? Number(anomaly.anomali_id) : null);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => {
@@ -38,10 +40,20 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
+    const nextId = anomaly?.anomali_id ? Number(anomaly.anomali_id) : null;
+    if (anomIdRef.current !== nextId) {
+      anomIdRef.current = nextId;
+      dirtyRef.current = false;
+      setErrBanner(null);
+    }
+    if (!dirtyRef.current && anomaly) {
+      setDurum(anomaly.durum === 'yoksayildi' ? 'yoksayildi' : 'incelendi');
+      setNote(anomaly.inceleme_notu || '');
+    }
     const id = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(id);
-  }, [open]);
+  }, [open, anomaly]);
 
   if (!open || !anomaly || typeof document === 'undefined') return null;
 
@@ -67,6 +79,7 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
         toast(r);
         return;
       }
+      dirtyRef.current = false;
       toast(r);
       onSaved?.(r.anomali);
       onClose?.();
@@ -121,7 +134,7 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
 
           <Field label="Denetim kararı (durum)">
             <div data-testid="seg-anomaly-decision">
-              <Seg label="Denetim kararı" value={durum} onChange={setDurum} options={options} />
+              <Seg label="Denetim kararı" value={durum} onChange={(v) => { dirtyRef.current = true; setDurum(v); }} options={options} />
             </div>
           </Field>
 
@@ -132,7 +145,7 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
               disabled={busy}
               value={note}
               placeholder="Örn. Saha rampa yükü doğrulandı, normal operasyonel sapma."
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => { dirtyRef.current = true; setNote(e.target.value); }}
               data-testid="input-anomaly-note"
             />
           </Field>

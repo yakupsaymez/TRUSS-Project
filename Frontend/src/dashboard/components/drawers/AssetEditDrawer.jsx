@@ -41,6 +41,8 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const aracIdRef = useRef(asset.arac_id);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => {
@@ -48,6 +50,17 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
   }, [onClose]);
 
   useOverlayStack(open, safeClose, { lockScroll: true });
+
+  useEffect(() => {
+    if (!open) { dirtyRef.current = false; return; }
+    if (aracIdRef.current !== asset.arac_id) {
+      aracIdRef.current = asset.arac_id;
+      dirtyRef.current = false;
+      setForm(buildEditInitForm(asset));
+    } else if (!dirtyRef.current) {
+      setForm((f) => ({ ...buildEditInitForm(asset), kategori_id: f.kategori_id || buildEditInitForm(asset).kategori_id, marka_id: f.marka_id, model_id: f.model_id }));
+    }
+  }, [open, asset]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -69,7 +82,7 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
       const matchedMd = modeller.find((m) => m.ad.toLocaleLowerCase('tr-TR') === String(asset.model || '').toLocaleLowerCase('tr-TR'));
       const mdId = matchedMd ? String(matchedMd.model_id) : '';
       const varyantlar = mdId ? await fetchVaryantlar(mdId, ctrl.signal).catch(() => []) : [];
-      if (ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted || dirtyRef.current) return;
       setCatalog({ kategoriler, markalar, modeller, varyantlar });
       setForm((f) => ({
         ...f,
@@ -82,9 +95,10 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
       clearTimeout(focusTimer);
       ctrl.abort();
     };
-  }, [open, asset.kategori_id, asset.kategori_adi, asset.marka, asset.model]);
+  }, [open, asset.arac_id, asset.kategori_id, asset.kategori_adi, asset.marka, asset.model]);
 
   const onPatch = (patch) => {
+    dirtyRef.current = true;
     setErrBanner(null);
     setForm((f) => ({ ...f, ...patch }));
   };
@@ -129,6 +143,7 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
         toast(r);
         return;
       }
+      dirtyRef.current = false;
       toast(r);
       onClose?.();
     } finally {

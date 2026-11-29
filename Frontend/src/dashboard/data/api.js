@@ -2,7 +2,7 @@ import api from '@/services/api';
 import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
 import { getState, setState } from './store.js';
 import { can } from './rbac.js';
-import { todayISO, dayDiff, addDays } from './format.js';
+import { todayISO, dayDiff, addDays, isoDateTR } from './format.js';
 import { parseMeterValue } from '../lib/parseMeter.js';
 import { previewLedgerImport, commitLedgerImport } from './ledgerImportApi.js';
 import {
@@ -85,7 +85,7 @@ export async function fetchVehicleMeterHistory(aracNumId, signal) {
   return rows
     .map((r) => ({
       id: r.ref_id ? `OK-${r.kaynak}-${r.ref_id}` : undefined,
-      tarih: String(r.okuma_tarihi || '').slice(0, 10),
+      tarih: isoDateTR(r.okuma_tarihi),
       deger: Number(r.sayac_degeri),
       kaynak: labelMap[r.kaynak] || r.kaynak || 'Okuma',
     }))

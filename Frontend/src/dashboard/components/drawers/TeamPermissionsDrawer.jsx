@@ -15,6 +15,8 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const uidRef = useRef(targetUser?.user_id);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => {
@@ -24,15 +26,20 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
-    setPerms(normalizeManagerPerms(targetUser?.yetkiler));
-    setErrBanner(null);
+    if (!open) { dirtyRef.current = false; return undefined; }
+    if (uidRef.current !== targetUser?.user_id) {
+      uidRef.current = targetUser?.user_id;
+      dirtyRef.current = false;
+      setErrBanner(null);
+    }
+    if (!dirtyRef.current) setPerms(normalizeManagerPerms(targetUser?.yetkiler));
     const t = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
   }, [open, targetUser]);
 
   const toggleKey = (key) => {
     if (busyRef.current) return;
+    dirtyRef.current = true;
     setErrBanner(null);
     setPerms((prev) => ({ ...prev, [key]: !prev[key] }));
   };
@@ -50,6 +57,7 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
         setErrBanner(r);
         return;
       }
+      dirtyRef.current = false;
       onSaved?.(r.user);
       onClose?.();
     } finally {

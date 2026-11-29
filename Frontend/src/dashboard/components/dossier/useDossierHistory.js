@@ -115,7 +115,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
       }
     }
 
-    const yAsc = snap.yakitRows.slice().sort((x, y) => String(x.tarih).localeCompare(String(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
+    const yAsc = snap.yakitRows.slice().sort((x, y) => isoDateTR(x.tarih).localeCompare(isoDateTR(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
     const dolumlar = [];
     for (let i = 0; i < yAsc.length; i += 1) {
       const y = yAsc[i];
@@ -133,7 +133,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
       dolumlar.push(fillObj);
     }
 
-    const bAsc = snap.bakimRows.slice().sort((x, y) => String(x.tarih).localeCompare(String(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
+    const bAsc = snap.bakimRows.slice().sort((x, y) => isoDateTR(x.tarih).localeCompare(isoDateTR(y.tarih)) || Number(x.km || 0) - Number(y.km || 0));
     const bakim_gecmisi = bAsc.map((b) => ({
       id: `BK-${b.bakim_id}`,
       bakim_id: Number(b.bakim_id),
@@ -158,7 +158,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
     const okumalar = snap.meterRows
       .map((r) => ({
         id: r.ref_id ? `OK-${r.kaynak}-${r.ref_id}` : undefined,
-        tarih: String(r.okuma_tarihi || '').slice(0, 10),
+        tarih: isoDateTR(r.okuma_tarihi),
         deger: Number(r.sayac_degeri),
         kaynak: METER_SOURCE_LABELS[r.kaynak] || r.kaynak || 'Okuma',
       }))

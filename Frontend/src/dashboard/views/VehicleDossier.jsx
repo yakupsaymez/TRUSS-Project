@@ -18,7 +18,7 @@ export default function VehicleDossier({ state, open, onClose }) {
   const a = state ? S.assets.find((x) => x.id === state.id) : null;
   return (
     <Drawer open={open && !!a} onClose={onClose} label={a ? `Teknik araç dosyası ${a.kod}` : 'Teknik araç dosyası'}>
-      {a && <DossierBody key={state.t} a={a} S={S} state={state} onClose={onClose} />}
+      {a && <DossierBody key={a.id} a={a} S={S} state={state} onClose={onClose} />}
     </Drawer>
   );
 }
@@ -29,6 +29,10 @@ function DossierBody({ a, S, state, onClose }) {
   const bodyRef = useRef(null);
   const { enrichedAsset, vaultDocs, error: histErr, reload: reloadHistory } = useDossierHistory(a, { finance });
   const active = enrichedAsset || a;
+
+  useEffect(() => {
+    if (state?.tab) setTab(state.tab);
+  }, [state?.seq, state?.t, state?.tab]);
 
   useEffect(() => {
     bodyRef.current?.scrollTo(0, 0);

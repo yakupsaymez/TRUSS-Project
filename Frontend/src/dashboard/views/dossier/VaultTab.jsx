@@ -18,9 +18,11 @@ const LazyVaultAssetUploader = lazy(() => import('../../components/dossier/Vault
 /** S3 SigV4 / HMAC belge kasası (`belge_kasasi`): listeleme, imzalı yükleme/bağlama, imzalı erişim ve silme. */
 export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) {
   const { toast, finance, role } = useDash();
-  const [localDocs, setLocalDocs] = useState(null);
+  const [docState, setDocState] = useState(null);
+  const localDocs = docState?.aracId === a.arac_id ? docState.list : null;
   const vaultDocs = localDocs ?? externalDocs ?? [];
   const [signed, setSigned] = useState(null);
+  const activeSigned = signed?.doc?.arac_id === a.arac_id ? signed : null;
   const [now, setNow] = useState(() => Date.now());
   const [varlikTipi, setVarlikTipi] = useState('is_emri');
   const [varlikId, setVarlikId] = useState('');
@@ -56,9 +58,10 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
   const loadVault = useCallback(
     async (signal) => {
       const seq = ++reqSeqRef.current;
-      const list = await fetchVehicleVaultDocs(a.arac_id, { fin: finance, signal });
+      const targetId = a.arac_id;
+      const list = await fetchVehicleVaultDocs(targetId, { fin: finance, signal });
       if (!signal?.aborted && seq === reqSeqRef.current) {
-        setLocalDocs(list);
+        setDocState({ aracId: targetId, list });
       }
     },
     [a.arac_id, finance]
@@ -70,7 +73,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
       ctrl = new AbortController();
       loadVault(ctrl.signal);
     } else {
-      setLocalDocs(null);
+      setDocState(null);
     }
     const unsub = subscribeDataChanged([DATA_SCOPES.DOCUMENT, DATA_SCOPES.VEHICLE], () => {
       if (ctrl) ctrl.abort();
@@ -84,10 +87,10 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
   }, [loadVault, externalDocs]);
 
   useEffect(() => {
-    if (!signed) return undefined;
+    if (!activeSigned) return undefined;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [signed]);
+  }, [activeSigned]);
 
   const signAccess = async (doc, indir = false) => {
     if (busy) return;
@@ -130,13 +133,13 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
     setBusy(false);
     toast(r);
     if (r.ok) {
-      if (signed?.doc?.belge_id === doc.belge_id) setSigned(null);
+      if (activeSigned?.doc?.belge_id === doc.belge_id) setSigned(null);
       await loadVault();
       onVaultChanged?.();
     }
   };
 
-  const left = signed ? Math.max(0, signed.ttl - Math.round((now - signed.at) / 1000)) : 0;
+  const left = activeSigned ? Math.max(0, activeSigned.ttl - Math.round((now - activeSigned.at) / 1000)) : 0;
   const allowedTypes = finance
     ? [['is_emri', 'İş Emri'], ['bakim', 'Bakım'], ['yakit', 'Yakıt'], ['zimmet', 'Zimmet (Görsel)']]
     : [['is_emri', 'İş Emri'], ['zimmet', 'Zimmet (Görsel)']];
@@ -198,7 +201,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
         </h3>
         <ul className="dx-vault" data-testid="vault-doc-list">
           {vaultDocs.map((d) => (
-            <li key={d.belge_id} className={signed?.doc?.belge_id === d.belge_id ? 'is-on' : ''}>
+            <li key={d.belge_id} className={activeSigned?.doc?.belge_id === d.belge_id ? 'is-on' : ''}>
               <span className="dx-vault__t">
                 <b>
                   {d.orijinal_ad} <Tag tone="ok">{VAULT_ENTITY_LABELS[d.varlik_tipi] || d.varlik_tipi}</Tag>
@@ -223,27 +226,27 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
         </ul>
       </section>
 
-      {signed && (
+      {activeSigned && (
         <section className="dx-sig" data-testid="vault-signed-panel">
           <header>
-            <span>İMZALI ERİŞİM · #{signed.doc.belge_id} · {signed.doc.mime_tipi}</span>
+            <span>İMZALI ERİŞİM · #{activeSigned.doc.belge_id} · {activeSigned.doc.mime_tipi}</span>
             <b className={left < 60 ? 'is-amb' : ''}>
               {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
             </b>
           </header>
-          <p className="dx-sig__url">{signed.data.erisim_url}</p>
+          <p className="dx-sig__url">{activeSigned.data.erisim_url}</p>
           <dl>
             <div>
               <dt>nesne_anahtari</dt>
-              <dd>{signed.data.nesne_anahtari}</dd>
+              <dd>{activeSigned.data.nesne_anahtari}</dd>
             </div>
             <div>
               <dt>orijinal_ad</dt>
-              <dd>{signed.data.orijinal_ad}</dd>
+              <dd>{activeSigned.data.orijinal_ad}</dd>
             </div>
           </dl>
           <div className="dx-sig__a">
-            <a href={signed.data.erisim_url} target="_blank" rel="noreferrer" className="dx-btn dx-btn--xs dx-btn--line">
+            <a href={activeSigned.data.erisim_url} target="_blank" rel="noreferrer" className="dx-btn dx-btn--xs dx-btn--line">
               BELGEYİ AÇ / İNDİR ↗
             </a>
             <span>Cache-Control: no-store · nosniff</span>

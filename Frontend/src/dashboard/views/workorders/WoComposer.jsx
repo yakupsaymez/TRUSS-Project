@@ -11,7 +11,7 @@ const ATANAN = ['Atölye · Ekip A', 'Atölye · Ekip B', 'Yetkili servis', 'Sah
 const PREFILLED = ['arac_id', 'baslik', 'kategori', 'oncelik', 'termin', 'aciklama'];
 
 /** POST /api/is-emirleri formu. `prefill` gövdesiyle açılır; arşivli varlıkta 409 VEHICLE_ARCHIVED, açık emirde 409 OPEN_WORK_ORDER_EXISTS döner. */
-export default function WoComposer({ prefill, assets, onDone }) {
+export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = false }) {
   const { role, toast } = useDash();
   const isEmirleri = useStore((s) => s.is_emirleri);
   const isDriver = role.rol === 'DRIVER';
@@ -32,7 +32,7 @@ export default function WoComposer({ prefill, assets, onDone }) {
   const [errs, setErrs] = useState({});
   const [out, setOut] = useState(null);
   const [busy, setBusy] = useState(false);
-  useOverlayStack(true, () => {
+  useOverlayStack(!inOverlayDrawer, () => {
     if (!busy) onDone(null);
   });
   const fRef = useRef(f);

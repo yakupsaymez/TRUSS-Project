@@ -18,7 +18,8 @@ const toneOf = (p) => (p.kalan <= 0 ? 'sig' : p.ratio < 0.1 ? 'amb' : p.ratio < 
 export default function Parts() {
   const { role, compose, go, openVehicle } = useDash();
   const S = useStore((s) => s);
-  const assets = useMemo(() => scopeAssets(role, S.assets).filter((a) => a.durum !== 'ARSIV'), [role, S.assets]);
+  const scopedAll = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
+  const assets = useMemo(() => scopedAll.filter((a) => a.durum !== 'ARSIV'), [scopedAll]);
   const all = useMemo(() => partsFlat(assets), [assets]);
   const [th, setTh] = useState('25');
   const [tip, setTip] = useState('ALL');
@@ -169,7 +170,7 @@ export default function Parts() {
             key={partDrawer.key}
             open={Boolean(partDrawer)}
             mode={partDrawer.mode}
-            assets={assets}
+            assets={scopedAll}
             part={partDrawer.part}
             onClose={() => setPartDrawer(null)}
             onSaved={() => setTh('ALL')}

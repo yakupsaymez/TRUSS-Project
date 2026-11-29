@@ -33,8 +33,18 @@ function ProtectedRoute({ children }) {
   const location = useLocation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const token = useAuthStore((s) => s.token) || localStorage.getItem('token');
+  const lastExitReason = useAuthStore((s) => s.lastExitReason);
 
   if (!isAuthenticated && !token) {
+    if (lastExitReason) {
+      const target =
+        lastExitReason === 'disabled'
+          ? '/login?reason=disabled'
+          : lastExitReason === 'expired'
+            ? '/login?reason=expired'
+            : '/login';
+      return <Navigate to={target} replace state={null} />;
+    }
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
@@ -44,11 +54,13 @@ function ProtectedRoute({ children }) {
 function DashboardRoute() {
   const location = useLocation();
   const routerNavigate = useNavigate();
+  const authUser = useAuthStore((s) => s.user);
   const navRef = useRef(routerNavigate);
   navRef.current = routerNavigate;
   const path = location.pathname.replace(/\/+$/, '') || '/app';
-  const navigate = useCallback((to) => navRef.current(to), []);
-  return <Dashboard path={path} navigate={navigate} />;
+  const navigate = useCallback((to, opts) => navRef.current(to, opts), []);
+  const sessionKey = authUser ? `${authUser.org_id || 0}:${authUser.user_id || 0}` : 'session';
+  return <Dashboard key={sessionKey} path={path} navigate={navigate} />;
 }
 
 function RouterErrorBoundary({ children }) {

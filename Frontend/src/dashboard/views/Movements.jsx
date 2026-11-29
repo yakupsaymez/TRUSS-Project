@@ -181,7 +181,7 @@ export default function Movements() {
       {!impOpen && <LedgerImport assets={assets} today={S.today} />}
       {fuelDrawer && (
         <Suspense fallback={null}>
-          <LazyFuelEntryDrawer key={fuelDrawer.key} open={Boolean(fuelDrawer)} mode={fuelDrawer.mode} assets={writableAssets} lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null} entry={fuelDrawer.entry} onClose={() => setFuelDrawer(null)} />
+          <LazyFuelEntryDrawer key={fuelDrawer.key} open={Boolean(fuelDrawer)} mode={fuelDrawer.mode} assets={assets} lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null} entry={fuelDrawer.entry} onClose={() => setFuelDrawer(null)} />
         </Suspense>
       )}
       {fuelDeleteTarget && (
@@ -191,7 +191,7 @@ export default function Movements() {
       )}
       {maintDrawer && (
         <Suspense fallback={null}>
-          <LazyMaintEntryDrawer key={maintDrawer.key} open={Boolean(maintDrawer)} mode={maintDrawer.mode} assets={writableAssets} lockedAsset={maintDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(maintDrawer.entry?.arac_num_id)) || null : null} entry={maintDrawer.entry} onClose={() => setMaintDrawer(null)} />
+          <LazyMaintEntryDrawer key={maintDrawer.key} open={Boolean(maintDrawer)} mode={maintDrawer.mode} assets={assets} lockedAsset={maintDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(maintDrawer.entry?.arac_num_id)) || null : null} entry={maintDrawer.entry} onClose={() => setMaintDrawer(null)} />
         </Suspense>
       )}
       {maintDeleteTarget && (

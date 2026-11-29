@@ -16,7 +16,8 @@ const STATE_TEXT = { OK: 'SAĞLAM', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK' };
 export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null }) {
   const { role, user, compose, go, closeVehicle, toast } = useDash();
   const isMachine = a.sayac_turu === 'SMH' || a.tip !== 'ARAC';
-  const [fallbackRows, setFallbackRows] = useState(null);
+  const [fallbackState, setFallbackState] = useState(null);
+  const fallbackRows = fallbackState?.aracId === a.arac_id ? fallbackState.rows : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selId, setSelId] = useState(null);
   const [signedUrls, setSignedUrls] = useState({});
@@ -24,7 +25,8 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
   useEffect(() => {
     if (Array.isArray(a.zimmet_rows)) return undefined;
     const ctrl = new AbortController();
-    fetchAssetHandoversLive(a.arac_id, ctrl.signal).then((rows) => { if (!ctrl.signal.aborted) setFallbackRows(rows); }).catch(() => null);
+    const targetId = a.arac_id;
+    fetchAssetHandoversLive(targetId, ctrl.signal).then((rows) => { if (!ctrl.signal.aborted) setFallbackState({ aracId: targetId, rows }); }).catch(() => null);
     return () => ctrl.abort();
   }, [a.arac_id, a.zimmet_rows]);
 
@@ -51,13 +53,16 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
 
   useEffect(() => {
     let cancelled = false;
+    const ctrl = new AbortController();
     for (const doc of photos) {
       if (signedUrls[doc.belge_id]) continue;
-      getVaultSignedAccess(doc.belge_id).then((res) => {
-        if (!cancelled && res.ok && res.data?.erisim_url) setSignedUrls((prev) => ({ ...prev, [doc.belge_id]: res.data.erisim_url }));
+      getVaultSignedAccess(doc.belge_id, { signal: ctrl.signal }).then((res) => {
+        if (!cancelled && !ctrl.signal.aborted && res.ok && res.data?.erisim_url) {
+          setSignedUrls((prev) => ({ ...prev, [doc.belge_id]: res.data.erisim_url }));
+        }
       });
     }
-    return () => { cancelled = true; };
+    return () => { cancelled = true; ctrl.abort(); };
   }, [photos, signedUrls]);
 
   const canWrite = canRecordInspection(role, user, a, activeAssignment);
@@ -173,7 +178,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
         <Suspense fallback={null}>
           <LazyInspectionDrawer
             open={drawerOpen} asset={a} activeAssignment={activeAssignment} onClose={() => setDrawerOpen(false)}
-            onSaved={(newId) => { if (newId) setSelId(`ZM-${newId}`); onHistorySaved?.(); fetchAssetHandoversLive(a.arac_id).then(setFallbackRows).catch(() => null); }}
+            onSaved={(newId) => { const targetId = a.arac_id; if (newId) setSelId(`ZM-${newId}`); onHistorySaved?.(); fetchAssetHandoversLive(targetId).then((rows) => setFallbackState({ aracId: targetId, rows })).catch(() => null); }}
           />
         </Suspense>
       )}

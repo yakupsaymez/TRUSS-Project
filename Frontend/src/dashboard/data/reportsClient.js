@@ -6,6 +6,13 @@ export const TCO_PERIOD_OPTIONS = Object.freeze([['30G', '30G'], ['90G', '90G'],
 const PERIOD_DAYS = Object.freeze({ '30G': 30, '90G': 90, '6A': 180, '12A': 365 });
 let cachedBudget = null;
 export const getCachedOrgBudget = () => cachedBudget;
+export const clearCachedOrgBudget = () => { cachedBudget = null; };
+
+if (typeof window !== 'undefined') {
+  const resetCache = () => { cachedBudget = null; };
+  window.addEventListener('truss:auth-invalidated', resetCache);
+  window.addEventListener('truss:session-cleared', resetCache);
+}
 
 export function isReportAbortError(err) {
   return Boolean(err && (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED'));

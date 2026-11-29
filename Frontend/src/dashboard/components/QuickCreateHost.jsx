@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../shell/context.js';
 import { useStore } from '../data/store.js';
 import { scopeAssets } from '../data/rbac.js';
@@ -17,6 +18,7 @@ export default function QuickCreateHost({ kind, onClose }) {
   const { role } = useDash();
   const assets = useStore((s) => s.assets);
   const scopedAssets = useMemo(() => scopeAssets(role, assets), [role, assets]);
+  useOverlayStack(kind === 'wo', onClose, { lockScroll: true });
 
   if (!kind || typeof document === 'undefined') return null;
   const host = document.querySelector('.dx.db-shell') || document.body;
@@ -32,7 +34,7 @@ export default function QuickCreateHost({ kind, onClose }) {
             <div className="dx-drawer__scrim" onClick={onClose} aria-hidden="true" />
             <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="Yeni iş emri aç" tabIndex={-1}>
               <div className="dx-dos__body">
-                <LazyWoComposer prefill={null} assets={scopedAssets} onDone={() => onClose()} />
+                <LazyWoComposer prefill={null} assets={scopedAssets} inOverlayDrawer onDone={() => onClose()} />
               </div>
             </aside>
           </div>,

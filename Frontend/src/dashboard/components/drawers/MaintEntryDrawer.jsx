@@ -45,11 +45,16 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
   const panelRef = useRef(null);
 
   const selectedAsset = useMemo(
-    () => lockedAsset || writable.find((a) => String(a.arac_id) === String(form.arac_id)) || defAsset,
-    [lockedAsset, writable, form.arac_id, defAsset]
+    () => lockedAsset || assets.find((a) => String(a.arac_id) === String(form.arac_id)) || defAsset,
+    [lockedAsset, assets, form.arac_id, defAsset]
+  );
+  const selectOptions = useMemo(
+    () => (selectedAsset && !writable.some((a) => a.arac_id === selectedAsset.arac_id) ? [selectedAsset, ...writable] : writable),
+    [selectedAsset, writable]
   );
   const sayacTipi = selectedAsset?.sayac_turu === 'SMH' ? 'SMH' : 'KM';
   const lockCost = !finance;
@@ -71,14 +76,14 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
   }, [open, selectedAsset?.arac_id]);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
     const ctrl = new AbortController();
     const t = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     reloadInvoices(ctrl.signal);
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [open, reloadInvoices]);
 
-  const onPatch = (patch) => { setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
+  const onPatch = (patch) => { dirtyRef.current = true; setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
   const onSelectVehicle = (nextId) => {
     const nextA = writable.find((a) => String(a.arac_id) === String(nextId));
     setResetPartIds([]);
@@ -136,7 +141,7 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
           {!lockedAsset && mode === 'create' && (
             <Field label="Hedef varlık (Plaka · Sayaç birimi)">
               <select value={selectedAsset?.arac_id ? String(selectedAsset.arac_id) : ''} disabled={busy || partialLock} onChange={(e) => onSelectVehicle(e.target.value)} data-testid="select-maint-vehicle">
-                {writable.map((a) => <option key={a.arac_id} value={String(a.arac_id)}>{a.kod} · {a.marka_model} ({a.sayac_turu}: {nf(a.guncel_sayac)})</option>)}
+                {selectOptions.map((a) => <option key={a.arac_id} value={String(a.arac_id)}>{a.kod} · {a.marka_model} ({a.sayac_turu}: {nf(a.guncel_sayac)})</option>)}
               </select>
             </Field>
           )}

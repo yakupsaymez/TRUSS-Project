@@ -28,9 +28,9 @@ export default function DriverFieldCockpit() {
   const S = useStore((s) => s);
   const myAsset = useMemo(() => scopeAssets(role, S.assets).find((a) => a.durum !== 'ARSIV') || null, [role, S.assets]);
   const [zimmetRows, setZimmetRows] = useState([]);
-  const [locOpen, setLocOpen] = useState(false);
-  const [fuelOpen, setFuelOpen] = useState(false);
-  const [inspectOpen, setInspectOpen] = useState(false);
+  const [locTarget, setLocTarget] = useState(null);
+  const [fuelTarget, setFuelTarget] = useState(null);
+  const [inspectTarget, setInspectTarget] = useState(null);
 
   useEffect(() => {
     if (!myAsset?.arac_id) { setZimmetRows([]); return undefined; }
@@ -96,9 +96,9 @@ export default function DriverFieldCockpit() {
 
               <div className="dx-chips" role="group" aria-label="Hızlı saha aksiyonları">
                 <button type="button" className="dx-btn dx-btn--solid" onClick={() => openVehicle(myAsset.id, { tab: 'sayac' })} data-testid="btn-cockpit-meter">SAYAÇ OKUMASI GİR</button>
-                <button type="button" className="dx-btn dx-btn--line" onClick={() => setLocOpen(true)} data-testid="btn-cockpit-location">KONUM GÜNCELLE</button>
-                {canCreateFuel(role) && <button type="button" className="dx-btn dx-btn--line" onClick={() => setFuelOpen(true)} data-testid="btn-cockpit-fuel">YAKIT FİŞİ GİR</button>}
-                {activeAssignment && <button type="button" className="dx-btn dx-btn--sig" onClick={() => setInspectOpen(true)} data-testid="btn-cockpit-inspect">MUAYENE / HASAR BİLDİR</button>}
+                <button type="button" className="dx-btn dx-btn--line" onClick={() => setLocTarget(myAsset)} data-testid="btn-cockpit-location">KONUM GÜNCELLE</button>
+                {canCreateFuel(role) && <button type="button" className="dx-btn dx-btn--line" onClick={() => setFuelTarget(myAsset)} data-testid="btn-cockpit-fuel">YAKIT FİŞİ GİR</button>}
+                {activeAssignment && <button type="button" className="dx-btn dx-btn--sig" onClick={() => setInspectTarget({ asset: myAsset, assignment: activeAssignment })} data-testid="btn-cockpit-inspect">MUAYENE / HASAR BİLDİR</button>}
                 <button type="button" className="dx-btn dx-btn--ghost" onClick={() => openVehicle(myAsset.id, { tab: 'zimmet' })} data-testid="btn-cockpit-dossier">ARAÇ DOSYASINI AÇ →</button>
               </div>
             </div>
@@ -137,11 +137,11 @@ export default function DriverFieldCockpit() {
         </>
       )}
 
-      {locOpen && myAsset && <Suspense fallback={null}><LazyLocationUpdateDrawer open={locOpen} lockedAsset={myAsset} onClose={() => setLocOpen(false)} /></Suspense>}
-      {fuelOpen && myAsset && <Suspense fallback={null}><LazyFuelEntryDrawer open={fuelOpen} mode="create" lockedAsset={myAsset} onClose={() => setFuelOpen(false)} /></Suspense>}
-      {inspectOpen && myAsset && activeAssignment && (
+      {locTarget && <Suspense fallback={null}><LazyLocationUpdateDrawer open={Boolean(locTarget)} lockedAsset={locTarget} onClose={() => setLocTarget(null)} /></Suspense>}
+      {fuelTarget && <Suspense fallback={null}><LazyFuelEntryDrawer open={Boolean(fuelTarget)} mode="create" lockedAsset={fuelTarget} onClose={() => setFuelTarget(null)} /></Suspense>}
+      {inspectTarget && (
         <Suspense fallback={null}>
-          <LazyInspectionDrawer open={inspectOpen} asset={myAsset} activeAssignment={activeAssignment} onClose={() => setInspectOpen(false)} onSaved={() => openVehicle(myAsset.id, { tab: 'zimmet' })} />
+          <LazyInspectionDrawer open={Boolean(inspectTarget)} asset={inspectTarget.asset} activeAssignment={inspectTarget.assignment} onClose={() => setInspectTarget(null)} onSaved={() => openVehicle(inspectTarget.asset.id, { tab: 'zimmet' })} />
         </Suspense>
       )}
     </div>

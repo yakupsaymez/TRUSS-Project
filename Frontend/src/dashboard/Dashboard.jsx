@@ -76,6 +76,7 @@ export default function Dashboard({ path, navigate }) {
   const tickets = useTickets();
   const openTickets = acikSayisi(scopeTickets(role, tickets));
   const mainRef = useRef(null);
+  const dossierSeqRef = useRef(0);
 
   const toast = useCallback((t) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -87,14 +88,20 @@ export default function Dashboard({ path, navigate }) {
   const go = useCallback((key) => navigate(key ? `/app/${key}` : '/app'), [navigate]);
   const toggleTheme = useCallback(() => {}, []);
 
+  useEffect(() => {
+    if (roleId === 'DRIVER' && (sub === 'ekip' || sub === 'team')) {
+      navigate('/app', { replace: true, state: null });
+    }
+  }, [roleId, sub, navigate]);
+
   const logout = useCallback(async () => {
-    await logoutAuth();
+    navigate('/login', { replace: true, state: null });
     resetLiveStore();
-    navigate('/login');
+    await logoutAuth();
   }, [logoutAuth, navigate]);
 
   const openVehicle = useCallback((id, opts = {}) => {
-    setDossier({ id, tab: opts.tab || 'sayac', fill: opts.fill || null, t: Date.now() });
+    setDossier({ id, tab: opts.tab || 'sayac', fill: opts.fill || null, t: Date.now(), seq: ++dossierSeqRef.current });
     setDossierOpen(true);
   }, []);
   const closeVehicle = useCallback(() => setDossierOpen(false), []);

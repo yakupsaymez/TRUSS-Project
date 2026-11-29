@@ -4,7 +4,7 @@ import { Seg, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
 import { can } from '../../data/rbac.js';
 import { consUnit, sapmaLabel } from '../../data/derive.js';
-import { fmtShort, nf } from '../../data/format.js';
+import { fmtShort, isoDateTR, nf } from '../../data/format.js';
 
 const LazyAnomalyReviewDrawer = lazy(() => import('./AnomalyReviewDrawer.jsx'));
 
@@ -27,7 +27,7 @@ function mapAnomalyItems(S, fills, mode, assetByNumId) {
         return {
           key: `AN-${r.anomali_id}`, anomali_id: Number(r.anomali_id), yakit_id: Number(r.yakit_id), arac_id: Number(r.arac_id),
           assetId: asset?.id || `ARAC-${r.arac_id}`, fillId: `YK-${r.yakit_id}`, plaka: r.plaka || asset?.kod || `#${r.arac_id}`,
-          sayac_tipi: r.sayac_tipi === 'SMH' ? 'SMH' : 'KM', yakit_tarih: String(r.yakit_tarih || '').slice(0, 10),
+          sayac_tipi: r.sayac_tipi === 'SMH' ? 'SMH' : 'KM', yakit_tarih: isoDateTR(r.yakit_tarih),
           tip: r.tip, seviye: r.seviye,
           olculen_deger: r.olculen_deger != null ? Number(r.olculen_deger) : null,
           beklenen_esik: r.beklenen_esik != null ? Number(r.beklenen_esik) : null,
@@ -138,7 +138,7 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
       </ul>
       {reviewTarget && (
         <Suspense fallback={null}>
-          <LazyAnomalyReviewDrawer key={`${reviewTarget.anomali_id}-${reviewTarget.durum}`} anomaly={reviewTarget} open={Boolean(reviewTarget)} onClose={() => setReviewTarget(null)} />
+          <LazyAnomalyReviewDrawer key={reviewTarget.anomali_id} anomaly={reviewTarget} open={Boolean(reviewTarget)} onClose={() => setReviewTarget(null)} />
         </Suspense>
       )}
     </aside>

@@ -108,6 +108,7 @@ export async function deleteMaintEntryLive(bakimId) {
 export async function savePartLive({ mode = 'create', parcaId = null, form, asset, hasFinanceAccess = true }) {
   const aracNumId = Number(asset?.arac_id);
   if (!Number.isInteger(aracNumId) || aracNumId <= 0) return { ok: false, status: 400, code: 'VEHICLE_REQUIRED', message: 'Hedef varlık seçilmelidir.' };
+  if (asset?.durum === 'ARSIV') return { ok: false, status: 409, code: 'VEHICLE_ARCHIVED', message: 'Arşivlenmiş araca parça eklenemez veya güncellenemez.' };
   const sayacTipi = asset?.sayac_turu === 'SMH' ? 'SMH' : 'KM';
   const parcaAdi = String(form.parca_adi || '').trim();
   if (!parcaAdi) return { ok: false, status: 400, code: 'INVALID_PARCA_ADI', message: 'Parça adı zorunludur.' };

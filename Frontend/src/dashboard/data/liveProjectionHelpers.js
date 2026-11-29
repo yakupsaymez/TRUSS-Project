@@ -1,3 +1,4 @@
+import { isoDateTR } from './format.js';
 import {
   TR_REFERENCE_HUBS,
   SITE_CLUSTER_RADIUS_KM,
@@ -53,7 +54,7 @@ export function indexAnomaliesByYakit(anomRows = []) {
 }
 
 export function projectFuelFill({ y, prev, id, sayac_turu, guncel_sayac, hedef, fin, anomEntry }) {
-  const t = String(y.tarih).slice(0, 10);
+  const t = isoDateTR(y.tarih);
   const kmVal = Number(y.km || 0);
   const lit = Number(y.litre || 0);
   const delta = prev && kmVal > Number(prev.km || 0) ? kmVal - Number(prev.km || 0) : 0;

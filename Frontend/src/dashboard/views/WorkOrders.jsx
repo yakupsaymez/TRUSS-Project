@@ -180,7 +180,7 @@ export default function WorkOrders() {
               <LazyWoComposer key={prefill?._t || 'manual'} prefill={prefill} assets={scoped} onDone={done} />
             </Suspense>
           ) : sel ? (
-            <WoDetail key={`${sel.id}-${sel.durum}-${sel.kalemler.length}-${woTotal(sel)}`} wo={sel} asset={byId.get(sel.arac_id)} />
+            <WoDetail key={sel.id} wo={sel} asset={byId.get(sel.arac_id)} />
           ) : (
             <Panel code="WO.00" title="Emir seçin" sub="Soldan bir emir seçin ya da yeni emir açın">
               <p className="dx-hint">

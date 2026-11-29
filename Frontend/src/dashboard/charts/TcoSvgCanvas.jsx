@@ -33,10 +33,11 @@ export default function TcoSvgCanvas({
   const yb = lin(0, bt.max || 1, m.t + ph, m.t);
   const bDigits = bt.step < 1 ? 2 : bt.step < 10 ? 1 : 0;
 
-  const cur = series[active];
+  const cur = series[active] || { ym: '2026-01', yakit: 0, bakim: 0, toplam: 0, litre: 0, kullanim: 0, birim: 0, kmBirim: 0 };
   const linePath = (arr) => arr.map((s, i) => `${i ? 'L' : 'M'}${xc(i).toFixed(1)} ${yb(lineVal(s)).toFixed(1)}`).join(' ');
-  const crossY = finance ? yb(lineVal(cur)) : y(norm(cur));
-  const tagMonth = `${monthLabel(cur.ym)} ${cur.ym.slice(2, 4)}`;
+  const rawCrossY = finance ? yb(lineVal(cur)) : y(norm(cur));
+  const crossY = Number.isFinite(rawCrossY) ? rawCrossY : m.t + ph;
+  const tagMonth = `${monthLabel(cur.ym)} ${String(cur.ym || '2026-01').slice(2, 4)}`;
   const rightAxisTitle = meter === 'SMH' ? '₺/Saat' : '₺/KM';
 
   const onMove = (e) => {
@@ -89,8 +90,10 @@ export default function TcoSvgCanvas({
           const h = Math.max(0, base - y(norm(s)));
           return <rect key={`v${s.ym}`} x={x + 0.5} y={base - h} width={barW - 1} height={h} className={`c-vol ${i === active ? 'is-on' : ''}`} />;
         }
-        const hf = Math.max(0, base - y(s.yakit));
-        const hm = Math.max(0, y(s.yakit) - y(s.yakit + s.bakim));
+        const yakitVal = Number(s?.yakit) || 0;
+        const bakimVal = Number(s?.bakim) || 0;
+        const hf = Math.max(0, base - y(yakitVal));
+        const hm = Math.max(0, y(yakitVal) - y(yakitVal + bakimVal));
         return (
           <g key={`b${s.ym}`} className={i === active ? 'is-on' : ''}>
             <rect x={x} y={base - hf} width={barW} height={hf} className="c-fuel" />
@@ -105,9 +108,9 @@ export default function TcoSvgCanvas({
           </g>
         );
       })}
-      {finance && (
+      {finance && series.length > 0 && (
         <>
-          {single && <path d={linePath(fleet)} className="c-line c-line--ghost" />}
+          {single && fleet.length > 0 && <path d={linePath(fleet)} className="c-line c-line--ghost" />}
           <path d={linePath(series)} className="c-line" />
           {series.map((s, i) => (
             <rect key={`m${s.ym}`} x={xc(i) - 2.5} y={yb(lineVal(s)) - 2.5} width="5" height="5" className={`c-mark ${i === active ? 'is-on' : ''}`} />

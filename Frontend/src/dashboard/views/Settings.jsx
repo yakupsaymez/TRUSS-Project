@@ -49,10 +49,18 @@ export default function Settings() {
   });
   const [orgBanner, setOrgBanner] = useState(null);
   const [busy, setBusy] = useState(false);
+  const profDirtyRef = useRef(false);
+  const profUidRef = useRef(authUser?.user_id ?? null);
   const orgDirtyRef = useRef(false);
+  const orgKodRef = useRef(org.kod);
 
   useEffect(() => {
     if (!authUser) return;
+    if (profUidRef.current !== authUser.user_id) {
+      profUidRef.current = authUser.user_id;
+      profDirtyRef.current = false;
+    }
+    if (profDirtyRef.current) return;
     setProf({
       ad_soyad: authUser.ad_soyad || '',
       telefon: authUser.telefon || '',
@@ -63,6 +71,10 @@ export default function Settings() {
   }, [authUser?.user_id, authUser?.ad_soyad, authUser?.telefon, authUser?.email, authUser?.email_bildirim_aktif, authUser?.sms_bildirim_aktif]);
 
   useEffect(() => {
+    if (orgKodRef.current !== org.kod) {
+      orgKodRef.current = org.kod;
+      orgDirtyRef.current = false;
+    }
     if (orgDirtyRef.current) return;
     setOrgForm({
       unvan: org.unvan || '',
@@ -70,7 +82,12 @@ export default function Settings() {
       fatura_eposta: org.fatura_eposta || '',
       adres: org.adres || '',
     });
-  }, [org.unvan, org.vergi_no, org.fatura_eposta, org.adres]);
+  }, [org.kod, org.unvan, org.vergi_no, org.fatura_eposta, org.adres]);
+
+  const setProfField = (key, val) => {
+    profDirtyRef.current = true;
+    setProf((x) => ({ ...x, [key]: val }));
+  };
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -83,6 +100,7 @@ export default function Settings() {
       sms_bildirim_aktif: prof.sms_bildirim_aktif,
     });
     setBusy(false);
+    if (r.ok) profDirtyRef.current = false;
     toast(r);
   };
 
@@ -125,14 +143,14 @@ export default function Settings() {
       <div className="dx-grid2">
         <Panel code="SET.01" title="Canlı Kullanıcı Profili & Bildirimler" sub="PATCH /api/users/me · bildirim kanalları">
           <form className="dx-woform" onSubmit={saveProfile} noValidate>
-            <Field label="ad_soyad"><input name="ad_soyad" value={prof.ad_soyad} onChange={(e) => setProf((x) => ({ ...x, ad_soyad: e.target.value }))} /></Field>
-            <Field label="telefon"><input name="telefon" value={prof.telefon} placeholder="+90 5xx xxx xx xx" onChange={(e) => setProf((x) => ({ ...x, telefon: e.target.value }))} /></Field>
+            <Field label="ad_soyad"><input name="ad_soyad" value={prof.ad_soyad} onChange={(e) => setProfField('ad_soyad', e.target.value)} /></Field>
+            <Field label="telefon"><input name="telefon" value={prof.telefon} placeholder="+90 5xx xxx xx xx" onChange={(e) => setProfField('telefon', e.target.value)} /></Field>
             <Field label="eposta (JWT kilitli)" className="is-span"><input value={prof.eposta} readOnly /></Field>
             <div className="dx-field is-span">
               <span className="dx-field__l">bildirim_kanallari (E-posta / SMS)</span>
               <div className="dx-chips">
-                <Switch on={prof.email_bildirim_aktif} label="E-posta bildirimi" onChange={(v) => setProf((x) => ({ ...x, email_bildirim_aktif: v }))} />
-                <Switch on={prof.sms_bildirim_aktif} label="SMS bildirimi" onChange={(v) => setProf((x) => ({ ...x, sms_bildirim_aktif: v }))} />
+                <Switch on={prof.email_bildirim_aktif} label="E-posta bildirimi" onChange={(v) => setProfField('email_bildirim_aktif', v)} />
+                <Switch on={prof.sms_bildirim_aktif} label="SMS bildirimi" onChange={(v) => setProfField('sms_bildirim_aktif', v)} />
               </div>
             </div>
             <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-profile-btn">PROFİLİ KAYDET ↵</button></div>

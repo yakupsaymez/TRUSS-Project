@@ -39,6 +39,7 @@ export default function SettingsNotifMatrix() {
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
   const dirtyRef = useRef(false);
+  const uidRef = useRef(authUser?.user_id ?? null);
   const matrixRef = useRef(matrix);
 
   const applyMatrix = (next) => {
@@ -47,11 +48,15 @@ export default function SettingsNotifMatrix() {
   };
 
   useEffect(() => {
+    if (uidRef.current !== (authUser?.user_id ?? null)) {
+      uidRef.current = authUser?.user_id ?? null;
+      dirtyRef.current = false;
+    }
     if (storeNotifSettings && !dirtyRef.current) {
       applyMatrix(buildInitialMatrix(storeNotifSettings));
       setLoaded(true);
     }
-  }, [storeNotifSettings]);
+  }, [authUser?.user_id, storeNotifSettings]);
 
   useEffect(() => {
     if (storeNotifSettings || !liveReady) return undefined;

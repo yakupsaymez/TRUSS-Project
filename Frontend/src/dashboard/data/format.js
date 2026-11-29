@@ -29,11 +29,21 @@ function extractTrParts(raw) {
   return map.year ? map : null;
 }
 
-export const todayISO = (now = Date.now()) => {
-  const p = extractTrParts(now);
-  return p ? `${p.year}-${p.month}-${p.day}` : new Date(now + TR_OFFSET).toISOString().slice(0, 10);
-};
-export const todayIso = todayISO;
+const trYmdFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Istanbul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function todayIstanbulYmd(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(typeof now === 'number' ? now : String(now));
+  if (Number.isNaN(d.getTime())) return trYmdFmt.format(new Date());
+  return trYmdFmt.format(d);
+}
+
+export const todayISO = todayIstanbulYmd;
+export const todayIso = todayIstanbulYmd;
 
 export function isoDateTR(raw) {
   if (raw == null || raw === '') return '';
@@ -43,15 +53,27 @@ export function isoDateTR(raw) {
   return p ? `${p.year}-${p.month}-${p.day}` : s.slice(0, 10);
 }
 
+const fmtUtcYmd = (ms) => {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 export const parseDay = (iso) => Date.parse(`${isoDateTR(iso)}T00:00:00Z`);
 export const dayDiff = (from, to) => Math.round((parseDay(to) - parseDay(from)) / DAY);
-export const addDays = (iso, n) => new Date(parseDay(iso) + n * DAY).toISOString().slice(0, 10);
+export const addDays = (iso, n) => fmtUtcYmd(parseDay(iso) + n * DAY);
 
 export function clockTR(now = Date.now()) {
   const p = extractTrParts(now);
   if (p) return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}` };
-  const s = new Date(now + TR_OFFSET).toISOString();
-  return { date: s.slice(0, 10), time: s.slice(11, 19) };
+  const shifted = new Date((typeof now === 'number' ? now : Date.now()) + TR_OFFSET);
+  const pad = (v) => String(v).padStart(2, '0');
+  return {
+    date: fmtUtcYmd(shifted.getTime()),
+    time: `${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}`,
+  };
 }
 
 export const MONTHS = ['OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ', 'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA'];

@@ -16,7 +16,7 @@ const DOW = ['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'];
 const toneOf = (ev) => (ev.days < 0 ? 'sig' : ev.days <= 7 ? 'amb' : ev.days <= 30 ? 'amb2' : 'mute');
 const shiftMonth = (ym, k) => {
   const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + k, 1));
-  return d.toISOString().slice(0, 7);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 
 /** Pazartesi başlangıçlı 6×7 takvim ızgarası (UTC string aritmetiği → saat dilimi kayması yok). */

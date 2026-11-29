@@ -81,9 +81,9 @@ export async function fetchVehicleVaultDocs(aracNumId, { fin = false, signal } =
   }
 }
 
-export async function getVaultSignedAccess(belgeId, { indir = false } = {}) {
+export async function getVaultSignedAccess(belgeId, { indir = false, signal } = {}) {
   try {
-    const { data, status } = await api.get(`/belgeler/${Number(belgeId)}/erisim?indir=${indir ? '1' : '0'}`, { silent403: true });
+    const { data, status } = await api.get(`/belgeler/${Number(belgeId)}/erisim?indir=${indir ? '1' : '0'}`, { signal, silent403: true });
     const normalized = { ...data, erisim_url: toSameOriginLocalUrl(data?.erisim_url) };
     return okRes(status || 200, 'IMZALI_BAGLANTI', `${data.orijinal_ad} · ${data.expires_in || 300} sn geçerli imzalı bağlantı üretildi`, normalized);
   } catch (err) {

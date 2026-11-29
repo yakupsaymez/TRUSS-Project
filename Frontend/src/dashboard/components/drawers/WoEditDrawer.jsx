@@ -6,39 +6,49 @@ import { Field, Locked, Seg, Tag } from '../../shell/ui.jsx';
 import { COST_LABEL } from '../../data/derive.js';
 import { updateWorkOrderDetailedLive } from '../../data/workOrderMutations.js';
 
+const buildWoForm = (wo) => ({
+  baslik: wo?.baslik || '',
+  oncelik: wo?.oncelik || 'NORMAL',
+  durum: wo?.raw_durum === 'serviste' ? 'serviste' : 'acik',
+  servis_adi: wo?.servis_adi || '',
+  termin: wo?.termin || '',
+  aciklama: wo?.aciklama || '',
+  kalemler: (wo?.kalemler || []).map((k) => ({
+    kalem_id: k.kalem_id || k.id,
+    ad: k.ad || k.aciklama || '',
+    tur: k.tur || 'PARCA',
+    miktar: String(k.miktar ?? 1),
+    birim_fiyat: k.birim_fiyat != null ? String(k.birim_fiyat) : '',
+  })),
+});
+
 export default function WoEditDrawer({ open, wo, asset, onClose }) {
   const { role, finance, toast } = useDash();
-  const [form, setForm] = useState(() => ({
-    baslik: wo?.baslik || '',
-    oncelik: wo?.oncelik || 'NORMAL',
-    durum: wo?.raw_durum === 'serviste' ? 'serviste' : 'acik',
-    servis_adi: wo?.servis_adi || '',
-    termin: wo?.termin || '',
-    aciklama: wo?.aciklama || '',
-    kalemler: (wo?.kalemler || []).map((k) => ({
-      kalem_id: k.kalem_id || k.id,
-      ad: k.ad || k.aciklama || '',
-      tur: k.tur || 'PARCA',
-      miktar: String(k.miktar ?? 1),
-      birim_fiyat: k.birim_fiyat != null ? String(k.birim_fiyat) : '',
-    })),
-  }));
+  const [form, setForm] = useState(() => buildWoForm(wo));
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const woIdRef = useRef(wo?.id);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => { if (!busyRef.current) onClose?.(); }, [onClose]);
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
+    if (woIdRef.current !== wo?.id) {
+      woIdRef.current = wo?.id;
+      dirtyRef.current = false;
+    }
+    if (!dirtyRef.current && wo) setForm(buildWoForm(wo));
     const t = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
-  }, [open]);
+  }, [open, wo]);
 
-  const onPatch = (patch) => { setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
+  const onPatch = (patch) => { dirtyRef.current = true; setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
   const updateItem = (idx, patch) => {
+    dirtyRef.current = true;
     setErrBanner(null);
     setForm((f) => ({
       ...f,
@@ -46,12 +56,14 @@ export default function WoEditDrawer({ open, wo, asset, onClose }) {
     }));
   };
   const addItemRow = () => {
+    dirtyRef.current = true;
     setForm((f) => ({
       ...f,
       kalemler: [...f.kalemler, { kalem_id: `KLM-${Date.now().toString(36).toUpperCase()}-${f.kalemler.length + 1}`, ad: '', tur: 'PARCA', miktar: '1', birim_fiyat: '' }],
     }));
   };
   const removeItemRow = (idx) => {
+    dirtyRef.current = true;
     setForm((f) => ({ ...f, kalemler: f.kalemler.filter((_, i) => i !== idx) }));
   };
 
@@ -63,6 +75,7 @@ export default function WoEditDrawer({ open, wo, asset, onClose }) {
       const r = await updateWorkOrderDetailedLive(role, wo, form);
       toast(r);
       if (!r.ok) { setErrBanner(r); return; }
+      dirtyRef.current = false;
       onClose?.();
     } finally { busyRef.current = false; setBusy(false); }
   };

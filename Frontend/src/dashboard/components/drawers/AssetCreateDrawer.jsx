@@ -42,6 +42,7 @@ export default function AssetCreateDrawer({ open, onClose, onCreated }) {
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
   const panelRef = useRef(null);
 
   const safeClose = useCallback(() => {
@@ -51,19 +52,19 @@ export default function AssetCreateDrawer({ open, onClose, onCreated }) {
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
     const ctrl = new AbortController();
     const focusTimer = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     fetchKategoriler(ctrl.signal)
       .then((kategoriler) => {
         if (ctrl.signal.aborted) return;
         setCatalog((c) => ({ ...c, kategoriler }));
-        if (kategoriler[0]) {
+        if (kategoriler[0] && !dirtyRef.current) {
           const first = kategoriler[0];
           const nextTip = inferSayacTipi({ kategoriAd: first.ad, kategoriSlug: first.slug });
-          setForm((f) => (f.kategori_id ? f : { ...f, kategori_id: String(first.kategori_id), kategori: first.ad, sayac_tipi: nextTip }));
+          setForm((f) => (dirtyRef.current || f.kategori_id ? f : { ...f, kategori_id: String(first.kategori_id), kategori: first.ad, sayac_tipi: nextTip }));
           fetchMarkalar(first.kategori_id, ctrl.signal)
-            .then((markalar) => { if (!ctrl.signal.aborted) setCatalog((c) => ({ ...c, markalar })); })
+            .then((markalar) => { if (!ctrl.signal.aborted && !dirtyRef.current) setCatalog((c) => ({ ...c, markalar })); })
             .catch(() => null);
         }
       })
@@ -75,6 +76,7 @@ export default function AssetCreateDrawer({ open, onClose, onCreated }) {
   }, [open]);
 
   const onPatch = (patch) => {
+    dirtyRef.current = true;
     setErrBanner(null);
     setForm((f) => ({ ...f, ...patch }));
   };

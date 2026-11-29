@@ -34,11 +34,16 @@ export default function PartFormDrawer({ open, mode = 'create', assets = [], loc
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const dirtyRef = useRef(false);
   const panelRef = useRef(null);
 
   const selectedAsset = useMemo(
-    () => lockedAsset || part?.asset || writable.find((a) => String(a.arac_id) === String(form.arac_id)) || defAsset,
-    [lockedAsset, part?.asset, writable, form.arac_id, defAsset]
+    () => lockedAsset || assets.find((a) => String(a.arac_id) === String(form.arac_id)) || part?.asset || defAsset,
+    [lockedAsset, assets, part?.asset, form.arac_id, defAsset]
+  );
+  const selectOptions = useMemo(
+    () => (selectedAsset && !writable.some((a) => a.arac_id === selectedAsset.arac_id) ? [selectedAsset, ...writable] : writable),
+    [selectedAsset, writable]
   );
   const sayacTipi = selectedAsset?.sayac_turu === 'SMH' ? 'SMH' : 'KM';
 
@@ -46,12 +51,12 @@ export default function PartFormDrawer({ open, mode = 'create', assets = [], loc
   useOverlayStack(open, safeClose, { lockScroll: true });
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { dirtyRef.current = false; return undefined; }
     const t = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
   }, [open]);
 
-  const onPatch = (patch) => { setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
+  const onPatch = (patch) => { dirtyRef.current = true; setErrBanner(null); setForm((f) => ({ ...f, ...patch })); };
   const onSelectVehicle = (nextId) => {
     const nextA = writable.find((a) => String(a.arac_id) === String(nextId));
     onPatch({
@@ -101,7 +106,7 @@ export default function PartFormDrawer({ open, mode = 'create', assets = [], loc
           {!lockedAsset && mode === 'create' && (
             <Field label="Hedef varlık">
               <select value={selectedAsset?.arac_id ? String(selectedAsset.arac_id) : ''} disabled={busy} onChange={(e) => onSelectVehicle(e.target.value)} data-testid="select-part-vehicle">
-                {writable.map((a) => <option key={a.arac_id} value={String(a.arac_id)}>{a.kod} · {a.marka_model} ({a.sayac_turu}: {nf(a.guncel_sayac)})</option>)}
+                {selectOptions.map((a) => <option key={a.arac_id} value={String(a.arac_id)}>{a.kod} · {a.marka_model} ({a.sayac_turu}: {nf(a.guncel_sayac)})</option>)}
               </select>
             </Field>
           )}
