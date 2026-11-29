@@ -1,19 +1,61 @@
 const pool = require('../db');
 const AppError = require('../utils/AppError');
 
+const CHECK_COLS = [
+  'lastik_durumu', 'fren_durumu', 'aydinlatma_durumu', 'sivi_sizinti_durumu',
+  'kaporta_cam_durumu', 'guvenlik_ekipman_durumu', 'evrak_ruhsat_durumu', 'kabin_temizlik_durumu',
+];
+
 const isMgr = (a) => a?.role === 'SYSTEM_ADMIN' || a?.role === 'FLEET_MANAGER';
+
+const canManagerReadHandover = (actor) => {
+  if (actor?.role === 'SYSTEM_ADMIN') return true;
+  if (actor?.role !== 'FLEET_MANAGER') return false;
+  const y = actor.yetkiler && typeof actor.yetkiler === 'object' && !Array.isArray(actor.yetkiler) ? actor.yetkiler : {};
+  return !(y.zimmet === false && y.envanter === false && y.bakim === false);
+};
 
 const assertActor = (actor) => {
   if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (!actor.org_id) {
-    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (isMgr(actor) && !canManagerReadHandover(actor)) {
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Zimmet ve muayene kayıtlarını okuma yetkiniz bulunmamaktadır.');
+  }
+  if (!isMgr(actor) && actor.role !== 'DRIVER') {
+    throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yetkiniz bulunmamaktadır.');
   }
 };
 
-const formatInspectionRow = (r) => ({
-  ...r,
-  sayac_degeri: r.sayac_degeri !== null && r.sayac_degeri !== undefined ? Number(r.sayac_degeri) : null,
-});
+const loadDocsByMuayeneIds = async (muayeneIds) => {
+  const docMap = new Map();
+  if (!Array.isArray(muayeneIds) || muayeneIds.length === 0) return docMap;
+  const docRes = await pool.query(
+    `SELECT belge_id, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, olusturma_tarihi
+     FROM belge_kasasi
+     WHERE varlik_tipi = 'zimmet' AND varlik_id = ANY($1::int[]) AND durum = 'aktif'
+     ORDER BY olusturma_tarihi ASC, belge_id ASC`,
+    [muayeneIds]
+  );
+  for (const d of docRes.rows) {
+    const arr = docMap.get(d.varlik_id) || [];
+    arr.push(d);
+    docMap.set(d.varlik_id, arr);
+  }
+  return docMap;
+};
+
+const formatInspectionRow = (r, belgeler = []) => {
+  const kusurluKalemler = CHECK_COLS.filter((c) => r[c] === 'KUSURLU' || r[c] === 'KRITIK');
+  return {
+    ...r,
+    muayene_turu: r.muayene_tipi,
+    sayac_degeri: r.sayac_degeri !== null && r.sayac_degeri !== undefined ? Number(r.sayac_degeri) : null,
+    is_emri_id: r.olusmus_is_emri_id || null,
+    kusur_sayisi: kusurluKalemler.length,
+    foto_sayisi: belgeler.length,
+    belgeler,
+  };
+};
 
 const listZimmetler = async (actor, filters = {}) => {
   assertActor(actor);
@@ -59,13 +101,7 @@ const listZimmetler = async (actor, filters = {}) => {
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset]
     ),
-    pool.query(
-      `SELECT COUNT(*)::int AS toplam
-       FROM arac_sofor_atamalari asa
-       INNER JOIN araclar a ON a.arac_id = asa.arac_id
-       WHERE ${whereClause}`,
-      params
-    ),
+    pool.query(`SELECT COUNT(*)::int AS toplam FROM arac_sofor_atamalari asa INNER JOIN araclar a ON a.arac_id = asa.arac_id WHERE ${whereClause}`, params),
     pool.query(
       `SELECT COUNT(*)::int AS toplam,
               COUNT(*) FILTER (WHERE asa.aktif = TRUE)::int AS aktif_sayisi,
@@ -84,20 +120,21 @@ const listZimmetler = async (actor, filters = {}) => {
   const inspMap = new Map();
   if (atamaIds.length > 0) {
     const inspRes = await pool.query(
-      `SELECT zm.muayene_id, zm.atama_id, zm.muayene_tipi, zm.muayene_tarihi::text AS muayene_tarihi,
-              zm.sayac_degeri, zm.genel_sonuc, zm.olusmus_is_emri_id, zm.yapan_user_id, zm.olusturma_tarihi,
-              zm.lastik_durumu, zm.fren_durumu, zm.aydinlatma_durumu, zm.sivi_sizinti_durumu,
-              zm.kaporta_cam_durumu, zm.guvenlik_ekipman_durumu, zm.evrak_ruhsat_durumu, zm.kabin_temizlik_durumu, zm.notlar,
-              (SELECT COUNT(*)::int FROM belge_kasasi bk WHERE bk.varlik_tipi = 'zimmet' AND bk.varlik_id = zm.muayene_id AND bk.durum = 'AKTIF') AS foto_sayisi,
-              yu.ad_soyad AS yapan_ad_soyad
+      `SELECT zm.*, zm.muayene_tarihi::text AS muayene_tarihi,
+              yu.ad_soyad AS yapan_ad_soyad,
+              ie.durum AS is_emri_durum, ie.oncelik AS is_emri_oncelik, ie.baslik AS is_emri_baslik
        FROM zimmet_muayeneleri zm
        LEFT JOIN users yu ON yu.user_id = zm.yapan_user_id
-       WHERE zm.atama_id = ANY($1::int[])`,
+       LEFT JOIN is_emirleri ie ON ie.is_emri_id = zm.olusmus_is_emri_id
+       WHERE zm.atama_id = ANY($1::int[])
+       ORDER BY zm.muayene_tarihi ASC, zm.muayene_id ASC`,
       [atamaIds]
     );
+    const docMap = await loadDocsByMuayeneIds(inspRes.rows.map((m) => m.muayene_id));
     for (const m of inspRes.rows) {
-      const entry = inspMap.get(m.atama_id) || { teslim_alma: null, teslim_etme: null };
-      const formatted = formatInspectionRow(m);
+      const entry = inspMap.get(m.atama_id) || { teslim_alma: null, teslim_etme: null, muayeneler: [] };
+      const formatted = formatInspectionRow(m, docMap.get(m.muayene_id) || []);
+      entry.muayeneler.push(formatted);
       if (m.muayene_tipi === 'TESLIM_ALMA') entry.teslim_alma = formatted;
       else if (m.muayene_tipi === 'TESLIM_ETME') entry.teslim_etme = formatted;
       inspMap.set(m.atama_id, entry);
@@ -105,8 +142,8 @@ const listZimmetler = async (actor, filters = {}) => {
   }
 
   const zimmetler = listRes.rows.map((row) => {
-    const pair = inspMap.get(row.atama_id) || { teslim_alma: null, teslim_etme: null };
-    return { ...row, teslim_alma: pair.teslim_alma, teslim_etme: pair.teslim_etme };
+    const pair = inspMap.get(row.atama_id) || { teslim_alma: null, teslim_etme: null, muayeneler: [] };
+    return { ...row, teslim_alma: pair.teslim_alma, teslim_etme: pair.teslim_etme, muayeneler: pair.muayeneler };
   });
 
   return {
@@ -132,13 +169,13 @@ const getZimmetDetail = async (actor, atamaId) => {
   if (res.rowCount === 0) throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
   const zimmet = res.rows[0];
   if (!isMgr(actor) && Number(zimmet.sofor_user_id) !== Number(actor.user_id)) {
-    throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu zimmet kaydına erişim yetkiniz yoktur.');
+    throw new AppError(403, 'FORBIDDEN_ASSIGNMENT_ACCESS', 'Bu zimmet kaydına erişim yetkiniz yoktur.');
   }
 
   const inspRes = await pool.query(
     `SELECT zm.*, zm.muayene_tarihi::text AS muayene_tarihi,
             yu.ad_soyad AS yapan_ad_soyad,
-            ie.durum AS is_emri_durum, ie.oncelik AS is_emri_oncelik
+            ie.durum AS is_emri_durum, ie.oncelik AS is_emri_oncelik, ie.baslik AS is_emri_baslik
      FROM zimmet_muayeneleri zm
      LEFT JOIN users yu ON yu.user_id = zm.yapan_user_id
      LEFT JOIN is_emirleri ie ON ie.is_emri_id = zm.olusmus_is_emri_id
@@ -147,27 +184,8 @@ const getZimmetDetail = async (actor, atamaId) => {
     [atamaId]
   );
 
-  const muayeneIds = inspRes.rows.map((m) => m.muayene_id);
-  const docMap = new Map();
-  if (muayeneIds.length > 0) {
-    const docRes = await pool.query(
-      `SELECT belge_id, varlik_id, nesne_anahtari, orijinal_ad, mime_tipi, boyut_bayt, olusturma_tarihi
-       FROM belge_kasasi
-       WHERE varlik_tipi = 'zimmet' AND varlik_id = ANY($1::int[]) AND durum = 'aktif'
-       ORDER BY olusturma_tarihi ASC, belge_id ASC`,
-      [muayeneIds]
-    );
-    for (const d of docRes.rows) {
-      const arr = docMap.get(d.varlik_id) || [];
-      arr.push(d);
-      docMap.set(d.varlik_id, arr);
-    }
-  }
-
-  const muayeneler = inspRes.rows.map((m) => ({
-    ...formatInspectionRow(m),
-    belgeler: docMap.get(m.muayene_id) || [],
-  }));
+  const docMap = await loadDocsByMuayeneIds(inspRes.rows.map((m) => m.muayene_id));
+  const muayeneler = inspRes.rows.map((m) => formatInspectionRow(m, docMap.get(m.muayene_id) || []));
   const teslimAlma = muayeneler.find((m) => m.muayene_tipi === 'TESLIM_ALMA') || null;
   const teslimEtme = muayeneler.find((m) => m.muayene_tipi === 'TESLIM_ETME') || null;
 

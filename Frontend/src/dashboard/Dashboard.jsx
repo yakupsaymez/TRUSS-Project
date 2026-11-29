@@ -31,17 +31,17 @@ const COMPONENTS = { '': Overview, filo: Fleet, harita: FieldMap, hareketler: Mo
  */
 export default function Dashboard({ path, navigate }) {
   const sub = path.replace(/^\/app\/?/, '').split('/')[0];
-  const view = VIEWS.find((v) => v.key === sub) || VIEWS[0];
-  const View = COMPONENTS[view.key];
-  const theme = 'night';
-  const setTheme = useCallback(() => {}, []);
   const authUser = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const logoutAuth = useAuthStore((s) => s.logout);
+  const roleId = authUser?.role || 'FLEET_MANAGER';
+  const rawView = VIEWS.find((v) => v.key === sub) || VIEWS[0];
+  const view = roleId === 'DRIVER' && rawView.key === 'ekip' ? VIEWS[0] : rawView;
+  const View = COMPONENTS[view.key];
+  const theme = 'night';
+  const setTheme = useCallback(() => {}, []);
 
   const retryLoad = useLiveCommandData(authUser, token, navigate);
-
-  const roleId = authUser?.role || 'FLEET_MANAGER';
   const finance = resolveHasFinanceAccess(authUser);
   const role = useMemo(() => {
     const base = makeRole(roleId, finance, authUser?.yetkiler);

@@ -53,7 +53,7 @@ function DossierBody({ a, S, state, onClose }) {
         {tab === 'sayac' && <MeterTab a={active} onHistorySaved={reloadHistory} />}
         {tab === 'zimmet' && (
           <Suspense fallback={null}>
-            <LazyInspectTab a={active} />
+            <LazyInspectTab a={active} vaultDocs={vaultDocs} onHistorySaved={reloadHistory} />
           </Suspense>
         )}
         {tab === 'kasa' && (

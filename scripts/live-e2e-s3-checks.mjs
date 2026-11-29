@@ -279,7 +279,7 @@ export async function runFazS3FinalChecks({ browser, feOrigin, pool, resetAllRat
   assert.equal(drvFleetTxt.includes('34 TRS 101'), true);
   assert.equal(/33 TRS 202|06 TRS 601|16 ORB/.test(drvFleetTxt), false, 'DRIVER yalniz kendi zimmetli aracini gormeli');
 
-  for (const [idx, path] of [['05', '/app/is-emirleri'], ['06', '/app/takvim'], ['07', '/app/ekip'], ['08', '/app/talepler'], ['09', '/app/ayarlar']]) {
+  for (const [idx, path] of [['05', '/app/is-emirleri'], ['06', '/app/takvim'], ['08', '/app/talepler'], ['09', '/app/ayarlar']]) {
     await clickRailTab(drvTab, idx, path);
   }
   assert.equal(drvTab.requests.some((u) => u.includes('/api/admin/')), false, 'DRIVER yetkisiz /api/admin uclarini cagirmamali');

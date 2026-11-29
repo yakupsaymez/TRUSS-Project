@@ -30,7 +30,7 @@ const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) =
   if (!arac.org_id) throw new AppError(422, 'ORG_REQUIRED', 'Belge yüklemek için aracın organizasyonu tanımlı olmalıdır.');
   assertNotArchivedDoc(arac, 'yüklenemez');
 
-  if ((varlikTipi === 'yakit' || varlikTipi === 'bakim') && !hasPermission(actor, varlikTipi)) {
+  if ((varlikTipi === 'yakit' || varlikTipi === 'bakim' || (varlikTipi === 'zimmet' && isMgr(actor))) && !hasPermission(actor, varlikTipi)) {
     throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${varlikTipi}' yetkiniz bulunmamaktadır.`);
   }
   const varlikId = input.varlik_id ? Number(input.varlik_id) : null;
@@ -153,8 +153,8 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
     }
   } else if (varlikTipi === 'is_emri' && actor.role === 'DRIVER' && parent.durum !== 'acik') {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Şoförler yalnızca açık iş emirlerine belge bağlayabilir.');
-  } else if (varlikTipi === 'zimmet' && !isMgr(actor) && Number(parent.sofor_user_id) !== Number(actor.user_id)) {
-    throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu zimmet muayenesine görsel bağlama yetkiniz yoktur.');
+  } else if (varlikTipi === 'zimmet' && ((isMgr(actor) && !hasPermission(actor, 'zimmet')) || (!isMgr(actor) && Number(parent.sofor_user_id) !== Number(actor.user_id)))) {
+    throw new AppError(403, isMgr(actor) ? 'FORBIDDEN_PERMISSION' : 'FORBIDDEN_ROLE', 'Bu zimmet muayenesine görsel bağlama yetkiniz yoktur.');
   } else if (varlikTipi !== 'is_emri' && varlikTipi !== 'zimmet' && !isMgr(actor) && (!hasPermission(actor, varlikTipi) || Number(parent.olusturan_user_id) !== Number(actor.user_id))) {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu kayda belge bağlama yetkiniz yoktur.');
   }

@@ -11,7 +11,10 @@ import { fold } from '../../lib/rand.js';
 
 /** Sol mekanik ray (mobilde alt sekme şeridi). */
 export function Rail({ openTickets }) {
-  const { view, go, navigate } = useDash();
+  const { view, go, navigate, user, role } = useDash();
+  const isDriver = user?.rol === 'DRIVER' || role?.rol === 'DRIVER';
+  const visibleViews = isDriver ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS;
+  useEffect(() => { if (isDriver && (view.key === 'ekip' || view.key === 'team')) go(''); }, [isDriver, view.key, go]);
   return (
     <nav className="dx-rail db-rail" aria-label="Komuta görünümleri">
       <a
@@ -27,7 +30,7 @@ export function Rail({ openTickets }) {
         <span className="dx-rail__word">TRUSS</span>
       </a>
       <ul className="dx-rail__list">
-        {VIEWS.map((v) => (
+        {visibleViews.map((v) => (
           <li key={v.idx}>
             <a
               href={v.key ? `/app/${v.key}` : '/app'}
@@ -93,7 +96,7 @@ function PaletteBox({ onClose }) {
       setTimeout(() => window.dispatchEvent(new CustomEvent('truss:open-ticket-composer')), 60);
     };
     const base = [
-      ...VIEWS.map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
+      ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-wo', t: 'Yeni iş emri aç', hint: 'POST /api/is-emirleri', run: () => compose({}) },
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
       ...(unread.length > 0

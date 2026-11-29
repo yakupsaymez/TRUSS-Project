@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Delta, Locked } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
@@ -12,8 +12,22 @@ import WearMicrometer from '../charts/WearMicrometer.jsx';
 import Spark from '../charts/Spark.jsx';
 import ReadinessPulse from '../charts/ReadinessPulse.jsx';
 
-/** /app — Genel Bakış & Analitik: KPI cetveli + 3 istatistik enstrümanı (BUG-18 & BUG-19 hizalı). */
+const LazyDriverFieldCockpit = lazy(() => import('./overview/DriverFieldCockpit.jsx'));
+
+/** /app — Genel Bakış & Analitik (DRIVER rolünde ADD-24 Saha Kokpiti). */
 export default function Overview() {
+  const { role, user } = useDash();
+  if (user?.rol === 'DRIVER' || role.rol === 'DRIVER') {
+    return (
+      <Suspense fallback={null}>
+        <LazyDriverFieldCockpit />
+      </Suspense>
+    );
+  }
+  return <ManagerOverview />;
+}
+
+function ManagerOverview() {
   const { role, finance, openTickets } = useDash();
   const S = useStore((s) => s);
   const assets = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);

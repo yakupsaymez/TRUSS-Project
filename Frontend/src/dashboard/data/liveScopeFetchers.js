@@ -98,7 +98,7 @@ async function loadParcalar(cache, cfg) {
 }
 
 async function loadZimmetler(cache, cfg) {
-  const d = await getSlice('/zimmetler', cfg);
+  const d = await getSlice('/zimmetler', cfg, { allowForbidden: true });
   cache.zimmetler = d?.zimmetler || [];
 }
 

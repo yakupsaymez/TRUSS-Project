@@ -89,7 +89,7 @@ const createWorkOrderTx = async (client, actor, input, options = {}) => {
   await assertOpenWorkOrderLocksTx(client, { orgId: arac.org_id, aracId, parcaId, kaynakBelgeAnahtari });
 
   const canFinance = !isDriver && hasFinanceAccess(actor);
-  const kalemler = !isDriver && input.kalemler !== undefined ? normalizeWorkOrderItems(input.kalemler, [], canFinance) : [];
+  const kalemler = Array.isArray(options.trustedKalemler) ? options.trustedKalemler : (!isDriver && input.kalemler !== undefined ? normalizeWorkOrderItems(input.kalemler, [], canFinance) : []);
   const servisAdi = isDriver ? null : cleanStr(input.servis_adi ?? input.atanan, 120);
   const tahminiMaliyet = isDriver
     ? null

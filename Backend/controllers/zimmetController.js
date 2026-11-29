@@ -1,12 +1,11 @@
 const Joi = require('joi');
 const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
-const { logAuditEvent } = require('../services/auditService');
+const { extractClientIp } = require('../services/auditService');
 const { vaultKeyJoiField } = require('../utils/docVaultSchema');
 const { listZimmetler, getZimmetDetail } = require('../services/handoverQueryService');
 const { recordHandoverInspectionTx } = require('../services/handoverWriteService');
-
-const DURUM = Joi.string().valid('OK', 'KUSURLU', 'KRITIK').default('OK');
+const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 
 const listQuerySchema = Joi.object({
   arac_id: Joi.number().integer().positive().allow('', null).optional(),
@@ -16,16 +15,24 @@ const listQuerySchema = Joi.object({
   offset: Joi.number().integer().min(0).default(0),
 });
 
-const inspectionSchema = Joi.object({
-  muayene_tipi: Joi.string().valid('TESLIM_ALMA', 'TESLIM_ETME').required(),
-  muayene_tarihi: Joi.alternatives().try(Joi.string().trim().min(10).max(32), Joi.date()).required(),
-  sayac_degeri: Joi.number().min(0).max(2147483647).required(),
-  genel_sonuc: Joi.string().valid('TEMIZ', 'KUSURLU', 'KRITIK').optional(),
-  lastik_durumu: DURUM, fren_durumu: DURUM, aydinlatma_durumu: DURUM, sivi_sizinti_durumu: DURUM,
-  kaporta_cam_durumu: DURUM, guvenlik_ekipman_durumu: DURUM, evrak_ruhsat_durumu: DURUM, kabin_temizlik_durumu: DURUM,
+const inspectionBodySchema = Joi.object({
+  muayene_tipi: Joi.any().optional(),
+  muayene_turu: Joi.any().optional(),
+  muayene_tarihi: Joi.any().optional(),
+  sayac_degeri: Joi.any().optional(),
+  genel_sonuc: Joi.any().optional(),
+  lastik_durumu: Joi.any().optional(),
+  fren_durumu: Joi.any().optional(),
+  aydinlatma_durumu: Joi.any().optional(),
+  sivi_sizinti_durumu: Joi.any().optional(),
+  kaporta_cam_durumu: Joi.any().optional(),
+  guvenlik_ekipman_durumu: Joi.any().optional(),
+  evrak_ruhsat_durumu: Joi.any().optional(),
+  kabin_temizlik_durumu: Joi.any().optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
   belge_anahtarlari: Joi.array().items(vaultKeyJoiField).optional(),
   kapat_zimmet: Joi.boolean().default(false),
+  otomatik_is_emri: Joi.boolean().default(true),
 });
 
 const parseAtamaId = (raw) => {
@@ -36,6 +43,8 @@ const parseAtamaId = (raw) => {
 
 const handleError = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
   return res.status(500).json({ message: 'Sunucu hatası' });
 };
@@ -57,19 +66,21 @@ const createMuayene = async (req, res) => {
   try { atamaId = parseAtamaId(req.params.atama_id); }
   catch (err) { return handleError(res, err, 'Zimmet muayene'); }
 
-  const { error, value } = inspectionSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
+  const { error, value } = inspectionBodySchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) {
     const d = error.details[0];
     if (d?.type === 'belge.presigned') return res.status(400).json({ code: 'PRESIGNED_URL_FORBIDDEN', message: d.message });
     return res.status(400).json({ message: d.message });
   }
   try {
-    const out = await withTransaction((client) => recordHandoverInspectionTx(client, req.user, { ...value, atamaId }));
-    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
-    if (out.woAuditCtx) await logAuditEvent(req, out.woAuditCtx);
+    const ipAdresi = extractClientIp(req);
+    const out = await withTransaction((client) => recordHandoverInspectionTx(client, req.user, { ...value, atamaId, ipAdresi }));
     return res.status(201).json({
       message: 'Zimmet muayenesi kaydedildi.',
-      muayene: out.row, is_emri: out.is_emri, assignment: out.assignment,
+      muayene_id: out.row.muayene_id,
+      muayene: out.row,
+      is_emri: out.is_emri,
+      assignment: out.assignment,
     });
   } catch (err) { return handleError(res, err, 'Zimmet muayene'); }
 };

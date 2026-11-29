@@ -56,12 +56,13 @@ export function useDossierHistory(asset, { finance = false } = {}) {
     setError(null);
 
     try {
-      const [yRes, bRes, pRes, mRes, dRes] = await Promise.all([
+      const [yRes, bRes, pRes, mRes, dRes, zRes] = await Promise.all([
         api.get(`/yakitlar/arac/${aracNumId}`, cfg),
         api.get(`/bakimlar/arac/${aracNumId}`, cfg),
         api.get(`/parcalar/arac/${aracNumId}`, cfg),
         api.get(`/araclar/${aracNumId}/sayac-gecmisi?limit=500`, cfg),
         api.get(`/belgeler?arac_id=${aracNumId}&limit=200`, cfg),
+        api.get(`/zimmetler?arac_id=${aracNumId}&limit=100`, cfg).catch(() => ({ data: { zimmetler: [] } })),
       ]);
       if (ctrl.signal.aborted || seq !== reqSeqRef.current) return;
 
@@ -72,6 +73,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
         parcaRows: Array.isArray(pRes.data?.parcalar) ? pRes.data.parcalar : [],
         meterRows: Array.isArray(mRes.data?.okumalar) ? mRes.data.okumalar : [],
         docRows: Array.isArray(dRes.data?.belgeler) ? dRes.data.belgeler : [],
+        zimmetRows: Array.isArray(zRes.data?.zimmetler) ? zRes.data.zimmetler : [],
       });
       setLoading(false);
     } catch (err) {
@@ -165,7 +167,7 @@ export function useDossierHistory(asset, { finance = false } = {}) {
       .sort((x, y) => x.tarih.localeCompare(y.tarih) || x.deger - y.deger);
 
     return {
-      enrichedAsset: { ...asset, dolumlar, bakim_gecmisi, parca_takip, okumalar },
+      enrichedAsset: { ...asset, dolumlar, bakim_gecmisi, parca_takip, okumalar, zimmet_rows: snap.zimmetRows },
       vaultDocs: adaptRawVaultRows(snap.docRows, finance),
     };
   }, [asset, snap, finance]);

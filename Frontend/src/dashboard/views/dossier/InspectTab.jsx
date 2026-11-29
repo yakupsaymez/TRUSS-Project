@@ -1,152 +1,182 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDash } from '../../shell/context.js';
+import { Tag } from '../../shell/ui.jsx';
 import { fmtDate, nf } from '../../data/format.js';
-import { defaultTermin } from '../../data/api.js';
 import { can } from '../../data/rbac.js';
+import { getVaultSignedAccess } from '../../data/vaultClient.js';
+import InspectBlueprintSvg from '../../components/dossier/InspectBlueprintSvg.jsx';
+import {
+  INSPECTION_ITEMS, adaptZimmetRowsForAsset, canRecordInspection, fetchAssetHandoversLive,
+} from '../../components/dossier/inspectionClient.js';
 
-const sevTone = { AĞIR: 'sig', ORTA: 'amb', HAFİF: 'mute' };
+const LazyInspectionDrawer = lazy(() => import('../../components/drawers/InspectionComposerDrawer.jsx'));
+const STATE_TONE = { OK: 'ok', KUSURLU: 'amb', KRITIK: 'sig' };
+const STATE_TEXT = { OK: 'SAĞLAM', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK' };
 
-function Blueprint({ machine, defects }) {
-  return (
-    <svg viewBox="0 0 200 300" className="dx-bp" role="img" aria-label="Üstten teknik görünüş ve kusur işaretleri">
-      <defs>
-        <pattern id="bpgrid" width="10" height="10" patternUnits="userSpaceOnUse">
-          <path d="M10 0 H0 V10" className="bp-grid" />
-        </pattern>
-      </defs>
-      <rect width="200" height="300" fill="url(#bpgrid)" />
-      {machine ? (
-        <g className="bp-body">
-          <rect x="22" y="120" width="34" height="150" />
-          <rect x="144" y="120" width="34" height="150" />
-          <rect x="52" y="130" width="96" height="120" />
-          <rect x="60" y="138" width="44" height="50" />
-          <rect x="80" y="252" width="40" height="26" />
-          <path d="M100 130 L100 60 M92 130 L92 64 M108 130 L108 64" />
-          <path d="M80 18 H120 L114 52 H86 Z" />
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-            <line key={i} x1="22" x2="56" y1={130 + i * 20} y2={130 + i * 20} />
-          ))}
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-            <line key={`r${i}`} x1="144" x2="178" y1={130 + i * 20} y2={130 + i * 20} />
-          ))}
-        </g>
-      ) : (
-        <g className="bp-body">
-          <path d="M48 14 H152 L160 34 V88 H40 V34 Z" />
-          <rect x="56" y="40" width="88" height="34" />
-          <rect x="36" y="94" width="128" height="196" />
-          <line x1="36" x2="164" y1="140" y2="140" />
-          <line x1="36" x2="164" y1="190" y2="190" />
-          <line x1="36" x2="164" y1="240" y2="240" />
-          {[
-            [24, 48],
-            [164, 48],
-            [24, 200],
-            [164, 200],
-            [24, 240],
-            [164, 240],
-          ].map(([x, y]) => (
-            <rect key={`${x}${y}`} x={x} y={y} width="12" height="30" />
-          ))}
-        </g>
-      )}
-      <text x="6" y="294" className="bp-t">
-        ÜST GÖRÜNÜŞ · ÖLÇEKSİZ
-      </text>
-      {defects.map((d, i) => (
-        <g key={i} className={`bp-mk is-${sevTone[d.seviye]}`} transform={`translate(${d.x * 200} ${d.y * 300})`}>
-          <circle r="9" />
-          <text y="3.5" textAnchor="middle">
-            {i + 1}
-          </text>
-        </g>
-      ))}
-    </svg>
+export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null }) {
+  const { role, user, compose, go, closeVehicle, toast } = useDash();
+  const isMachine = a.sayac_turu === 'SMH' || a.tip !== 'ARAC';
+  const [fallbackRows, setFallbackRows] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selId, setSelId] = useState(null);
+  const [signedUrls, setSignedUrls] = useState({});
+
+  useEffect(() => {
+    if (Array.isArray(a.zimmet_rows)) return undefined;
+    const ctrl = new AbortController();
+    fetchAssetHandoversLive(a.arac_id, ctrl.signal).then((rows) => { if (!ctrl.signal.aborted) setFallbackRows(rows); }).catch(() => null);
+    return () => ctrl.abort();
+  }, [a.arac_id, a.zimmet_rows]);
+
+  const { activeAssignment, inspections } = useMemo(
+    () => adaptZimmetRowsForAsset(a.zimmet_rows ?? fallbackRows ?? [], isMachine),
+    [a.zimmet_rows, fallbackRows, isMachine]
   );
-}
 
-export default function InspectTab({ a }) {
-  const { compose, role } = useDash();
-  const list = a.zimmet_muayeneleri || [];
-  const [sel, setSel] = useState(list[list.length - 1]?.id || null);
-  const ins = list.find((m) => m.id === sel) || list[0];
-  if (!ins) return <p className="dx-empty">Bu varlık için kayıtlı zimmet muayenesi bulunmuyor.</p>;
+  const activeIns = useMemo(() => {
+    if (!inspections.length) return null;
+    const found = selId ? inspections.find((m) => m.id === selId || m.muayene_id === Number(selId)) : null;
+    return found || inspections[inspections.length - 1];
+  }, [inspections, selId]);
+
+  const photos = useMemo(() => {
+    if (!activeIns) return [];
+    const byId = new Map();
+    for (const d of activeIns.belgeler || []) byId.set(Number(d.belge_id), d);
+    for (const v of Array.isArray(vaultDocs) ? vaultDocs : []) {
+      if (v.varlik_tipi === 'zimmet' && Number(v.varlik_id) === Number(activeIns.muayene_id) && !byId.has(Number(v.belge_id))) byId.set(Number(v.belge_id), v);
+    }
+    return [...byId.values()];
+  }, [activeIns, vaultDocs]);
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const doc of photos) {
+      if (signedUrls[doc.belge_id]) continue;
+      getVaultSignedAccess(doc.belge_id).then((res) => {
+        if (!cancelled && res.ok && res.data?.erisim_url) setSignedUrls((prev) => ({ ...prev, [doc.belge_id]: res.data.erisim_url }));
+      });
+    }
+    return () => { cancelled = true; };
+  }, [photos, signedUrls]);
+
+  const canWrite = canRecordInspection(role, user, a, activeAssignment);
   const canOpenWo = can(role, 'is_emri.ac') && a.durum !== 'ARSIV';
 
+  const handleOpenSigned = async (belgeId, indir = false) => {
+    const res = await getVaultSignedAccess(belgeId, { indir });
+    toast(res);
+    if (res.ok && res.data?.erisim_url) setSignedUrls((prev) => ({ ...prev, [belgeId]: res.data.erisim_url }));
+  };
+
   return (
-    <div className="dx-stack">
-      <div className="dx-insp__tabs" role="tablist" aria-label="Muayeneler">
-        {list
-          .slice()
-          .reverse()
-          .map((m) => (
-            <button key={m.id} type="button" role="tab" aria-selected={sel === m.id} className={sel === m.id ? 'is-on' : ''} onClick={() => setSel(m.id)}>
-              <b>{m.tur === 'TESLIM' ? 'TESLİM' : 'İADE'}</b>
-              <span>
-                {m.id} · {fmtDate(m.tarih)}
-              </span>
-              <small>
-                {m.kusurlar.length} kusur · {m.foto_sayisi} belge
-              </small>
+    <div className="dx-stack" data-testid="dossier-inspect-tab">
+      <div className="dx-tools">
+        <span className="dx-code">OZALİT: {isMachine ? 'MACH (SMH İŞ MAKİNESİ)' : 'CAR (KM ŞASİ)'} · TUTANAK: {inspections.length}</span>
+        {canWrite && (
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" style={{ marginLeft: 'auto' }} onClick={() => setDrawerOpen(true)} data-testid="btn-open-inspection-drawer">
+            + YENİ MUAYENE TUTANAĞI
+          </button>
+        )}
+      </div>
+
+      {inspections.length > 0 && (
+        <div className="dx-insp__tabs" role="tablist" aria-label="Muayene tutanakları">
+          {inspections.slice().reverse().map((m) => (
+            <button key={m.id} type="button" role="tab" aria-selected={activeIns?.id === m.id} className={activeIns?.id === m.id ? 'is-on' : ''} onClick={() => setSelId(m.id)} data-testid={`inspect-tab-${m.muayene_id}`}>
+              <b>{m.muayene_tipi === 'TESLIM_ALMA' ? 'TESLİM ALMA' : 'TESLİM ETME'}</b>
+              <span>{m.id} · {fmtDate(m.tarih)}</span>
+              <small>{m.kusurlar.length} kusur · {Math.max(m.foto_sayisi, m.belgeler.length)} fotoğraf</small>
             </button>
           ))}
-      </div>
+        </div>
+      )}
+
       <div className="dx-insp">
-        <Blueprint machine={a.tip !== 'ARAC'} defects={ins.kusurlar} />
+        <InspectBlueprintSvg isMachine={isMachine} values={activeIns ? activeIns.values : null} />
         <div className="dx-insp__r">
-          <dl className="dx-facts dx-facts--2">
-            <div>
-              <dt>Sürücü</dt>
-              <dd>{ins.surucu}</dd>
+          {!activeIns ? (
+            <div className="dx-panel fig" data-testid="inspect-empty-state">
+              <div className="dx-pb"><p className="dx-empty">Bu varlık için kayıtlı zimmet muayene tutanağı bulunmuyor.</p></div>
             </div>
-            <div>
-              <dt>Muayene sayacı · Sonuç</dt>
-              <dd className="mono-s">
-                {ins.sayac_degeri != null ? `${nf(ins.sayac_degeri)} ${a.sayac_turu}` : '—'} · {ins.genel_sonuc}
-              </dd>
-            </div>
-          </dl>
-          <ol className="dx-defects">
-            {ins.kusurlar.map((d, i) => (
-              <li key={i}>
-                <i className={`dx-num is-${sevTone[d.seviye]}`}>{i + 1}</i>
-                <span>
-                  <b>{d.bolge}</b>
-                  <small>
-                    {d.not} · {d.seviye}
-                  </small>
-                </span>
-                {canOpenWo && (
-                  <button
-                    type="button"
-                    className="dx-btn dx-btn--xs dx-btn--line"
-                    onClick={() =>
-                      compose({
-                        arac_id: a.id,
-                        baslik: `${d.bolge} — ${String(d.not).toLowerCase()} (zimmet muayenesi)`,
-                        kategori: 'MUAYENE_KUSURU',
-                        oncelik: d.seviye === 'AĞIR' ? 'YUKSEK' : 'NORMAL',
-                        termin: defaultTermin(d.seviye === 'AĞIR' ? 3 : 10),
-                        kaynak: `Zimmet muayenesi ${ins.id}`,
-                        aciklama: `${ins.tur} muayenesinde işaretlendi (${fmtDate(ins.tarih)}, ${ins.surucu}). Seviye: ${d.seviye}.`,
-                      })
-                    }
-                  >
-                    İŞ EMRİ →
-                  </button>
+          ) : (
+            <>
+              <dl className="dx-facts dx-facts--2">
+                <div><dt>Sürücü · Tür</dt><dd>{activeIns.surucu} · <i>{activeIns.muayene_tipi}</i></dd></div>
+                <div>
+                  <dt>Sayaç · Genel Sonuç</dt>
+                  <dd className="mono-s">
+                    {activeIns.sayac_degeri != null ? `${nf(activeIns.sayac_degeri, a.sayac_turu === 'SMH' ? 1 : 0)} ${a.sayac_turu}` : '—'} ·{' '}
+                    <Tag tone={activeIns.genel_sonuc === 'KRITIK' ? 'sig' : activeIns.genel_sonuc === 'KUSURLU' ? 'amb' : 'ok'}>{activeIns.genel_sonuc}</Tag>
+                  </dd>
+                </div>
+              </dl>
+
+              {activeIns.olusmus_is_emri_id && (
+                <div className="dx-verdict is-err" data-testid="inspect-linked-wo">
+                  <b>ATOMİK KUSUR İŞ EMRİ · İE-{activeIns.olusmus_is_emri_id}</b>{' '}
+                  ({(activeIns.is_emri_durum || 'acik').toUpperCase()} · {(activeIns.is_emri_oncelik || 'yuksek').toUpperCase()}){' '}
+                  <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => { closeVehicle?.(); go('is-emirleri'); }}>İŞ EMRİNE GİT →</button>
+                </div>
+              )}
+
+              <ol className="dx-defects" data-testid="inspect-checklist-results">
+                {INSPECTION_ITEMS.map((item) => {
+                  const st = activeIns.values[item.col] || 'OK';
+                  const label = isMachine ? item.machLabel : item.carLabel;
+                  return (
+                    <li key={item.col}>
+                      <i className={`dx-num ${st === 'KRITIK' ? 'is-sig' : st === 'KUSURLU' ? 'is-amb' : ''}`}>{item.no}</i>
+                      <span><b>{label}</b><small>{item.col} · {STATE_TEXT[st]}</small></span>
+                      {st !== 'OK' && !activeIns.olusmus_is_emri_id && canOpenWo ? (
+                        <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => compose({ arac_id: a.id, baslik: `${label} kusuru (${activeIns.id})`, kategori: 'MUAYENE_KUSURU', oncelik: st === 'KRITIK' ? 'KRITIK' : 'YUKSEK', aciklama: activeIns.notlar || `${label}: ${st}` })}>İŞ EMRİ →</button>
+                      ) : (
+                        <Tag tone={STATE_TONE[st]}>{STATE_TEXT[st]}</Tag>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {activeIns.notlar && <p className="dx-note">{activeIns.notlar}</p>}
+
+              <section className="dx-sub" data-testid="inspect-vault-photos">
+                <h3 className="dx-h3"><span>SAHA FOTOĞRAFLARI</span> belge_kasasi (varlik_tipi = zimmet · /erisim)</h3>
+                {photos.length > 0 ? (
+                  <ul className="dx-vault">
+                    {photos.map((doc) => {
+                      const url = signedUrls[doc.belge_id] || null;
+                      return (
+                        <li key={doc.belge_id} data-testid="inspect-photo-row">
+                          <span className="dx-vault__t">
+                            <b>{doc.orijinal_ad}</b>
+                            <small>/api/belgeler/{doc.belge_id}/erisim · {Math.max(1, Math.round(Number(doc.boyut_bayt || 0) / 1024))} KB</small>
+                          </span>
+                          <span className="dx-vault__d">
+                            {url && <a href={url} target="_blank" rel="noopener noreferrer" className="dx-btn dx-btn--xs dx-btn--solid" data-testid="link-inspect-photo-erisim">ÖNİZLE / AÇ ↗</a>}
+                            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => handleOpenSigned(doc.belge_id, true)} data-testid="btn-inspect-photo-access">İNDİR (/erisim)</button>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="dx-axcap">Bu muayene tutanağına yüklenmiş saha fotoğrafı bulunmuyor.</p>
                 )}
-              </li>
-            ))}
-            {!ins.kusurlar.length && <li className="dx-empty">Kusur işaretlenmedi · temiz teslim.</li>}
-          </ol>
-          <p className="dx-axcap">
-            {ins.foto_sayisi > 0
-              ? `Bu muayeneye bağlı ${ins.foto_sayisi} doğrulama görseli Belge Kasası sekmesinde saklanmaktadır.`
-              : 'Bu muayene kaydına yüklenmiş fotoğraf bulunmuyor.'}
-          </p>
+              </section>
+            </>
+          )}
         </div>
       </div>
+
+      {drawerOpen && activeAssignment && (
+        <Suspense fallback={null}>
+          <LazyInspectionDrawer
+            open={drawerOpen} asset={a} activeAssignment={activeAssignment} onClose={() => setDrawerOpen(false)}
+            onSaved={(newId) => { if (newId) setSelId(`ZM-${newId}`); onHistorySaved?.(); fetchAssetHandoversLive(a.arac_id).then(setFallbackRows).catch(() => null); }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
