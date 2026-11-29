@@ -1,12 +1,7 @@
-const Joi = require('joi');
 const AppError = require('../utils/AppError');
+const withTransaction = require('../utils/withTransaction');
 const svc = require('../services/raporQueryService');
-const { logAuditEvent } = require('../services/auditService');
-
-const butceSchema = Joi.object({
-  aylik_yakit_butcesi: Joi.number().min(0).max(100000000).required(),
-  aylik_bakim_butcesi: Joi.number().min(0).max(100000000).required(),
-});
+const { extractClientIp } = require('../services/auditService');
 
 const handleError = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
@@ -44,11 +39,11 @@ const getAracMaliyetDagilimi = runJson(svc.getAracMaliyetDagilimi, 'RAPOR ARAC-M
 const getButceAnalizi = runJson(svc.getButceAnalizi, 'RAPOR BUTCE');
 
 const updateButceHedefi = async (req, res) => {
-  const { error, value } = butceSchema.validate(req.body);
-  if (error) return res.status(400).json({ message: error.details[0].message });
   try {
-    const { auditCtx, ...payload } = await svc.updateButceHedefi(req.user, value);
-    if (auditCtx) await logAuditEvent(req, auditCtx);
+    const ipAdresi = extractClientIp(req);
+    const payload = await withTransaction((client) =>
+      svc.updateButceHedefiTx(client, req.user, req.body, { ip_adresi: ipAdresi })
+    );
     return res.status(200).json(payload);
   } catch (err) {
     return handleError(res, err, 'RAPOR BUTCE GUNCELLEME');

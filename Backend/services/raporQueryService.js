@@ -4,28 +4,31 @@ const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { bugunTR, tarihStr } = require('../utils/dateUtils');
 const { computeTcoAnalysis } = require('./tcoService');
 const { serializeCsv } = require('../utils/csvSerializer');
+const { resolveActorHasFinance, ALLOWED_DONEM_GUN, DONEM_CODE_DAYS } = require('./raporPeriodHelpers');
 const {
   parseArsivDahil,
   getGenelOzet,
   getAylikHarcamaTrendi,
   getAracMaliyetDagilimi,
   getButceAnalizi,
-  updateButceHedefi,
+  updateButceHedefiTx,
 } = require('./raporSummaryHelpers');
 
 const MAX_EXPORT_ROWS = 10000;
-const ALLOWED_PERIODS = new Set([90, 180, 365]);
 const ALLOWED_TIPS = new Set(['TUMU', 'YAKIT', 'BAKIM']);
 const ALLOWED_WO_DURUM = new Set(['TUMU', 'acik', 'serviste', 'tamamlandi', 'iptal']);
 
 const toCols = (defs) => defs.map(([header, key, type]) => ({ header, key, type }));
 
 const FILO_COLS = toCols([
-  ['Plaka', 'plaka', 'string'], ['Marka / Model', 'marka_model', 'string'], ['Sayaç Tipi', 'sayac_tipi', 'string'],
-  ['Veri Yeterli', 'veri_yeterli_text', 'string'], ['Yakıt Maliyeti (TL)', 'yakit_maliyet', 'number'], ['Bakım Maliyeti (TL)', 'bakim_maliyet', 'number'],
-  ['Parça Maliyeti (TL)', 'parca_maliyet', 'number'], ['Toplam Maliyet (TL)', 'toplam_maliyet', 'number'], ['Toplam Yakıt (L)', 'toplam_litre', 'number'],
-  ['Dönem Mesafe', 'donem_mesafe', 'number'], ['Birim Maliyet', 'birim_maliyet', 'number'], ['Ort. Tüketim', 'ort_tuketim', 'number'],
-  ['Filo Sapma (%)', 'filo_sapma_yuzde', 'number'], ['Verimlilik Skoru', 'verimlilik_skoru', 'number'], ['Skor Durumu', 'skor_durum', 'string'],
+  ['Plaka', 'plaka', 'string'], ['Kategori', 'kategori', 'string'], ['Marka / Model', 'marka_model', 'string'],
+  ['Sayaç Tipi', 'sayac_tipi', 'string'], ['Birim Maliyet Birimi', 'birim_etiket', 'string'],
+  ['Veri Yeterli', 'veri_yeterli_text', 'string'], ['Yakıt Maliyeti (TL)', 'yakit_maliyet', 'number'],
+  ['Bakım Maliyeti (TL)', 'bakim_maliyet', 'number'], ['Parça Maliyeti (TL)', 'parca_maliyet', 'number'],
+  ['Toplam Maliyet (TL)', 'toplam_maliyet', 'number'], ['Toplam Yakıt (L)', 'toplam_litre', 'number'],
+  ['Dönem Mesafe', 'donem_mesafe', 'number'], ['Birim Maliyet', 'birim_maliyet', 'number'],
+  ['Ort. Tüketim', 'ort_tuketim', 'number'], ['Filo Sapma (%)', 'filo_sapma_yuzde', 'number'],
+  ['Verimlilik Skoru', 'verimlilik_skoru', 'number'], ['Skor Durumu', 'skor_durum', 'string'],
   ['Değerlendirme Nedenleri', 'nedenler_text', 'string'],
 ]);
 
@@ -74,18 +77,33 @@ const buildCsvPayload = (filename, columns, allRows) => {
   return { filename, csv: serializeCsv(columns, rows), count: rows.length, limit: MAX_EXPORT_ROWS, truncated };
 };
 
-const exportFiloMaliyetCsv = async (actor, { donem_gun, arsiv_dahil } = {}) => {
-  const rawPeriod = donem_gun === undefined || donem_gun === null || donem_gun === '' ? 90 : Number(donem_gun);
-  if (!Number.isInteger(rawPeriod) || !ALLOWED_PERIODS.has(rawPeriod)) {
-    throw new AppError(400, 'INVALID_PERIOD', 'donem_gun 90, 180 veya 365 olmalıdır.');
+const exportFiloMaliyetCsv = async (actor, filters = {}) => {
+  const { start, end } = parseCommonExportFilters(filters);
+  let rawPeriod = 90;
+  if (filters.donem_gun !== undefined && filters.donem_gun !== null && filters.donem_gun !== '') {
+    rawPeriod = Number(filters.donem_gun);
+    if (!Number.isInteger(rawPeriod) || !ALLOWED_DONEM_GUN.has(rawPeriod)) {
+      throw new AppError(400, 'INVALID_PERIOD', 'donem_gun 30, 90, 180 veya 365 olmalıdır.');
+    }
+  } else if (filters.donem !== undefined && filters.donem !== null && filters.donem !== '') {
+    const code = String(filters.donem).trim().toUpperCase();
+    if (code !== 'OZEL' && code !== 'ÖZEL') {
+      if (!DONEM_CODE_DAYS[code]) throw new AppError(400, 'INVALID_PERIOD', 'Geçersiz dönem parametresi.');
+      rawPeriod = DONEM_CODE_DAYS[code];
+    }
   }
-  const analysis = await computeTcoAnalysis(actor, rawPeriod, { arsivDahil: parseArsivDahil(arsiv_dahil) });
+  const analysis = await computeTcoAnalysis(actor, rawPeriod, {
+    arsivDahil: parseArsivDahil(filters.arsiv_dahil),
+    baslangic: start,
+    bitis: end,
+  });
   const mapped = (analysis.araclar || []).map((r) => ({
     ...r,
     veri_yeterli_text: r.veri_yeterli ? 'Evet' : 'Hayır',
     nedenler_text: Array.isArray(r.nedenler) ? r.nedenler.join(' | ') : '',
   }));
-  return buildCsvPayload(`filo-maliyet-${rawPeriod}g-${bugunTR()}.csv`, FILO_COLS, mapped);
+  const suffix = start || end ? `${analysis.baslangic}-${analysis.bitis}` : `${rawPeriod}g-${bugunTR()}`;
+  return buildCsvPayload(`filo-maliyet-${suffix}.csv`, FILO_COLS, mapped);
 };
 
 const exportHareketlerCsv = async (actor, filters = {}) => {
@@ -94,6 +112,7 @@ const exportHareketlerCsv = async (actor, filters = {}) => {
   if (!ALLOWED_TIPS.has(tip)) throw new AppError(400, 'INVALID_EXPORT_PARAMS', 'tip TUMU, YAKIT veya BAKIM olmalıdır.');
   const { start, end, aracId } = parseCommonExportFilters(filters);
   const arsivDahil = parseArsivDahil(filters.arsiv_dahil);
+  const hasFin = resolveActorHasFinance(actor);
   const access = buildVehicleAccessFilter(actor, 1);
   const params = [...access.params];
   const aracIdx = aracId ? params.push(aracId) : null;
@@ -121,7 +140,8 @@ const exportHareketlerCsv = async (actor, filters = {}) => {
     `SELECT * FROM (${bodySql}) h ORDER BY tarih DESC, km DESC NULLS LAST, kayit_tipi ASC, kayit_id DESC LIMIT $${params.length}`,
     params
   );
-  return buildCsvPayload(`hareketler-${bugunTR()}.csv`, HAREKET_COLS, res.rows);
+  const rows = hasFin ? res.rows : res.rows.map((r) => ({ ...r, tutar: null }));
+  return buildCsvPayload(`hareketler-${bugunTR()}.csv`, HAREKET_COLS, rows);
 };
 
 const exportIsEmirleriCsv = async (actor, filters = {}) => {
@@ -130,6 +150,7 @@ const exportIsEmirleriCsv = async (actor, filters = {}) => {
   if (!ALLOWED_WO_DURUM.has(durum)) throw new AppError(400, 'INVALID_EXPORT_PARAMS', 'Geçersiz durum filtresi.');
   const { start, end, aracId } = parseCommonExportFilters(filters);
   const arsivDahil = parseArsivDahil(filters.arsiv_dahil);
+  const hasFin = resolveActorHasFinance(actor);
   const access = buildVehicleAccessFilter(actor, 1);
   const params = [...access.params];
   const conds = [`(${access.clause})`];
@@ -156,11 +177,12 @@ const exportIsEmirleriCsv = async (actor, filters = {}) => {
      LIMIT $${params.length}`,
     params
   );
-  return buildCsvPayload(`is-emirleri-${bugunTR()}.csv`, IS_EMRI_COLS, res.rows);
+  const rows = hasFin ? res.rows : res.rows.map((r) => ({ ...r, tahmini_maliyet: null, gerceklesen_maliyet: null }));
+  return buildCsvPayload(`is-emirleri-${bugunTR()}.csv`, IS_EMRI_COLS, rows);
 };
 
 module.exports = {
   MAX_EXPORT_ROWS, ALLOWED_WO_DURUM, parseArsivDahil,
   getGenelOzet, getAylikHarcamaTrendi, getAracMaliyetDagilimi,
-  getButceAnalizi, updateButceHedefi, exportFiloMaliyetCsv, exportHareketlerCsv, exportIsEmirleriCsv,
+  getButceAnalizi, updateButceHedefiTx, exportFiloMaliyetCsv, exportHareketlerCsv, exportIsEmirleriCsv,
 };

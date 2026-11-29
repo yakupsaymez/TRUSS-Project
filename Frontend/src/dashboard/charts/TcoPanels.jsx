@@ -1,9 +1,14 @@
 import { Money, Seg, Delta, Locked } from '../shell/ui.jsx';
 import { assetLabel } from '../data/derive.js';
 import { monthLabel, monthLong, nf, pctDelta } from '../data/format.js';
+import { TCO_PERIOD_OPTIONS } from '../data/reportsClient.js';
 
-/** TCO spektrumu kontrol şeridi: kapsam (filo ↔ tekil), birim (HEPSİ ↔ ₺/KM ↔ ₺/Saat), lejant, finans kilidi notu. */
-export function TcoToolbar({ single, pool, assets, setScope, meter, setUnit, finance }) {
+/** TCO spektrumu kontrol şeridi: kapsam, birim, dönem (30G..12A/ÖZEL), arşiv dahil, tablo & CSV aksiyonları. */
+export function TcoToolbar({
+  single, pool, assets, setScope, meter, setUnit, finance, canFin,
+  period, setPeriod, customRange, setCustomRange, arsivDahil, setArsivDahil,
+  onOpenBreakdown, onExportCsv, csvBusy, loading,
+}) {
   const unitLegend = meter === 'HEPSI' ? '₺/KM (eğri)' : meter === 'SMH' ? '₺/Saat' : '₺/KM';
   return (
     <>
@@ -43,30 +48,77 @@ export function TcoToolbar({ single, pool, assets, setScope, meter, setUnit, fin
           ]}
         />
         <ul className="dx-legend" aria-label="Lejant">
-          <li>
-            <i className="lg-fuel" />
-            Yakıt
-          </li>
-          <li>
-            <i className="lg-maint" />
-            Bakım / Onarım
-          </li>
-          <li>
-            <i className="lg-line" />
-            {unitLegend}
-          </li>
-          {single && (
-            <li>
-              <i className="lg-ghost" />
-              Filo ort. / varlık
-            </li>
-          )}
-          <li>
-            <i className="lg-anom" />
-            Anomali
-          </li>
+          <li><i className="lg-fuel" />Yakıt</li>
+          <li><i className="lg-maint" />Bakım / Onarım</li>
+          <li><i className="lg-line" />{unitLegend}</li>
+          {single && <li><i className="lg-ghost" />Filo ort. / varlık</li>}
+          <li><i className="lg-anom" />Anomali</li>
         </ul>
       </div>
+
+      {canFin && (
+        <div className="dx-tools">
+          <div className="dx-seg" role="group" aria-label="TCO dönemi">
+            {TCO_PERIOD_OPTIONS.map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                data-testid={`tco-period-${code}`}
+                className={period === code ? 'is-on' : ''}
+                aria-pressed={period === code}
+                onClick={() => setPeriod(code)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {period === 'OZEL' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="date"
+                aria-label="Başlangıç tarihi"
+                data-testid="input-tco-start"
+                value={customRange.baslangic}
+                onChange={(e) => setCustomRange((r) => ({ ...r, baslangic: e.target.value }))}
+                style={{ height: 28, padding: '0 8px', background: 'var(--well)', border: '1px solid var(--well-border)', color: 'var(--ink)', fontSize: 11 }}
+              />
+              <span className="dx-dim">→</span>
+              <input
+                type="date"
+                aria-label="Bitiş tarihi"
+                data-testid="input-tco-end"
+                value={customRange.bitis}
+                onChange={(e) => setCustomRange((r) => ({ ...r, bitis: e.target.value }))}
+                style={{ height: 28, padding: '0 8px', background: 'var(--well)', border: '1px solid var(--well-border)', color: 'var(--ink)', fontSize: 11 }}
+              />
+            </div>
+          )}
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={arsivDahil}
+              aria-label="Arşiv Dahil"
+              data-testid="toggle-tco-include-archived"
+              className={`dx-switch ${arsivDahil ? 'is-on' : ''}`}
+              onClick={() => setArsivDahil((v) => !v)}
+            >
+              <i aria-hidden="true" />
+            </button>
+            <span>Arşiv Dahil</span>
+          </label>
+          <div style={{ marginLeft: 'auto', display: 'inline-flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            {loading && <span className="dx-code">YENİLENİYOR…</span>}
+            <button type="button" data-testid="btn-open-tco-breakdown" className="dx-btn dx-btn--xs dx-btn--line" onClick={onOpenBreakdown}>
+              ARAÇ TCO TABLOSU
+            </button>
+            <button type="button" data-testid="btn-export-csv-tco" className="dx-btn dx-btn--xs dx-btn--solid" disabled={csvBusy} onClick={onExportCsv}>
+              {csvBusy ? 'İNDİRİLİYOR…' : 'FİLO MALİYET CSV'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {!finance && (
         <p className="dx-lockline">
           <b>hasFinanceAccess = false</b> · API maliyet alanlarını <code>null</code> döndürür — enstrüman normalize oran moduna geçti (aylık {meter === 'HEPSI' ? 'yakıt' : meter} hacmi / zirve ay = %100).
@@ -77,7 +129,7 @@ export function TcoToolbar({ single, pool, assets, setScope, meter, setUnit, fin
 }
 
 /** Osiloskop okuması: HEPSİ modunda KM ve SMH birim maliyetlerini paydaları karıştırmadan ayrı gösterir. */
-export function TcoReadout({ hover, cur, prev, finance, stats, active, share, single, meter, isHepsi, fleet, fa, pool }) {
+export function TcoReadout({ hover, cur, prev, finance, stats, active, share, single, meter, isHepsi, fleet, fa, pool, srvOzet }) {
   const unitLabel = meter === 'SMH' ? '₺/Saat' : '₺/KM';
   return (
     <aside className="dx-osc" aria-live="polite">
@@ -88,23 +140,17 @@ export function TcoReadout({ hover, cur, prev, finance, stats, active, share, si
       <dl className="dx-osc__rows">
         <div>
           <dt>Yakıt</dt>
-          <dd>
-            <Money v={cur.yakit} />
-          </dd>
+          <dd><Money v={cur.yakit} /></dd>
           <dd>{finance ? <Delta v={pctDelta(cur.yakit, prev?.yakit)} /> : <span className="dx-delta">•••</span>}</dd>
         </div>
         <div>
           <dt>Bakım / Onarım</dt>
-          <dd>
-            <Money v={cur.bakim} />
-          </dd>
+          <dd><Money v={cur.bakim} /></dd>
           <dd>{finance ? <Delta v={pctDelta(cur.bakim, prev?.bakim)} /> : <span className="dx-delta">•••</span>}</dd>
         </div>
         <div className={`is-strong ${finance && stats.anom[active] ? 'is-anom' : ''}`}>
           <dt>Toplam TCO</dt>
-          <dd>
-            <Money v={cur.toplam} />
-          </dd>
+          <dd><Money v={cur.toplam} /></dd>
           <dd>{finance ? <Delta v={pctDelta(cur.toplam, prev?.toplam)} warnAt={12} /> : <span className="dx-delta">•••</span>}</dd>
         </div>
         {isHepsi ? (
@@ -129,12 +175,8 @@ export function TcoReadout({ hover, cur, prev, finance, stats, active, share, si
             </div>
             <div>
               <dt>Kullanım</dt>
-              <dd>
-                {nf(cur.kullanim)} {meter}
-              </dd>
-              <dd>
-                <Delta v={pctDelta(cur.kullanim, prev?.kullanim)} />
-              </dd>
+              <dd>{nf(cur.kullanim)} {meter}</dd>
+              <dd><Delta v={pctDelta(cur.kullanim, prev?.kullanim)} /></dd>
             </div>
           </>
         )}
@@ -148,9 +190,7 @@ export function TcoReadout({ hover, cur, prev, finance, stats, active, share, si
         {finance ? (
           <>
             <i style={{ width: `${(share * 100).toFixed(1)}%` }} />
-            <span>
-              YAKIT %{nf(share * 100, 0)} · BAKIM %{nf((1 - share) * 100, 0)}
-            </span>
+            <span>YAKIT %{nf(share * 100, 0)} · BAKIM %{nf((1 - share) * 100, 0)}</span>
           </>
         ) : (
           <span>KIRILIM · YETKİ KİLİTLİ</span>
@@ -160,21 +200,23 @@ export function TcoReadout({ hover, cur, prev, finance, stats, active, share, si
         {single ? (
           <>
             <p className="dx-osc__k">TEKİL ↔ FİLO · {monthLabel(cur.ym)}</p>
-            <p>
-              <b>{single.kod}</b> {unitLabel} {finance ? nf(cur.birim, 2) : '•••'} <i>vs</i> filo {finance ? nf(fleet[active].birim, 2) : '•••'}
-            </p>
+            <p><b>{single.kod}</b> {unitLabel} {finance ? nf(cur.birim, 2) : '•••'} <i>vs</i> filo {finance ? nf(fleet[active]?.birim, 2) : '•••'}</p>
             <p className="dx-osc__big">
-              {finance ? <Delta v={pctDelta(cur.birim, fleet[active].birim)} warnAt={10} /> : <Locked />}
-              <small>TCO / varlık: {finance ? <Money v={fa.toplam} compact /> : '•••'} filo ortalaması</small>
+              {finance ? <Delta v={pctDelta(cur.birim, fleet[active]?.birim)} warnAt={10} /> : <Locked />}
+              <small>TCO / varlık: {finance ? <Money v={fa?.toplam || 0} compact /> : '•••'} filo ortalaması</small>
             </p>
           </>
         ) : (
           <>
-            <p className="dx-osc__k">KAPSAM</p>
-            <p>
-              <b>{pool.length}</b> varlık · {isHepsi ? 'KM + SMH ayrı havuz' : `sayaç ${meter}`} · aktif {fleet[active].n}
-            </p>
-            <p className="dx-osc__note">Nişangahı sürükleyin · tıklayınca kilitlenir · ← → ile adımlayın</p>
+            <p className="dx-osc__k">KAPSAM{srvOzet ? ' · SUNUCU SQL NUMERIC' : ''}</p>
+            <p><b>{pool.length}</b> varlık · {isHepsi ? 'KM + SMH ayrı havuz' : `sayaç ${meter}`} · aktif {fleet[active]?.n ?? 0}</p>
+            {finance && srvOzet && (
+              <p className="dx-osc__note" data-testid="tco-server-pool-summary">
+                Dönem TCO <Money v={Number(srvOzet.toplam_filo_maliyet ?? srvOzet.toplam_gider ?? 0)} compact />
+                {' · '}KM {srvOzet.km_havuzu?.birim_maliyet != null ? `${nf(Number(srvOzet.km_havuzu.birim_maliyet), 2)} ₺/KM` : '—'}
+                {' · '}SMH {srvOzet.smh_havuzu?.birim_maliyet != null ? `${nf(Number(srvOzet.smh_havuzu.birim_maliyet), 2)} ₺/Saat` : '—'}
+              </p>
+            )}
           </>
         )}
       </div>

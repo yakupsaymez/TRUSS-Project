@@ -1,5 +1,5 @@
-const FORMULA_LEAD_RE = /^[\t\r\n ]*[=+\-@]/;
-const CONTROL_LEAD_RE = /^[\t\r]/;
+const FORMULA_LEAD_RE = /^\s*[=+\-@]/;
+const CONTROL_LEAD_RE = /^[\t\r\n]/;
 const NEEDS_QUOTE_RE = /[",\r\n]/;
 
 function formatStringCell(val) {

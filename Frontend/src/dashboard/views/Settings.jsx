@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import useAuthStore from '@/store/useAuthStore';
 import { useDash, VIEWS } from '../shell/context.js';
 import { Panel, ViewHead, Copy, Field, Switch, Tag } from '../shell/ui.jsx';
@@ -6,6 +6,8 @@ import { useStore } from '../data/store.js';
 import { can, PERM_CATALOG } from '../data/rbac.js';
 import { updateOrg } from '../data/api.js';
 import { updateMyProfileLive, changeMyPasswordLive } from '../data/useCommandMutations.js';
+
+const LazySettingsBudgetSection = lazy(() => import('./settings/SettingsBudgetSection.jsx'));
 
 const TOKENS = [
   ['--bg', '#0b0b0a', 'WebGL şasi zemini'],
@@ -26,6 +28,7 @@ export default function Settings() {
   const org = useStore((s) => s.org);
   const tokenVersion = useStore((s) => s.tokenVersion);
   const canOrg = role.rol === 'SYSTEM_ADMIN' && can(role, 'org.yonet');
+  const canBudget = can(role, 'finans') && (role.rol === 'SYSTEM_ADMIN' || role.rol === 'FLEET_MANAGER');
 
   const [prof, setProf] = useState({
     ad_soyad: authUser?.ad_soyad || user?.ad || '',
@@ -243,6 +246,11 @@ export default function Settings() {
             </dl>
             <p className="dx-axcap">md. 11 hakları: bilgi talebi · düzeltme · silme · itiraz — başvurular 30 gün içinde yanıtlanır.</p>
           </Panel>
+          {canBudget && (
+            <Suspense fallback={null}>
+              <LazySettingsBudgetSection />
+            </Suspense>
+          )}
         </div>
       </div>
     </div>

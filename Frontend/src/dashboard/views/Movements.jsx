@@ -5,8 +5,8 @@ import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can, canCreateFuel, canManageFuel, canManageBakim } from '../data/rbac.js';
 import { sapmaLabel } from '../data/derive.js';
-import { moneyCell, addDays } from '../data/format.js';
-import { toCSV, downloadCSV, LEDGER_HEADERS } from '../data/csv.js';
+import { addDays } from '../data/format.js';
+import { downloadReportCsv } from '../data/reportsClient.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 import LedgerImport from './movements/LedgerImport.jsx';
@@ -46,7 +46,7 @@ function buildLedger(S, assets) {
 }
 
 export default function Movements() {
-  const { role, finance, toast, openVehicle } = useDash();
+  const { role, toast, openVehicle } = useDash();
   const S = useStore((s) => s);
   const assets = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
   const all = useMemo(() => buildLedger(S, assets), [S, assets]);
@@ -60,8 +60,11 @@ export default function Movements() {
   const [fuelDeleteTarget, setFuelDeleteTarget] = useState(null);
   const [maintDrawer, setMaintDrawer] = useState(null);
   const [maintDeleteTarget, setMaintDeleteTarget] = useState(null);
+  const [csvBusy, setCsvBusy] = useState(false);
+  const [csvErr, setCsvErr] = useState(null);
 
   const canImport = can(role, 'hareket.ice_aktar');
+  const canExportServerCsv = can(role, 'finans');
   const writableAssets = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
   const showFuelCreate = canCreateFuel(role) && writableAssets.length > 0;
   const showFuelManage = canManageFuel(role);
@@ -72,11 +75,25 @@ export default function Movements() {
   const rows = all.filter((r) => (tur === 'ALL' || r.tur === tur) && r.tarih >= from && (!onlyFlag || r.flag) && (!f || fold(`${r.kod} ${r.aciklama} ${r.belge_no}`).includes(f)));
   const flags = all.filter((r) => r.flag && r.tarih >= from).length;
 
-  const exportCSV = () => {
-    if (!can(role, 'hareket.disa_aktar')) return toast({ status: 403, code: 'YETKI_YOK', message: 'hareket.disa_aktar yetkisi yok' });
-    const body = rows.map((r) => [r.tarih, r.kod, r.tur, r.aciklama, r.miktar, r.sayac ?? '', r.tur === 'YAKIT' || r.tur === 'BAKIM' || r.tutar != null ? moneyCell(r.tutar, finance) : '', r.belge_no, r.flag || '']);
-    downloadCSV(`truss-hareketler-${S.today}.csv`, toCSV([...LEDGER_HEADERS, 'bayrak'], body));
-    return toast({ status: 200, code: 'DISA_AKTARILDI', message: `${body.length} satır · UTF-8 BOM · = + - @ TAB CR nötrlendi${finance ? '' : ' · tutarlar ₺ ••••·•• // FİNANS KİLİTLİ'}` });
+  const exportServerCsv = async () => {
+    if (csvBusy || !canExportServerCsv) return;
+    setCsvBusy(true);
+    setCsvErr(null);
+    try {
+      const tip = tur === 'YAKIT' || tur === 'BAKIM' ? tur : 'TUMU';
+      const r = await downloadReportCsv('hareketler', {
+        tip,
+        baslangic: range === 'ALL' ? undefined : from,
+        bitis: range === 'ALL' ? undefined : S.today,
+      });
+      toast(r);
+    } catch (err) {
+      const e = { status: err?.status || 500, code: err?.code || 'EXPORT_ERROR', message: err?.message || 'Hareketler CSV indirilemedi.' };
+      setCsvErr(e);
+      toast(e);
+    } finally {
+      setCsvBusy(false);
+    }
   };
 
   return (
@@ -94,6 +111,11 @@ export default function Movements() {
           </>
         }
       />
+      {csvErr && (
+        <div className="dx-panel fig" role="alert" data-testid="movements-csv-error">
+          <div className="dx-pb"><p className="dx-verdict is-err"><b>{csvErr.status} · {csvErr.code}</b> {csvErr.message}</p></div>
+        </div>
+      )}
       <Panel
         code="LDG.01"
         title="Birleşik Defter"
@@ -116,7 +138,11 @@ export default function Movements() {
                 + İÇE AKTAR
               </button>
             )}
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={exportCSV}>CSV DIŞA AKTAR ↓</button>
+            {canExportServerCsv && (
+              <button type="button" data-testid="btn-export-csv-movements" className="dx-btn dx-btn--xs dx-btn--line" disabled={csvBusy} onClick={exportServerCsv}>
+                {csvBusy ? 'İNDİRİLİYOR…' : 'HAREKETLER CSV'}
+              </button>
+            )}
           </div>
         }
       >
