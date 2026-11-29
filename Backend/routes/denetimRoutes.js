@@ -5,6 +5,6 @@ const { getDenetimKayitlari } = require('../controllers/denetimController');
 
 const router = express.Router();
 
-router.get('/', authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), getDenetimKayitlari);
+router.get('/', authMiddleware, authorizeRoles('SYSTEM_ADMIN'), getDenetimKayitlari);
 
 module.exports = router;

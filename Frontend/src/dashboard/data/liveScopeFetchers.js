@@ -60,11 +60,15 @@ export function createEmptyRawCache() {
     isEmirleri: [],
     geriBildirimler: [],
     bildirimler: [],
+    aksiyonMerkezi: null,
+    notifSettings: null,
+    denetimOnizleme: null,
     anomaliler: [],
     ekipUsers: [],
     organization: null,
     genelOzet: null,
     aylikTrend: [],
+    butceOzeti: null,
   };
 }
 
@@ -113,8 +117,12 @@ async function loadGeriBildirimler(cache, cfg) {
 }
 
 async function loadBildirimler(cache, cfg) {
-  const d = await getSlice('/bildirimler?limit=30', cfg);
+  const [d, act] = await Promise.all([
+    getSlice('/bildirimler?limit=30', cfg),
+    getSlice('/bildirimler/aksiyon-merkezi', cfg, { allowForbidden: true }),
+  ]);
   cache.bildirimler = d?.bildirimler || [];
+  cache.aksiyonMerkezi = act || null;
 }
 
 async function loadFinansAnalytics(cache, cfg, gates) {
@@ -122,6 +130,7 @@ async function loadFinansAnalytics(cache, cfg, gates) {
     cache.anomaliler = [];
     cache.genelOzet = null;
     cache.aylikTrend = [];
+    cache.butceOzeti = null;
     return;
   }
   const tasks = [
@@ -132,11 +141,13 @@ async function loadFinansAnalytics(cache, cfg, gates) {
   if (gates.isMgr) {
     tasks.push(
       getSlice('/raporlar/genel-ozet', cfg, { allowForbidden: true }).then((d) => { cache.genelOzet = d || null; }),
-      getSlice('/raporlar/aylik-trend?ay=12', cfg, { allowForbidden: true }).then((d) => { cache.aylikTrend = Array.isArray(d) ? d : []; })
+      getSlice('/raporlar/aylik-trend?ay=12', cfg, { allowForbidden: true }).then((d) => { cache.aylikTrend = Array.isArray(d) ? d : []; }),
+      getSlice('/raporlar/butce?arsiv_dahil=false', cfg, { allowForbidden: true }).then((d) => { cache.butceOzeti = d || null; })
     );
   } else {
     cache.genelOzet = null;
     cache.aylikTrend = [];
+    cache.butceOzeti = null;
   }
   await Promise.all(tasks);
 }
@@ -153,18 +164,30 @@ async function loadAdminOrg(cache, cfg, gates) {
   cache.organization = d?.organization || null;
 }
 
+async function loadNotifSettings(cache, cfg) {
+  const d = await getSlice('/users/settings/notifications', cfg, { allowForbidden: true });
+  cache.notifSettings = d?.bildirim_tercihleri || d?.user?.bildirim_tercihleri || null;
+}
+
+async function loadAuditPreview(cache, cfg, gates) {
+  if (gates.role !== 'SYSTEM_ADMIN') { cache.denetimOnizleme = null; return; }
+  const d = await getSlice('/denetim-kayitlari?limit=15&offset=0', cfg, { allowForbidden: true });
+  cache.denetimOnizleme = d || null;
+}
+
 export const SCOPE_FETCHERS = Object.freeze({
   ALL: (c, cfg, g) => Promise.all([
     loadAraclar(c, cfg), loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg),
     loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadGeriBildirimler(c, cfg), loadBildirimler(c, cfg),
     loadFinansAnalytics(c, cfg, g), loadAdminTeam(c, cfg, g), loadAdminOrg(c, cfg, g),
+    loadNotifSettings(c, cfg), loadAuditPreview(c, cfg, g),
   ]),
   [DATA_SCOPES.PROFILE]: () => Promise.resolve(),
   [DATA_SCOPES.DOCUMENT]: () => Promise.resolve(),
   [DATA_SCOPES.NOTIFICATION]: (c, cfg) => loadBildirimler(c, cfg),
-  [DATA_SCOPES.SUPPORT]: (c, cfg) => loadGeriBildirimler(c, cfg),
-  [DATA_SCOPES.ORG]: (c, cfg, g) => loadAdminOrg(c, cfg, g),
-  [DATA_SCOPES.TEAM]: (c, cfg, g) => Promise.all([loadAdminTeam(c, cfg, g), loadAraclar(c, cfg), loadZimmetler(c, cfg)]),
+  [DATA_SCOPES.SUPPORT]: (c, cfg, g) => Promise.all([loadGeriBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.ORG]: (c, cfg, g) => Promise.all([loadAdminOrg(c, cfg, g), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.TEAM]: (c, cfg, g) => Promise.all([loadAdminTeam(c, cfg, g), loadAraclar(c, cfg), loadZimmetler(c, cfg), loadAuditPreview(c, cfg, g)]),
   [DATA_SCOPES.HANDOVER]: (c, cfg, g) => Promise.all([loadZimmetler(c, cfg), loadAraclar(c, cfg), loadIsEmirleri(c, cfg), loadAdminTeam(c, cfg, g)]),
   [DATA_SCOPES.COMPONENT]: (c, cfg) => Promise.all([loadParcalar(c, cfg), loadAraclar(c, cfg)]),
   [DATA_SCOPES.WORK_ORDER]: (c, cfg, g) => Promise.all([loadIsEmirleri(c, cfg), loadAraclar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),

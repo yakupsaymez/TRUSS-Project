@@ -20,10 +20,15 @@ function Clock() {
 
 /** Üst enstrüman çubuğu: kurum/konum, aktif kullanıcı/rol/finans mührü, token_version, UTC+3 saat ve güvenli çıkış. */
 export default function TopBar() {
-  const { view, finance, openPalette, user, role, logout } = useDash();
+  const { view, finance, openPalette, openActionCenter, user, role, logout } = useDash();
   const tokenVersion = useStore((s) => s.tokenVersion);
   const org = useStore((s) => s.org);
+  const bildirimler = useStore((s) => s.bildirimler);
+  const aksiyonMerkezi = useStore((s) => s.aksiyonMerkezi);
   const orgLabel = org.unvan || org.kod;
+  const unreadCount = (bildirimler || []).filter((b) => !b.okundu_mu && (finance || b.kategori !== 'maliyet_ozeti')).length;
+  const actionCount = Number(aksiyonMerkezi?.ozet?.toplam || 0);
+  const badgeCount = actionCount + unreadCount;
   return (
     <header className="dx-top db-topbar">
       <div className="dx-top__crumb">
@@ -52,6 +57,20 @@ export default function TopBar() {
           {user ? `${user.ad} · ${role.rol}` : '—'} · token_v <b>{tokenVersion}</b>
         </span>
         <Clock />
+        {openActionCenter && (
+          <button
+            type="button"
+            className="dx-kbtn"
+            onClick={openActionCenter}
+            aria-label="Aksiyon merkezini aç"
+            data-testid="btn-open-action-center"
+          >
+            <span>AKSİYON MERKEZİ</span>
+            <b data-testid="action-center-badge" style={badgeCount > 0 ? { color: 'var(--sig)' } : undefined}>
+              {badgeCount}
+            </b>
+          </button>
+        )}
         <button type="button" className="dx-kbtn" onClick={openPalette} aria-label="Komut paletini aç">
           <span>KOMUT</span>
           <kbd>⌘K</kbd>

@@ -34,7 +34,7 @@ router.delete('/assign/:arac_id', adminController.unassignVehicle);
 // GET /api/admin/organization
 router.get('/organization', adminController.getOrganization);
 
-// PUT /api/admin/organization
-router.put('/organization', adminController.updateOrganization);
+// PUT /api/admin/organization (yalnız SYSTEM_ADMIN — OPUS-14)
+router.put('/organization', authorizeRoles('SYSTEM_ADMIN'), adminController.updateOrganization);
 
 module.exports = router;

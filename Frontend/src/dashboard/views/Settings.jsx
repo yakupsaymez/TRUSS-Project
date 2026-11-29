@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import useAuthStore from '@/store/useAuthStore';
 import { useDash, VIEWS } from '../shell/context.js';
 import { Panel, ViewHead, Copy, Field, Switch, Tag } from '../shell/ui.jsx';
@@ -8,6 +8,9 @@ import { updateOrg } from '../data/api.js';
 import { updateMyProfileLive, changeMyPasswordLive } from '../data/useCommandMutations.js';
 
 const LazySettingsBudgetSection = lazy(() => import('./settings/SettingsBudgetSection.jsx'));
+const LazySettingsNotifMatrix = lazy(() => import('./settings/SettingsNotifMatrix.jsx'));
+const LazySettingsAuditTrailSection = lazy(() => import('./settings/SettingsAuditTrailSection.jsx'));
+const LazySettingsKvkkDeleteCard = lazy(() => import('./settings/SettingsKvkkDeleteCard.jsx'));
 
 const TOKENS = [
   ['--bg', '#0b0b0a', 'WebGL şasi zemini'],
@@ -16,18 +19,18 @@ const TOKENS = [
   ['--sig', '#ff5b14', 'sodyum sinyal · %15'],
 ];
 const SCOPE = {
-  SYSTEM_ADMIN: 'Tüm ekranlar · yazma + ekip/organizasyon yönetimi',
+  SYSTEM_ADMIN: 'Tüm ekranlar · yazma + ekip/organizasyon/denetim yönetimi',
   FLEET_MANAGER: 'Filo, sürücü, arşiv ve iş emri yönetimi · kurum profili salt-okunur',
   DRIVER: 'Yalnız zimmetli varlıklar, sayaç, iş emri bildirimi ve destek talepleri',
 };
 
-/** /app/ayarlar — Canlı kullanıcı profili (PATCH /api/users/me), parola, bildirim kanalları, organizasyon ve KVKK 6698. */
 export default function Settings() {
   const { role, finance, toast, go, navigate, user } = useDash();
   const authUser = useAuthStore((s) => s.user);
   const org = useStore((s) => s.org);
   const tokenVersion = useStore((s) => s.tokenVersion);
-  const canOrg = role.rol === 'SYSTEM_ADMIN' && can(role, 'org.yonet');
+  const isSystemAdmin = (authUser?.role || user?.rol || role.rol) === 'SYSTEM_ADMIN';
+  const canOrg = isSystemAdmin && can(role, 'org.yonet');
   const canBudget = can(role, 'finans') && (role.rol === 'SYSTEM_ADMIN' || role.rol === 'FLEET_MANAGER');
 
   const [prof, setProf] = useState({
@@ -38,8 +41,15 @@ export default function Settings() {
     sms_bildirim_aktif: authUser?.sms_bildirim_aktif !== false,
   });
   const [pwd, setPwd] = useState({ mevcut_sifre: '', yeni_sifre: '' });
-  const [orgForm, setOrgForm] = useState({ unvan: org.unvan || '', vergi_no: org.vergi_no || '' });
+  const [orgForm, setOrgForm] = useState({
+    unvan: org.unvan || '',
+    vergi_no: org.vergi_no || '',
+    fatura_eposta: org.fatura_eposta || '',
+    adres: org.adres || '',
+  });
+  const [orgBanner, setOrgBanner] = useState(null);
   const [busy, setBusy] = useState(false);
+  const orgDirtyRef = useRef(false);
 
   useEffect(() => {
     if (!authUser) return;
@@ -53,8 +63,14 @@ export default function Settings() {
   }, [authUser?.user_id, authUser?.ad_soyad, authUser?.telefon, authUser?.email, authUser?.email_bildirim_aktif, authUser?.sms_bildirim_aktif]);
 
   useEffect(() => {
-    setOrgForm({ unvan: org.unvan || '', vergi_no: org.vergi_no || '' });
-  }, [org.unvan, org.vergi_no]);
+    if (orgDirtyRef.current) return;
+    setOrgForm({
+      unvan: org.unvan || '',
+      vergi_no: org.vergi_no || '',
+      fatura_eposta: org.fatura_eposta || '',
+      adres: org.adres || '',
+    });
+  }, [org.unvan, org.vergi_no, org.fatura_eposta, org.adres]);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -84,9 +100,17 @@ export default function Settings() {
     e.preventDefault();
     if (!canOrg || busy) return;
     setBusy(true);
+    setOrgBanner(null);
     const r = await updateOrg(role, orgForm);
     setBusy(false);
+    if (r.ok) orgDirtyRef.current = false;
+    setOrgBanner(r);
     toast(r);
+  };
+
+  const setOrgField = (key, val) => {
+    orgDirtyRef.current = true;
+    setOrgForm((x) => ({ ...x, [key]: val }));
   };
 
   return (
@@ -96,29 +120,14 @@ export default function Settings() {
         kicker="AYARLAR · DENETÇİ"
         title="Ayarlar & Yetki Denetçisi"
         serif="Kimlik, bildirim kanalları ve yetki — hepsi tek bir kaynak tablodan."
-        meta={
-          <>
-            <span>
-              ORG <b>{org.kod}</b>
-            </span>
-            <span>
-              OTURUM <b>{prof.eposta || user?.eposta || '—'} · token_v {tokenVersion}</b>
-            </span>
-          </>
-        }
+        meta={<><span>ORG <b>{org.kod}</b></span><span>OTURUM <b>{prof.eposta || user?.eposta || '—'} · token_v {tokenVersion}</b></span></>}
       />
       <div className="dx-grid2">
         <Panel code="SET.01" title="Canlı Kullanıcı Profili & Bildirimler" sub="PATCH /api/users/me · bildirim kanalları">
           <form className="dx-woform" onSubmit={saveProfile} noValidate>
-            <Field label="ad_soyad">
-              <input name="ad_soyad" value={prof.ad_soyad} onChange={(e) => setProf((x) => ({ ...x, ad_soyad: e.target.value }))} />
-            </Field>
-            <Field label="telefon">
-              <input name="telefon" value={prof.telefon} placeholder="+90 5xx xxx xx xx" onChange={(e) => setProf((x) => ({ ...x, telefon: e.target.value }))} />
-            </Field>
-            <Field label="eposta (JWT kilitli)" className="is-span">
-              <input value={prof.eposta} readOnly />
-            </Field>
+            <Field label="ad_soyad"><input name="ad_soyad" value={prof.ad_soyad} onChange={(e) => setProf((x) => ({ ...x, ad_soyad: e.target.value }))} /></Field>
+            <Field label="telefon"><input name="telefon" value={prof.telefon} placeholder="+90 5xx xxx xx xx" onChange={(e) => setProf((x) => ({ ...x, telefon: e.target.value }))} /></Field>
+            <Field label="eposta (JWT kilitli)" className="is-span"><input value={prof.eposta} readOnly /></Field>
             <div className="dx-field is-span">
               <span className="dx-field__l">bildirim_kanallari (E-posta / SMS)</span>
               <div className="dx-chips">
@@ -126,133 +135,64 @@ export default function Settings() {
                 <Switch on={prof.sms_bildirim_aktif} label="SMS bildirimi" onChange={(v) => setProf((x) => ({ ...x, sms_bildirim_aktif: v }))} />
               </div>
             </div>
-            <div className="dx-woform__a is-span">
-              <button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-profile-btn">
-                PROFİLİ KAYDET ↵
-              </button>
-            </div>
+            <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-profile-btn">PROFİLİ KAYDET ↵</button></div>
           </form>
         </Panel>
         <div className="dx-stack">
           <Panel code="SET.02" title="Parola & Oturum Güvenliği" sub="PUT /api/users/settings/password · token_version++">
             <form className="dx-woform" onSubmit={savePassword} noValidate>
-              <Field label="mevcut_sifre">
-                <input type="password" value={pwd.mevcut_sifre} autoComplete="current-password" onChange={(e) => setPwd((x) => ({ ...x, mevcut_sifre: e.target.value }))} />
-              </Field>
-              <Field label="yeni_sifre (en az 6 krk)">
-                <input type="password" value={pwd.yeni_sifre} autoComplete="new-password" onChange={(e) => setPwd((x) => ({ ...x, yeni_sifre: e.target.value }))} />
-              </Field>
-              <div className="dx-woform__a is-span">
-                <button type="submit" className="dx-btn dx-btn--line" disabled={busy || !pwd.mevcut_sifre || !pwd.yeni_sifre}>
-                  PAROLAYI GÜNCELLE ↵
-                </button>
-              </div>
+              <Field label="mevcut_sifre"><input type="password" value={pwd.mevcut_sifre} autoComplete="current-password" onChange={(e) => setPwd((x) => ({ ...x, mevcut_sifre: e.target.value }))} /></Field>
+              <Field label="yeni_sifre (en az 6 krk)"><input type="password" value={pwd.yeni_sifre} autoComplete="new-password" onChange={(e) => setPwd((x) => ({ ...x, yeni_sifre: e.target.value }))} /></Field>
+              <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--line" disabled={busy || !pwd.mevcut_sifre || !pwd.yeni_sifre}>PAROLAYI GÜNCELLE ↵</button></div>
             </form>
           </Panel>
           <Panel code="SET.02B" title="Atmosfer & Oturum Mührü" sub="ADR-45 birleşik WebGL Stage · JWT RBAC kilidi">
-            <p className="dx-axcap">
-              Aktif rol: <Tag tone="sig">{role.etiket}</Tag> · Kapsam: <b>{SCOPE[role.rol]}</b> · Maliyet: <b>{finance ? 'açık' : '₺ ••••·•• // FİNANS KİLİTLİ'}</b>
-            </p>
-            <ul className="dx-swatches">
-              {TOKENS.map(([k, hex, l]) => (
-                <li key={k}>
-                  <i style={{ background: `var(${k})` }} />
-                  <code>{k}</code>
-                  <b>{hex}</b>
-                  <small>{l}</small>
-                </li>
-              ))}
-            </ul>
+            <p className="dx-axcap">Aktif rol: <Tag tone="sig">{role.etiket}</Tag> · Kapsam: <b>{SCOPE[role.rol]}</b> · Maliyet: <b>{finance ? 'açık' : '₺ ••••·•• // FİNANS KİLİTLİ'}</b></p>
+            <ul className="dx-swatches">{TOKENS.map(([k, hex, l]) => (<li key={k}><i style={{ background: `var(${k})` }} /><code>{k}</code><b>{hex}</b><small>{l}</small></li>))}</ul>
           </Panel>
         </div>
       </div>
-      <Panel code="SET.03" title="Yetki Denetçisi" sub={`${role.etiket} · hasFinanceAccess = ${finance}`} bodyClass="dx-pb--flush">
+
+      <Suspense fallback={null}><LazySettingsNotifMatrix /></Suspense>
+
+      <Panel code="SET.04" title="Yetki Denetçisi" sub={`${role.etiket} · hasFinanceAccess = ${finance}`} bodyClass="dx-pb--flush">
         <ul className="dx-audit">
-          {PERM_CATALOG.map(([p, l]) => (
-            <li key={p} className={can(role, p) ? 'is-yes' : 'is-no'}>
-              <i aria-hidden="true">{can(role, p) ? '■' : '□'}</i>
-              <b>{l}</b>
-              <code>{p}</code>
-              <span>{can(role, p) ? '200' : '403'}</span>
-            </li>
-          ))}
-          <li className={finance ? 'is-yes' : 'is-no'}>
-            <i aria-hidden="true">{finance ? '■' : '□'}</i>
-            <b>Maliyet alanları (grafik · tablo · CSV)</b>
-            <code>hasFinanceAccess</code>
-            <span>{finance ? 'TL' : 'MASKE'}</span>
-          </li>
+          {PERM_CATALOG.map(([p, l]) => (<li key={p} className={can(role, p) ? 'is-yes' : 'is-no'}><i aria-hidden="true">{can(role, p) ? '■' : '□'}</i><b>{l}</b><code>{p}</code><span>{can(role, p) ? '200' : '403'}</span></li>))}
+          <li className={finance ? 'is-yes' : 'is-no'}><i aria-hidden="true">{finance ? '■' : '□'}</i><b>Maliyet alanları (grafik · tablo · CSV)</b><code>hasFinanceAccess</code><span>{finance ? 'TL' : 'MASKE'}</span></li>
         </ul>
       </Panel>
+
       <div className="dx-grid2">
-        <Panel code="SET.04" title="Organizasyon Profili" sub={`PUT /api/admin/organization · ${canOrg ? 'düzenlenebilir' : 'salt-okunur (org.yonet)'}`}>
+        <Panel code="SET.06" title="Organizasyon & Kurumsal Fatura Profili" sub={`PUT /api/admin/organization · ${canOrg ? 'düzenlenebilir' : 'salt-okunur (SYSTEM_ADMIN)'}`}>
+          {orgBanner && (
+            <div className="dx-panel fig" role="status" style={{ marginBottom: 12 }} data-testid="org-profile-banner">
+              <div className="dx-pb"><p className={`dx-verdict ${orgBanner.ok ? 'is-ok' : 'is-err'}`}><b>{orgBanner.status} · {orgBanner.code}</b> {orgBanner.message}</p></div>
+            </div>
+          )}
           <form className="dx-woform" onSubmit={saveOrg} noValidate>
-            <Field label="unvan" className="is-span">
-              <input name="org_unvan" value={orgForm.unvan} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgForm((x) => ({ ...x, unvan: e.target.value }))} />
-            </Field>
-            <Field label="vergi_no (10-11 hane)">
-              <input name="org_vergi_no" value={orgForm.vergi_no} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgForm((x) => ({ ...x, vergi_no: e.target.value }))} />
-            </Field>
-            <Field label="plan_tipi">
-              <input value={org.plan_tipi || 'ENTERPRISE'} readOnly disabled />
-            </Field>
-            <Field label="saat_dilimi">
-              <input value={org.saat_dilimi} readOnly disabled />
-            </Field>
-            {canOrg && (
-              <div className="dx-woform__a is-span">
-                <button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-org-btn">
-                  KURUMU KAYDET ↵
-                </button>
-              </div>
-            )}
+            <Field label="unvan" className="is-span"><input name="org_unvan" value={orgForm.unvan} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('unvan', e.target.value)} /></Field>
+            <Field label="vergi_no (10-11 hane)"><input name="org_vergi_no" value={orgForm.vergi_no} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('vergi_no', e.target.value)} /></Field>
+            <Field label="fatura_eposta (kurumsal e-fatura)"><input name="org_fatura_eposta" type="email" value={orgForm.fatura_eposta} placeholder="muhasebe@kurum.com.tr" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('fatura_eposta', e.target.value)} data-testid="input-org-billing-email" /></Field>
+            <Field label="adres (kurumsal merkez & tebligat)" className="is-span"><input name="org_adres" value={orgForm.adres} placeholder="Organize Sanayi Bölgesi…" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('adres', e.target.value)} data-testid="input-org-address" /></Field>
+            <Field label="plan_tipi"><input value={org.plan_tipi || 'ENTERPRISE'} readOnly disabled /></Field>
+            <Field label="saat_dilimi"><input value={org.saat_dilimi} readOnly disabled /></Field>
+            {canOrg && (<div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-org-btn">KURUMU KAYDET ↵</button></div>)}
           </form>
-          <ul className="dx-routes">
-            {VIEWS.slice(0, 5).map((v) => (
-              <li key={v.idx}>
-                <button type="button" className="dx-linkbtn" onClick={() => go(v.key)}>
-                  <b>{v.idx}</b> {v.kisa}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ul className="dx-routes">{VIEWS.slice(0, 5).map((v) => (<li key={v.idx}><button type="button" className="dx-linkbtn" onClick={() => go(v.key)}><b>{v.idx}</b> {v.kisa}</button></li>))}</ul>
         </Panel>
         <div className="dx-stack">
-          <Panel
-            code="SET.05"
-            title="KVKK · 6698"
-            sub={`Aydınlatma metni ${org.kvkk.metin_surumu}`}
-            actions={
-              <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => navigate('/kvkk')}>
-                YASAL METİNLER →
-              </button>
-            }
-          >
+          <Panel code="SET.05" title="KVKK · 6698" sub={`Aydınlatma metni ${org.kvkk.metin_surumu}`} actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => navigate('/kvkk')}>YASAL METİNLER →</button>}>
             <dl className="dx-kunye">
-              {[
-                ['veri_sorumlusu', org.unvan || org.kvkk.veri_sorumlusu],
-                ['kvkk_irtibat', org.kvkk.irtibat],
-                ['kep_adresi', org.kvkk.kep],
-                ['saklama_suresi', org.kvkk.saklama],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>
-                    <span>{v}</span>
-                    <Copy text={v} label={`${k} kopyala`} />
-                  </dd>
-                </div>
-              ))}
+              {[['veri_sorumlusu', org.unvan || org.kvkk.veri_sorumlusu], ['kvkk_irtibat', org.kvkk.irtibat], ['kep_adresi', org.kvkk.kep], ['saklama_suresi', org.kvkk.saklama]].map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><span>{v}</span><Copy text={v} label={`${k} kopyala`} /></dd></div>))}
             </dl>
             <p className="dx-axcap">md. 11 hakları: bilgi talebi · düzeltme · silme · itiraz — başvurular 30 gün içinde yanıtlanır.</p>
           </Panel>
-          {canBudget && (
-            <Suspense fallback={null}>
-              <LazySettingsBudgetSection />
-            </Suspense>
-          )}
+          {canBudget && (<Suspense fallback={null}><LazySettingsBudgetSection /></Suspense>)}
         </div>
       </div>
+
+      {isSystemAdmin && (<Suspense fallback={null}><LazySettingsAuditTrailSection /></Suspense>)}
+      <Suspense fallback={null}><LazySettingsKvkkDeleteCard /></Suspense>
     </div>
   );
 }

@@ -56,7 +56,7 @@ export default function Requests() {
               VİTRİN <b>{all.filter((t) => t.kaynak === 'vitrin').length}</b> · UYGULAMA <b>{all.filter((t) => t.kaynak === 'uygulama').length}</b>
             </span>
             <span>
-              KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'TÜMÜ + VİTRİN' : 'ORGANİZASYON'}</b>
+              KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'ORGANİZASYON · YÖNETİCİ' : 'ORGANİZASYON · SALT-OKUNUR'}</b>
             </span>
           </>
         }
@@ -139,7 +139,7 @@ export default function Requests() {
           {composing ? (
             <TicketComposer onDone={(ref) => (setComposing(false), ref && setSelRef(ref))} />
           ) : sel ? (
-            <TicketPane key={`${sel.ref}-${sel.durum}-${(sel.mesajlar || []).length}`} t={sel} />
+            <TicketPane key={sel.ref} t={sel} />
           ) : (
             <Panel code="REQ.00" title="Talep seçin" sub="Kutu boş" />
           )}

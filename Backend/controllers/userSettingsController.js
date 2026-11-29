@@ -41,7 +41,9 @@ async function getNotificationSettings(req, res) {
 
 async function updateNotificationSettings(req, res) {
   try {
-    return res.status(200).json(await userSettingsService.updateNotificationSettings(req.user, req.body));
+    const { auditCtx, ...payload } = await userSettingsService.updateNotificationSettings(req.user, req.body);
+    if (auditCtx) await logAuditEvent(req, auditCtx);
+    return res.status(200).json(payload);
   } catch (err) {
     return handleError(res, err, 'Bildirim ayarları güncelleme hatası:', 'Bildirim ayarlari guncellenemedi');
   }
@@ -75,7 +77,7 @@ async function changePassword(req, res) {
 
 async function deleteAccount(req, res) {
   try {
-    const { auditCtx, ...payload } = await userSettingsService.deleteAccount(req.user);
+    const { auditCtx, ...payload } = await userSettingsService.deleteAccount(req.user, req.body);
     if (auditCtx) {
       const reqCtx = auditCtx.silindi
         ? { headers: req.headers, ip: req.ip, socket: req.socket, user: { user_id: null, email: auditCtx.actor_email, role: auditCtx.actor_role, org_id: auditCtx.org_id } }

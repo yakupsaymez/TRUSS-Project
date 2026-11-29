@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
 import { useDash } from '../../shell/context.js';
 import { Panel, Field, Tag, Money } from '../../shell/ui.jsx';
+import { useStore } from '../../data/store.js';
 import { nf } from '../../data/format.js';
 import { parseTrDecimal } from '../../lib/parseMeter.js';
 import {
@@ -17,7 +18,9 @@ import {
  */
 export default function SettingsBudgetSection() {
   const { toast } = useDash();
-  const initial = getCachedOrgBudget();
+  const storeBudget = useStore((s) => s.butceOzeti);
+  const liveReady = useStore((s) => s.liveReady);
+  const initial = getCachedOrgBudget() || storeBudget;
   const [summary, setSummary] = useState(initial);
   const [loaded, setLoaded] = useState(Boolean(initial?.butce));
   const [yakitInput, setYakitInput] = useState(
@@ -31,12 +34,24 @@ export default function SettingsBudgetSection() {
   const [reloadSeq, setReloadSeq] = useState(0);
   const dirtyRef = useRef(false);
 
+  useEffect(() => {
+    const hydrated = getCachedOrgBudget() || storeBudget;
+    if (!hydrated?.butce) return;
+    setSummary(hydrated);
+    setLoaded(true);
+    if (!dirtyRef.current) {
+      setYakitInput(String(hydrated.butce.aylik_yakit_butcesi ?? 0));
+      setBakimInput(String(hydrated.butce.aylik_bakim_butcesi ?? 0));
+    }
+  }, [storeBudget]);
+
   useEffect(
     () => subscribeDataChanged([DATA_SCOPES.BUDGET, DATA_SCOPES.MOVEMENT], () => setReloadSeq((n) => n + 1), { ignoreSource: 'settings-budget' }),
     []
   );
 
   useEffect(() => {
+    if (reloadSeq === 0 && (getCachedOrgBudget()?.butce || storeBudget?.butce || !liveReady)) return undefined;
     const ctrl = new AbortController();
     fetchOrgBudget(ctrl.signal)
       .then((d) => {
@@ -54,7 +69,7 @@ export default function SettingsBudgetSection() {
         }
       });
     return () => ctrl.abort();
-  }, [reloadSeq]);
+  }, [reloadSeq, storeBudget, liveReady]);
 
   const parsedYakit = parseTrDecimal(yakitInput);
   const parsedBakim = parseTrDecimal(bakimInput);

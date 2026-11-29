@@ -14,7 +14,7 @@ const readUser = () => {
 
 const isUserChanged = (prev, next) => {
   if (!prev || !next) return prev !== next;
-  const scalarKeys = ['user_id', 'ad_soyad', 'email', 'org_id', 'org_unvan', 'org_vergi_no', 'role', 'aktif_mi', 'token_version', 'hasFinanceAccess'];
+  const scalarKeys = ['user_id', 'ad_soyad', 'email', 'org_id', 'org_unvan', 'org_vergi_no', 'org_fatura_eposta', 'org_adres', 'role', 'aktif_mi', 'token_version', 'hasFinanceAccess'];
   for (const k of scalarKeys) {
     if ((prev[k] ?? null) !== (next[k] ?? null)) return true;
   }

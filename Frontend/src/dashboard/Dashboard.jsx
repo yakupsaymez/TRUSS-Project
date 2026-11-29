@@ -23,6 +23,7 @@ import Settings from './views/Settings.jsx';
 import VehicleDossier from './views/VehicleDossier.jsx';
 
 const LazyQuickCreateHost = lazy(() => import('./components/QuickCreateHost.jsx'));
+const LazyActionCenterDrawer = lazy(() => import('./components/drawers/ActionCenterDrawer.jsx'));
 
 const COMPONENTS = { '': Overview, filo: Fleet, hareketler: Movements, harita: FieldMap, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
 
@@ -68,6 +69,7 @@ export default function Dashboard({ path, navigate }) {
   const [dossier, setDossier] = useState(null);
   const [dossierOpen, setDossierOpen] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [actionCenterOpen, setActionCenterOpen] = useState(false);
   const [quickCreate, setQuickCreate] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [prefill, setPrefill] = useState(null);
@@ -144,7 +146,7 @@ export default function Dashboard({ path, navigate }) {
   const liveReady = useStore((s) => s.liveReady);
   const loadError = useStore((s) => s.loadError);
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true), openQuickCreate }),
+    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true), openActionCenter: () => setActionCenterOpen(true), openQuickCreate }),
     [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openQuickCreate]
   );
 
@@ -175,6 +177,11 @@ export default function Dashboard({ path, navigate }) {
           </main>
           <VehicleDossier state={dossier} open={dossierOpen} onClose={closeVehicle} />
           <CommandPalette open={palette} onClose={() => setPalette(false)} />
+          {actionCenterOpen && (
+            <Suspense fallback={null}>
+              <LazyActionCenterDrawer open={actionCenterOpen} onClose={() => setActionCenterOpen(false)} />
+            </Suspense>
+          )}
           {quickCreate && (
             <Suspense fallback={null}>
               <LazyQuickCreateHost kind={quickCreate} onClose={() => setQuickCreate(null)} />

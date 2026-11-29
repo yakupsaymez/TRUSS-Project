@@ -1,35 +1,45 @@
 const pool = require('../db');
 const { escapeHtml, sendNotificationEmail } = require('./emailService');
 
-const DEFAULT_NOTIFICATION_MATRIX = {
-  belge_vadesi: { email: true, sms: true },
-  periyodik_bakim: { email: true, sms: true },
-  parca_omru: { email: true, sms: false },
-  maliyet_ozeti: { email: true, sms: false },
+const DEFAULT_NOTIFICATION_MATRIX = Object.freeze({
+  muayene_yaklasan: { email: true, sms: true, uygulama: true },
+  sigorta_yaklasan: { email: true, sms: true, uygulama: true },
+  kasko_yaklasan: { email: true, sms: true, uygulama: true },
+  periyodik_bakim: { email: true, sms: true, uygulama: true },
+  parca_omru: { email: true, sms: false, uygulama: true },
+  yakit_anomali: { email: true, sms: false, uygulama: true },
+  is_emri: { email: true, sms: false, uygulama: true },
+});
+
+const CANONICAL_NOTIFICATION_KEYS = Object.freeze(Object.keys(DEFAULT_NOTIFICATION_MATRIX));
+
+const LEGACY_FALLBACK_KEY = {
+  muayene_yaklasan: 'belge_vadesi',
+  sigorta_yaklasan: 'belge_vadesi',
+  kasko_yaklasan: 'belge_vadesi',
+  yakit_anomali: 'maliyet_ozeti',
 };
 
-const KATEGORI_PREF_MAP = {
-  belge: 'belge_vadesi',
-  belge_vadesi: 'belge_vadesi',
-  bakim: 'periyodik_bakim',
-  periyodik_bakim: 'periyodik_bakim',
-  parca: 'parca_omru',
-  parca_omru: 'parca_omru',
-  maliyet_ozeti: 'maliyet_ozeti',
+const normalizeCategoryEntry = (rawEntry, def) => {
+  if (typeof rawEntry === 'boolean') {
+    return { email: rawEntry, sms: rawEntry ? def.sms : false, uygulama: rawEntry };
+  }
+  const item = rawEntry && typeof rawEntry === 'object' ? rawEntry : {};
+  const email = typeof item.email === 'boolean'
+    ? item.email
+    : (typeof item.eposta === 'boolean' ? item.eposta : def.email);
+  const sms = typeof item.sms === 'boolean' ? item.sms : def.sms;
+  const uygulama = typeof item.uygulama === 'boolean' ? item.uygulama : (email || sms);
+  return { email, sms, uygulama };
 };
 
 const normalizeNotificationMatrix = (raw) => {
   const src = raw && typeof raw === 'object' ? raw : {};
-  return Object.keys(DEFAULT_NOTIFICATION_MATRIX).reduce((acc, key) => {
+  return CANONICAL_NOTIFICATION_KEYS.reduce((acc, key) => {
     const def = DEFAULT_NOTIFICATION_MATRIX[key];
-    const item = src[key] && typeof src[key] === 'object' ? src[key] : {};
-    const email = typeof item.email === 'boolean'
-      ? item.email
-      : (typeof item.eposta === 'boolean' ? item.eposta : def.email);
-    const entry = { email, sms: typeof item.sms === 'boolean' ? item.sms : def.sms };
-    if (typeof item.uygulama === 'boolean') entry.uygulama = item.uygulama;
-    if (typeof item.eposta === 'boolean') entry.eposta = item.eposta;
-    acc[key] = entry;
+    const legacyKey = LEGACY_FALLBACK_KEY[key];
+    const rawVal = src[key] !== undefined ? src[key] : (legacyKey ? src[legacyKey] : undefined);
+    acc[key] = normalizeCategoryEntry(rawVal, def);
     return acc;
   }, {});
 };
@@ -42,12 +52,26 @@ const hasFinanceAccess = (user) => {
   return user.role === 'FLEET_MANAGER';
 };
 
-const resolveUserNotificationChannels = (user, kategori) => {
-  if (kategori === 'maliyet_ozeti' && !hasFinanceAccess(user)) {
+const resolvePrefKeyForEvent = (kategori, meta = null) => {
+  if (kategori === 'belge' || kategori === 'belge_vadesi') {
+    const tur = String(meta?.tur || '').toLowerCase();
+    if (tur === 'sigorta') return 'sigorta_yaklasan';
+    if (tur === 'kasko') return 'kasko_yaklasan';
+    return 'muayene_yaklasan';
+  }
+  if (kategori === 'bakim' || kategori === 'periyodik_bakim') return 'periyodik_bakim';
+  if (kategori === 'parca' || kategori === 'parca_omru') return 'parca_omru';
+  if (kategori === 'maliyet_ozeti' || kategori === 'yakit_anomali') return 'yakit_anomali';
+  if (kategori === 'sistem' || kategori === 'is_emri') return 'is_emri';
+  return kategori;
+};
+
+const resolveUserNotificationChannels = (user, kategori, meta = null) => {
+  if ((kategori === 'maliyet_ozeti' || kategori === 'yakit_anomali') && !hasFinanceAccess(user)) {
     return { uygulamaAcik: false, emailAcik: false, smsAcik: false, blockedByRbac: true };
   }
 
-  const prefKey = KATEGORI_PREF_MAP[kategori] || kategori;
+  const prefKey = resolvePrefKeyForEvent(kategori, meta);
   const defaultPref = DEFAULT_NOTIFICATION_MATRIX[prefKey];
   if (!defaultPref) {
     return {
@@ -58,22 +82,14 @@ const resolveUserNotificationChannels = (user, kategori) => {
     };
   }
 
-  const rawPrefs = user?.bildirim_tercihleri && typeof user.bildirim_tercihleri === 'object'
-    ? user.bildirim_tercihleri
-    : {};
-  const pref = rawPrefs[prefKey] && typeof rawPrefs[prefKey] === 'object' ? rawPrefs[prefKey] : {};
-
-  const emailPref = typeof pref.email === 'boolean'
-    ? pref.email
-    : (typeof pref.eposta === 'boolean' ? pref.eposta : defaultPref.email);
-  const smsPref = typeof pref.sms === 'boolean' ? pref.sms : defaultPref.sms;
-  const uygulamaPref = typeof pref.uygulama === 'boolean' ? pref.uygulama : (emailPref || smsPref);
-  const kategoriAcik = Boolean(uygulamaPref || emailPref || smsPref);
+  const normalized = normalizeNotificationMatrix(user?.bildirim_tercihleri);
+  const pref = normalized[prefKey] || defaultPref;
+  const kategoriAcik = Boolean(pref.uygulama || pref.email || pref.sms);
 
   return {
-    uygulamaAcik: kategoriAcik && uygulamaPref,
-    emailAcik: kategoriAcik && user?.email_bildirim_aktif !== false && emailPref && Boolean(user?.email),
-    smsAcik: kategoriAcik && user?.sms_bildirim_aktif === true && smsPref && Boolean(user?.telefon),
+    uygulamaAcik: kategoriAcik && pref.uygulama,
+    emailAcik: kategoriAcik && user?.email_bildirim_aktif !== false && pref.email && Boolean(user?.email),
+    smsAcik: kategoriAcik && user?.sms_bildirim_aktif === true && pref.sms && Boolean(user?.telefon),
     blockedByRbac: false,
   };
 };
@@ -87,9 +103,6 @@ const deduplicateUsers = (rows) => {
   });
 };
 
-/**
- * Aracın organizasyonundaki yöneticileri (veya fallback sahibini) ve aktif zimmetli şoförü tekil döndürür.
- */
 const getVehicleRecipients = async (arac) => {
   if (!arac?.arac_id) return [];
 
@@ -128,9 +141,6 @@ const getVehicleRecipients = async (arac) => {
   return deduplicateUsers(res.rows);
 };
 
-/**
- * Organizasyonun finansal rapor/bütçe bildirimlerini almaya yetkili kullanıcılarını döndürür.
- */
 const getOrgFinanceRecipients = async (orgId) => {
   if (!orgId) return [];
   const res = await pool.query(
@@ -152,15 +162,12 @@ const buildDefaultEmailHtml = (user, payload) => `
   <p style="margin:0;color:#cbd5e1;">${escapeHtml(payload.mesaj)}</p>
 `;
 
-/**
- * Tek kullanıcıya RBAC, tercih matrisi ve (user_id, kategori, referans_anahtar) dedup garantisiyle bildirim gönderir.
- */
 const dispatchNotificationToUser = async (user, payload, options = {}) => {
   if (!user?.user_id || user.aktif_mi === false || !payload?.kategori || !payload?.referans_anahtar) {
     return { created: false, deduplicated: false, emailSent: false, skipped: true };
   }
 
-  const channels = resolveUserNotificationChannels(user, payload.kategori);
+  const channels = resolveUserNotificationChannels(user, payload.kategori, payload.meta_json);
   if (channels.blockedByRbac || (!channels.uygulamaAcik && !channels.emailAcik)) {
     return { created: false, deduplicated: false, emailSent: false, skipped: true, blockedByRbac: channels.blockedByRbac };
   }
@@ -223,6 +230,7 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
 
 module.exports = {
   DEFAULT_NOTIFICATION_MATRIX,
+  CANONICAL_NOTIFICATION_KEYS,
   normalizeNotificationMatrix,
   hasFinanceAccess,
   resolveUserNotificationChannels,

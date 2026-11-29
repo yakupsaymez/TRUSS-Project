@@ -99,12 +99,25 @@ export async function updateOrgLive(role, patch = {}) {
   if (!can(role, 'org.yonet')) return res(403, 'YETKI_YOK', 'org.yonet yetkisi bulunmuyor');
   const unvan = String(patch.unvan || '').trim();
   const vergiNo = String(patch.vergi_no || '').trim();
+  const faturaEposta = patch.fatura_eposta !== undefined ? String(patch.fatura_eposta || '').trim().toLowerCase() : undefined;
+  const adres = patch.adres !== undefined ? String(patch.adres || '').trim() : undefined;
   if (unvan.length < 2) return res(422, 'DOGRULAMA', 'Ünvan en az 2 karakter olmalı');
   if (vergiNo && !/^\d{10,11}$/.test(vergiNo)) return res(422, 'DOGRULAMA', 'Vergi numarası 10 veya 11 haneli rakamlardan oluşmalıdır');
+  if (faturaEposta && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(faturaEposta)) {
+    return res(422, 'DOGRULAMA', 'Fatura e-posta adresi geçerli bir formatta olmalıdır');
+  }
   try {
-    const { data } = await api.put('/admin/organization', { unvan, vergi_no: vergiNo || null }, { silent403: true });
+    const body = { unvan, vergi_no: vergiNo || null };
+    if (faturaEposta !== undefined) body.fatura_eposta = faturaEposta || null;
+    if (adres !== undefined) body.adres = adres || null;
+    const { data } = await api.put('/admin/organization', body, { silent403: true });
     if (data?.organization) {
-      useAuthStore.getState().patchUser({ org_unvan: data.organization.unvan, org_vergi_no: data.organization.vergi_no });
+      useAuthStore.getState().patchUser({
+        org_unvan: data.organization.unvan,
+        org_vergi_no: data.organization.vergi_no,
+        org_fatura_eposta: data.organization.fatura_eposta ?? null,
+        org_adres: data.organization.adres ?? null,
+      });
     }
     emitDataChanged(DATA_SCOPES.ORG);
     return res(200, 'ORGANIZASYON_GUNCELLENDI', data?.message || `${unvan} kaydedildi`, data?.organization);

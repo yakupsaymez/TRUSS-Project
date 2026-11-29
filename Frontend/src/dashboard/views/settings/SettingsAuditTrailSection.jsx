@@ -1,0 +1,133 @@
+import { useEffect, useRef, useState } from 'react';
+import api from '@/services/api';
+import { Panel, Tag } from '../../shell/ui.jsx';
+import { useStore } from '../../data/store.js';
+import { fmtStamp, nf } from '../../data/format.js';
+
+const PAGE_SIZE = 15;
+
+export default function SettingsAuditTrailSection() {
+  const preview = useStore((s) => s.denetimOnizleme);
+  const liveReady = useStore((s) => s.liveReady);
+  const [rows, setRows] = useState(() => (Array.isArray(preview?.kayitlar) ? preview.kayitlar : []));
+  const [actions, setActions] = useState(() => (Array.isArray(preview?.eylemler) ? preview.eylemler : []));
+  const [toplam, setToplam] = useState(() => Number(preview?.toplam || 0));
+  const [eylem, setEylem] = useState('');
+  const [q, setQ] = useState('');
+  const [baslangic, setBaslangic] = useState('');
+  const [bitis, setBitis] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [reloadSeq, setReloadSeq] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const seqRef = useRef(0);
+
+  const isDefaultQuery = !eylem && !q.trim() && !baslangic && !bitis && offset === 0;
+
+  useEffect(() => {
+    if (!preview || !isDefaultQuery) return;
+    setRows(Array.isArray(preview.kayitlar) ? preview.kayitlar : []);
+    if (Array.isArray(preview.eylemler) && preview.eylemler.length > 0) setActions(preview.eylemler);
+    setToplam(Number(preview.toplam || 0));
+  }, [preview, isDefaultQuery]);
+
+  useEffect(() => {
+    if (reloadSeq === 0 && isDefaultQuery && (preview || !liveReady)) return undefined;
+    const ctrl = new AbortController();
+    const mySeq = ++seqRef.current;
+    setLoading(true);
+    setError(null);
+
+    const params = { limit: PAGE_SIZE, offset };
+    if (eylem) params.eylem = eylem;
+    if (q.trim()) params.q = q.trim();
+    if (baslangic) params.baslangic = baslangic;
+    if (bitis) params.bitis = bitis;
+
+    api.get('/denetim-kayitlari', { params, signal: ctrl.signal, silent403: true })
+      .then(({ data }) => {
+        if (mySeq !== seqRef.current) return;
+        setRows(Array.isArray(data?.kayitlar) ? data.kayitlar : []);
+        if (Array.isArray(data?.eylemler) && data.eylemler.length > 0) setActions(data.eylemler);
+        setToplam(Number(data?.toplam || 0));
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') return;
+        if (mySeq !== seqRef.current) return;
+        setLoading(false);
+        setError({
+          status: err?.response?.status || 503,
+          code: err?.response?.data?.code || 'AUDIT_LOAD_ERROR',
+          message: err?.response?.data?.message || 'Denetim kayıtları alınamadı.',
+        });
+      });
+
+    return () => ctrl.abort();
+  }, [eylem, q, baslangic, bitis, offset, reloadSeq, isDefaultQuery, preview, liveReady]);
+
+  const canPrev = offset > 0 && !loading;
+  const canNext = offset + PAGE_SIZE < toplam && !loading;
+
+  return (
+    <div data-testid="audit-trail-section">
+      <Panel
+        code="SET.07"
+        title="Denetim İzi (Audit Trail)"
+        sub="GET /api/denetim-kayitlari · Yalnız SYSTEM_ADMIN · ADR-13 değişmez kiracı denetim defteri"
+        bodyClass="dx-pb--flush"
+        actions={<Tag tone="sig">{nf(toplam)} KAYIT</Tag>}
+      >
+        <div className="dx-filters">
+          <label className="dx-select">
+            <select aria-label="Denetim eylem tipi filtresi" value={eylem} onChange={(e) => { setOffset(0); setEylem(e.target.value); }} data-testid="select-audit-action">
+              <option value="">TÜM EYLEMLER</option>
+              {actions.map((act) => (<option key={act} value={act}>{act}</option>))}
+            </select>
+          </label>
+          <label className="dx-search">
+            <span aria-hidden="true">⌕</span>
+            <input value={q} onChange={(e) => { setOffset(0); setQ(e.target.value); }} placeholder="Özet, eylem, e-posta veya varlık ID ara…" aria-label="Denetim izinde ara" data-testid="input-audit-search" />
+          </label>
+          <input type="date" aria-label="Denetim başlangıç tarihi" value={baslangic} onChange={(e) => { setOffset(0); setBaslangic(e.target.value); }} data-testid="input-audit-from" style={{ height: 30, padding: '0 8px', border: '1px solid var(--well-border)', background: 'var(--well)', color: 'var(--ink)', fontSize: 12 }} />
+          <input type="date" aria-label="Denetim bitiş tarihi" value={bitis} onChange={(e) => { setOffset(0); setBitis(e.target.value); }} data-testid="input-audit-to" style={{ height: 30, padding: '0 8px', border: '1px solid var(--well-border)', background: 'var(--well)', color: 'var(--ink)', fontSize: 12 }} />
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={loading} onClick={() => setReloadSeq((n) => n + 1)} data-testid="btn-refresh-audit">
+            {loading ? 'YÜKLENİYOR…' : 'YENİLE ↻'}
+          </button>
+        </div>
+
+        {error && (
+          <div style={{ padding: '12px 16px' }}>
+            <p className="dx-verdict is-err"><b>{error.status} · {error.code}</b> {error.message}</p>
+          </div>
+        )}
+
+        <div className="dx-tablewrap">
+          <table className="dx-table dx-table--dense" data-testid="table-audit-trail">
+            <thead>
+              <tr><th>Tarih (UTC+3)</th><th>Kullanıcı · Rol</th><th>Eylem Kodu</th><th>Hedef Varlık</th><th>Özet Detay</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.denetim_id} data-testid="audit-trail-row">
+                  <td className="c-mono">{fmtStamp(r.olusturma_tarihi)}</td>
+                  <td><span className="dx-cell-id"><b>{r.kullanici_ad_soyad || r.kullanici_eposta || 'Sistem'}</b><small>{r.kullanici_eposta || '—'} · {r.kullanici_rol || 'SYSTEM'}</small></span></td>
+                  <td><Tag tone="amb">{r.eylem}</Tag></td>
+                  <td className="c-mono">{r.varlik_tipi}{r.varlik_id != null ? ` #${r.varlik_id}` : ''}</td>
+                  <td className="c-wrap" title={r.ozet}>{r.ozet}</td>
+                </tr>
+              ))}
+              {!rows.length && !loading && (<tr><td colSpan={5} className="dx-empty">Bu filtreyle eşleşen denetim kaydı bulunamadı.</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="dx-more" style={{ gap: 12, alignItems: 'center' }}>
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={!canPrev} onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))} data-testid="btn-audit-prev">← ÖNCEKİ</button>
+          <span className="dx-code">{toplam > 0 ? `${offset + 1}–${Math.min(offset + rows.length, toplam)} / ${nf(toplam)}` : '0 / 0'}</span>
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={!canNext} onClick={() => setOffset((o) => o + PAGE_SIZE)} data-testid="btn-audit-next">SONRAKİ →</button>
+        </div>
+      </Panel>
+    </div>
+  );
+}

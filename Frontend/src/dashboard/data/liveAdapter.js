@@ -114,10 +114,14 @@ export function createEmptyLiveState(user = null, today = todayISO(), orgRow = n
   return {
     live: true, liveReady: false, loadError: null, today, months: monthsBack(today, 12),
     mapBounds: TR_BOUNDS, sites: [], assets: [], drivers: [], belgeler: [],
-    hareketler: [], anomaliler: [], yakitToplam: 0, bakimToplam: 0, genelOzet: null, aylikTrend: [],
-    zimmet_devirleri: [], is_emirleri: [], woSeq: 1, ekip: [], talepler: [], bildirimler: [],
+    hareketler: [], anomaliler: [], yakitToplam: 0, bakimToplam: 0, genelOzet: null, aylikTrend: [], butceOzeti: null,
+    zimmet_devirleri: [], is_emirleri: [], woSeq: 1, ekip: [], talepler: [], bildirimler: [], aksiyonMerkezi: null, notifSettings: null, denetimOnizleme: null,
     tokenVersion: Number(user?.token_version ?? 0),
-    org: adaptOrganization(orgRow, user),
+    org: {
+      ...adaptOrganization(orgRow, user),
+      fatura_eposta: orgRow?.fatura_eposta ?? user?.org_fatura_eposta ?? '',
+      adres: orgRow?.adres ?? user?.org_adres ?? '',
+    },
   };
 }
 
@@ -271,6 +275,10 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
     bakimToplam: Number(raw.bakimToplam ?? bakimRows.length),
     genelOzet: fin && raw.genelOzet ? raw.genelOzet : null,
     aylikTrend: fin && Array.isArray(raw.aylikTrend) ? raw.aylikTrend : [],
+    butceOzeti: fin && raw.butceOzeti ? raw.butceOzeti : null,
     assets, drivers, belgeler, hareketler, zimmet_devirleri, is_emirleri, ekip, talepler, bildirimler,
+    aksiyonMerkezi: raw.aksiyonMerkezi || null,
+    notifSettings: raw.notifSettings || null,
+    denetimOnizleme: raw.denetimOnizleme || null,
   };
 }

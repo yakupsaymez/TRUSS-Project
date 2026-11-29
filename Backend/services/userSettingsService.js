@@ -1,4 +1,3 @@
-const crypto = require('node:crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const Joi = require('joi');
@@ -7,7 +6,11 @@ const AppError = require('../utils/AppError');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { sendNotificationEmail, escapeHtml } = require('./emailService');
 const { sendSMS } = require('./smsService');
-const { DEFAULT_NOTIFICATION_MATRIX, normalizeNotificationMatrix, hasFinanceAccess } = require('./notificationService');
+const { CANONICAL_NOTIFICATION_KEYS, normalizeNotificationMatrix, hasFinanceAccess } = require('./notificationService');
+const { deleteAccount } = require('./accountLifecycleService');
+
+const ALLOWED_NOTIF_KEYS = new Set(CANONICAL_NOTIFICATION_KEYS);
+const ALLOWED_CHANNEL_KEYS = new Set(['email', 'sms', 'uygulama', 'eposta']);
 
 const preferencesSchema = Joi.object({
   dil: Joi.string().valid('TR', 'EN', 'RU').required(),
@@ -25,22 +28,10 @@ const updateMeSchema = Joi.object({
   sms_bildirim_aktif: Joi.boolean().optional(),
 }).min(1);
 
-const categoryToggleSchema = Joi.object({
-  email: Joi.boolean().required(), sms: Joi.boolean().required(),
-  uygulama: Joi.boolean().optional(), eposta: Joi.boolean().optional(),
+const passwordSchema = Joi.object({
+  mevcut_sifre: Joi.string().required(),
+  yeni_sifre: Joi.string().min(6).max(128).required(),
 });
-
-const notificationsSchema = Joi.object({
-  telefon: Joi.string().max(20).allow('', null),
-  email_bildirim_aktif: Joi.boolean().required(),
-  sms_bildirim_aktif: Joi.boolean().required(),
-  bildirim_tercihleri: Joi.object({
-    belge_vadesi: categoryToggleSchema.required(), periyodik_bakim: categoryToggleSchema.required(),
-    parca_omru: categoryToggleSchema.required(), maliyet_ozeti: categoryToggleSchema.required(),
-  }).optional(),
-});
-
-const passwordSchema = Joi.object({ mevcut_sifre: Joi.string().required(), yeni_sifre: Joi.string().min(6).max(128).required() });
 
 function validateBody(schema, input) {
   const { error, value } = schema.validate(input);
@@ -48,8 +39,59 @@ function validateBody(schema, input) {
   return value;
 }
 
+function validateNotificationSettingsPayload(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AppError(422, 'INVALID_NOTIFICATION_PAYLOAD', 'Bildirim tercih verisi geçersiz.');
+  }
+  const out = {};
+  if (input.telefon !== undefined) {
+    if (input.telefon !== null && typeof input.telefon !== 'string') {
+      throw new AppError(422, 'INVALID_PHONE', 'Telefon formatı geçersiz.');
+    }
+    const t = input.telefon ? input.telefon.trim() : '';
+    if (t.length > 20) throw new AppError(422, 'INVALID_PHONE', 'Telefon en fazla 20 karakter olabilir.');
+    out.telefon = t || null;
+  }
+  if (input.email_bildirim_aktif !== undefined) {
+    if (typeof input.email_bildirim_aktif !== 'boolean') {
+      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'email_bildirim_aktif boolean olmalıdır.');
+    }
+    out.email_bildirim_aktif = input.email_bildirim_aktif;
+  }
+  if (input.sms_bildirim_aktif !== undefined) {
+    if (typeof input.sms_bildirim_aktif !== 'boolean') {
+      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'sms_bildirim_aktif boolean olmalıdır.');
+    }
+    out.sms_bildirim_aktif = input.sms_bildirim_aktif;
+  }
+  if (input.bildirim_tercihleri !== undefined) {
+    const raw = input.bildirim_tercihleri;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new AppError(422, 'INVALID_NOTIFICATION_MATRIX', 'bildirim_tercihleri bir nesne olmalıdır.');
+    }
+    for (const [k, v] of Object.entries(raw)) {
+      if (!ALLOWED_NOTIF_KEYS.has(k)) {
+        throw new AppError(422, 'INVALID_NOTIFICATION_CATEGORY', `Tanımsız bildirim kategorisi: ${k}`);
+      }
+      if (typeof v === 'boolean') continue;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) {
+        throw new AppError(422, 'INVALID_NOTIFICATION_CHANNEL', `${k} kategori tercihi geçersiz.`);
+      }
+      const chKeys = Object.keys(v);
+      if (chKeys.length === 0 || chKeys.some((ck) => !ALLOWED_CHANNEL_KEYS.has(ck) || typeof v[ck] !== 'boolean')) {
+        throw new AppError(422, 'INVALID_NOTIFICATION_CHANNEL', `${k} kanal değerleri boolean olmalıdır.`);
+      }
+    }
+    out.bildirim_tercihleri = raw;
+  }
+  if (Object.keys(out).length === 0) {
+    throw new AppError(422, 'INVALID_NOTIFICATION_PAYLOAD', 'Güncellenecek bildirim tercihi bulunamadı.');
+  }
+  return out;
+}
+
 function buildNotificationSettingsEmailHtml(u) {
-  return `<div style="margin:0;padding:32px 16px;background:#0b0b0a;color:#e9e4d8;font-family:Arial,sans-serif;"><div style="max-width:600px;margin:0 auto;background:#111110;border:1px solid rgba(233,228,216,0.14);padding:24px;"><div style="font-size:11px;letter-spacing:0.2em;color:#ff5b14;margin-bottom:8px;">TRUSS</div><h2 style="margin:0 0 12px 0;">Bildirim Tercihleriniz Güncellendi</h2><p>Merhaba ${escapeHtml(u.ad_soyad || '')}, TRUSS bildirim ayarlarınız güncellendi.</p><p>E-posta: ${u.email_bildirim_aktif ? 'Aktif' : 'Pasif'} · SMS: ${u.sms_bildirim_aktif ? 'Aktif' : 'Pasif'}</p></div></div>`;
+  return `<div style="margin:0;padding:32px 16px;background:#0b0b0a;color:#e9e4d8;font-family:Arial,sans-serif;"><div style="max-width:600px;margin:0 auto;background:#111110;border:1px solid rgba(233,228,216,0.14);padding:24px;"><div style="font-size:11px;letter-spacing:0.2em;color:#ff5b14;margin-bottom:8px;">TRUSS</div><h2 style="margin:0 0 12px 0;">Bildirim Tercihleriniz Güncellendi</h2><p>Merhaba ${escapeHtml(u.ad_soyad || '')}, TRUSS 7 kategorili bildirim ayarlarınız güncellendi.</p><p>E-posta: ${u.email_bildirim_aktif ? 'Aktif' : 'Pasif'} · SMS: ${u.sms_bildirim_aktif ? 'Aktif' : 'Pasif'}</p></div></div>`;
 }
 
 async function getMe(actor) {
@@ -57,8 +99,18 @@ async function getMe(actor) {
     `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.dil, u.para_birimi, u.olcu_birimi,
             u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri,
             u.org_id, u.role, u.yetkiler, u.aktif_mi, u.token_version,
-            o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
-     FROM users u LEFT JOIN organizations o ON o.org_id = u.org_id WHERE u.user_id = $1 LIMIT 1`,
+            o.unvan AS org_unvan, o.vergi_no AS org_vergi_no,
+            meta.detay_json->>'fatura_eposta' AS org_fatura_eposta,
+            meta.detay_json->>'adres' AS org_adres
+     FROM users u
+     LEFT JOIN organizations o ON o.org_id = u.org_id
+     LEFT JOIN LATERAL (
+       SELECT dk.detay_json FROM denetim_kayitlari dk
+       WHERE dk.org_id = u.org_id AND dk.eylem = 'ORGANIZASYON_GUNCELLENDI' AND dk.detay_json IS NOT NULL
+         AND (dk.detay_json ? 'fatura_eposta' OR dk.detay_json ? 'adres')
+       ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC LIMIT 1
+     ) meta ON TRUE
+     WHERE u.user_id = $1 LIMIT 1`,
     [actor.user_id]
   );
   if (result.rowCount === 0) throw new AppError(401, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
@@ -70,6 +122,7 @@ async function getMe(actor) {
       email_bildirim_aktif: row.email_bildirim_aktif !== false, sms_bildirim_aktif: row.sms_bildirim_aktif !== false,
       bildirim_tercihleri: normalizeNotificationMatrix(row.bildirim_tercihleri),
       org_id: row.org_id || null, org_unvan: row.org_unvan || null, org_vergi_no: row.org_vergi_no || null,
+      org_fatura_eposta: row.org_fatura_eposta || null, org_adres: row.org_adres || null,
       role: row.role || 'FLEET_MANAGER', yetkiler: row.yetkiler || {},
       aktif_mi: row.aktif_mi !== false, token_version: Number(row.token_version ?? 0), hasFinanceAccess: hasFinanceAccess(row),
     },
@@ -108,52 +161,66 @@ async function getNotificationSettings(actor) {
   );
   if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
   const row = result.rows[0];
+  const matrix = normalizeNotificationMatrix(row.bildirim_tercihleri);
   return {
     message: 'Bildirim ayarlari alindi',
-    user: { ...row, bildirim_tercihleri: normalizeNotificationMatrix(row.bildirim_tercihleri) },
+    kategoriler: CANONICAL_NOTIFICATION_KEYS,
+    bildirim_tercihleri: matrix,
+    user: { ...row, bildirim_tercihleri: matrix },
   };
 }
 
 async function updateNotificationSettings(actor, input) {
-  const value = validateBody(notificationsSchema, input);
-  const hasMatrix = value.bildirim_tercihleri !== undefined;
-  const matrixPayload = JSON.stringify(
-    hasMatrix ? normalizeNotificationMatrix(value.bildirim_tercihleri) : DEFAULT_NOTIFICATION_MATRIX
+  const value = validateNotificationSettingsPayload(input);
+  const curRes = await pool.query(
+    'SELECT user_id, org_id, ad_soyad, email, telefon, email_bildirim_aktif, sms_bildirim_aktif, bildirim_tercihleri FROM users WHERE user_id = $1 LIMIT 1',
+    [actor.user_id]
   );
+  if (curRes.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+  const cur = curRes.rows[0];
+  const baseMatrix = normalizeNotificationMatrix(cur.bildirim_tercihleri);
+  const mergedRaw = value.bildirim_tercihleri ? { ...baseMatrix, ...value.bildirim_tercihleri } : baseMatrix;
+  const nextMatrix = normalizeNotificationMatrix(mergedRaw);
+
+  const nextTelefon = value.telefon !== undefined ? value.telefon : cur.telefon;
+  const nextEmailOn = value.email_bildirim_aktif !== undefined ? value.email_bildirim_aktif : cur.email_bildirim_aktif;
+  const nextSmsOn = value.sms_bildirim_aktif !== undefined ? value.sms_bildirim_aktif : cur.sms_bildirim_aktif;
 
   const result = await pool.query(
     `UPDATE users
-     SET telefon = $1, email_bildirim_aktif = $2, sms_bildirim_aktif = $3,
-         bildirim_tercihleri = ${hasMatrix ? '$4::jsonb' : 'COALESCE(bildirim_tercihleri, $4::jsonb)'}
+     SET telefon = $1, email_bildirim_aktif = $2, sms_bildirim_aktif = $3, bildirim_tercihleri = $4::jsonb
      WHERE user_id = $5
-     RETURNING user_id, ad_soyad, email, telefon, email_bildirim_aktif, sms_bildirim_aktif, bildirim_tercihleri`,
-    [value.telefon || null, value.email_bildirim_aktif, value.sms_bildirim_aktif, matrixPayload, actor.user_id]
+     RETURNING user_id, org_id, ad_soyad, email, telefon, email_bildirim_aktif, sms_bildirim_aktif, bildirim_tercihleri`,
+    [nextTelefon || null, nextEmailOn, nextSmsOn, JSON.stringify(nextMatrix), actor.user_id]
   );
 
-  const updatedUser = result.rows[0]
-    ? { ...result.rows[0], bildirim_tercihleri: normalizeNotificationMatrix(result.rows[0].bildirim_tercihleri) }
-    : null;
+  const row = result.rows[0];
+  const normalized = normalizeNotificationMatrix(row.bildirim_tercihleri);
+  const updatedUser = { ...row, bildirim_tercihleri: normalized };
 
   const notificationTasks = [];
-  if (updatedUser?.email_bildirim_aktif && updatedUser?.email) {
+  if (updatedUser.email_bildirim_aktif && updatedUser.email) {
     notificationTasks.push(sendNotificationEmail(updatedUser.email, 'TRUSS: Bildirim Tercihleriniz Güncellendi', buildNotificationSettingsEmailHtml(updatedUser)));
   }
-  if (updatedUser?.sms_bildirim_aktif && updatedUser?.telefon) {
+  if (updatedUser.sms_bildirim_aktif && updatedUser.telefon) {
     notificationTasks.push(sendSMS(updatedUser.telefon, 'TRUSS: Bildirim Tercihleriniz Güncellendi'));
   }
-  if (notificationTasks.length) {
-    const results = await Promise.allSettled(notificationTasks);
-    results.filter((i) => i.status === 'rejected').forEach((i) => console.error('Bildirim testi gönderilirken hata:', i.reason?.message || i.reason));
-  }
+  if (notificationTasks.length) await Promise.allSettled(notificationTasks);
 
-  return { message: 'Bildirim ayarlari guncellendi', user: updatedUser };
+  const auditCtx = row.org_id ? {
+    eylem: 'BILDIRIM_TERCIHLERI_GUNCELLENDI',
+    varlik_tipi: 'user',
+    varlik_id: row.user_id,
+    org_id: row.org_id,
+    ozet: `${row.email} kullanıcısı 7 kategorili bildirim tercih matrisini güncelledi.`,
+    detay: { email_bildirim_aktif: nextEmailOn, sms_bildirim_aktif: nextSmsOn, bildirim_tercihleri: normalized },
+  } : null;
+
+  return { message: 'Bildirim tercihleri güncellendi.', kategoriler: CANONICAL_NOTIFICATION_KEYS, bildirim_tercihleri: normalized, user: updatedUser, auditCtx };
 }
 
 async function getPreferences(actor) {
-  const result = await pool.query(
-    'SELECT user_id, dil, para_birimi, olcu_birimi FROM users WHERE user_id = $1 LIMIT 1',
-    [actor.user_id]
-  );
+  const result = await pool.query('SELECT user_id, dil, para_birimi, olcu_birimi FROM users WHERE user_id = $1 LIMIT 1', [actor.user_id]);
   if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
   return { message: 'Tercih ayarlari alindi', preferences: result.rows[0] };
 }
@@ -161,9 +228,7 @@ async function getPreferences(actor) {
 async function updatePreferences(actor, input) {
   const value = validateBody(preferencesSchema, input);
   const result = await pool.query(
-    `UPDATE users SET dil = $1, para_birimi = $2, olcu_birimi = $3
-     WHERE user_id = $4
-     RETURNING user_id, dil, para_birimi, olcu_birimi`,
+    `UPDATE users SET dil = $1, para_birimi = $2, olcu_birimi = $3 WHERE user_id = $4 RETURNING user_id, dil, para_birimi, olcu_birimi`,
     [value.dil, value.para_birimi, value.olcu_birimi, actor.user_id]
   );
   if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
@@ -172,12 +237,9 @@ async function updatePreferences(actor, input) {
 
 async function changePassword(actor, input) {
   const value = validateBody(passwordSchema, input);
-  if (value.mevcut_sifre === value.yeni_sifre) {
-    throw new AppError(400, 'PASSWORD_SAME_AS_OLD', 'Yeni şifre mevcut şifrenizle aynı olamaz.');
-  }
+  if (value.mevcut_sifre === value.yeni_sifre) throw new AppError(400, 'PASSWORD_SAME_AS_OLD', 'Yeni şifre mevcut şifrenizle aynı olamaz.');
   const userRes = await pool.query('SELECT user_id, sifre FROM users WHERE user_id = $1 LIMIT 1', [actor.user_id]);
   if (userRes.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
-
   const isMatch = await bcrypt.compare(value.mevcut_sifre, userRes.rows[0].sifre);
   if (!isMatch) throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut şifreniz hatalı.');
 
@@ -198,99 +260,6 @@ async function changePassword(actor, input) {
     ozet: `${row.email} kullanıcısı parolasını değiştirdi.`, detay: { user_id: row.user_id, email: row.email, token_version: tv },
   };
   return { message: 'Şifreniz başarıyla güncellendi.', token, token_version: tv, auditCtx };
-}
-
-async function deleteAccount(actor) {
-  if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
-
-  let client;
-  try {
-    client = await pool.connect();
-    await client.query('BEGIN');
-
-    // 1. Kiracı kilidi (ilk satır): aynı kiracıda eşzamanlı SYSTEM_ADMIN hesap silme yarışını serileştirir
-    const orgLock = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [actor.org_id]);
-    if (orgLock.rowCount === 0) throw new AppError(404, 'ORG_NOT_FOUND', 'Organizasyon bulunamadı.');
-
-    // 2. Kullanıcı kilidi ve LAST_SYSTEM_ADMIN kontrolü
-    const userLock = await client.query(
-      'SELECT user_id, org_id, role, aktif_mi, email, ad_soyad FROM users WHERE user_id = $1 AND org_id = $2 FOR UPDATE',
-      [actor.user_id, actor.org_id]
-    );
-    if (userLock.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
-    const curUser = userLock.rows[0];
-
-    if (curUser.role === 'SYSTEM_ADMIN') {
-      const peerAdmins = await client.query(
-        `SELECT COUNT(*)::int AS cnt FROM users
-         WHERE org_id = $1 AND role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND user_id <> $2`,
-        [actor.org_id, curUser.user_id]
-      );
-      if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
-        throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabı kapatılamaz.');
-      }
-    }
-
-    // Atıl kullanici_id referansını aktif yöneticiye devret (veya NULL yap) ve açık zimmeti güvenli kapat
-    const adayRes = await client.query(
-      `SELECT user_id FROM users
-       WHERE org_id = $1 AND user_id <> $2 AND aktif_mi = TRUE AND role IN ('SYSTEM_ADMIN', 'FLEET_MANAGER')
-       ORDER BY CASE WHEN role = 'SYSTEM_ADMIN' THEN 0 ELSE 1 END, user_id ASC LIMIT 1`,
-      [actor.org_id, curUser.user_id]
-    );
-    await client.query('UPDATE araclar SET kullanici_id = $1 WHERE kullanici_id = $2', [adayRes.rows[0]?.user_id || null, curUser.user_id]);
-    await client.query('UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE sofor_user_id = $1 AND aktif = TRUE', [curUser.user_id]);
-
-    // 3. 9+1 ilişkili tabloda geçmiş kontrolü -> varsa KVKK PII Anonimleştirme, yoksa fiziksel DELETE
-    const histRes = await client.query(
-      `SELECT (
-         EXISTS (SELECT 1 FROM arac_sofor_atamalari WHERE sofor_user_id = $1) OR
-         EXISTS (SELECT 1 FROM zimmet_muayeneleri WHERE sofor_user_id = $1 OR yapan_user_id = $1) OR
-         EXISTS (SELECT 1 FROM yakitlar WHERE olusturan_user_id = $1) OR
-         EXISTS (SELECT 1 FROM bakimlar WHERE olusturan_user_id = $1) OR
-         EXISTS (SELECT 1 FROM is_emirleri WHERE acan_user_id = $1 OR onaylayan_user_id = $1) OR
-         EXISTS (SELECT 1 FROM belge_kasasi WHERE yukleyen_user_id = $1) OR
-         EXISTS (SELECT 1 FROM sayac_okumalari WHERE okuyan_user_id = $1) OR
-         EXISTS (SELECT 1 FROM geri_bildirimler WHERE user_id = $1) OR
-         EXISTS (SELECT 1 FROM denetim_kayitlari WHERE user_id = $1) OR
-         EXISTS (SELECT 1 FROM yakit_anomalileri WHERE inceleyen_user_id = $1)
-       ) AS has_history`,
-      [curUser.user_id]
-    );
-
-    if (histRes.rows[0]?.has_history) {
-      const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
-      const anonRes = await client.query(
-        `UPDATE users SET ad_soyad = 'Anonim Kullanıcı #' || user_id, email = 'deleted.' || user_id || '@anon.truss.local',
-             telefon = NULL, sifre = $2, aktif_mi = FALSE, email_bildirim_aktif = FALSE, sms_bildirim_aktif = FALSE,
-             yetkiler = '{}'::jsonb, token_version = token_version + 1
-         WHERE user_id = $1 RETURNING user_id, email, ad_soyad, aktif_mi, token_version`,
-        [curUser.user_id, randomHash]
-      );
-      await client.query('COMMIT');
-      const auditCtx = {
-        eylem: 'HESAP_KAPATILDI', varlik_tipi: 'user', varlik_id: curUser.user_id, org_id: actor.org_id, silindi: false,
-        ozet: `${curUser.email} hesabı KVKK kapsamında anonimleştirilerek kapatıldı.`, detay: { islem: 'anonimlestirildi', eski_user_id: curUser.user_id },
-      };
-      return { message: 'Hesabınız KVKK kapsamında anonimleştirilerek kapatıldı.', islem: 'anonimlestirildi', user: anonRes.rows[0], auditCtx };
-    }
-
-    await client.query('DELETE FROM bildirim_olaylari WHERE user_id = $1', [curUser.user_id]);
-    await client.query('DELETE FROM users WHERE user_id = $1', [curUser.user_id]);
-    await client.query('COMMIT');
-    const auditCtx = {
-      eylem: 'HESAP_KAPATILDI', varlik_tipi: 'user', varlik_id: curUser.user_id, org_id: actor.org_id,
-      silindi: true, actor_email: curUser.email, actor_role: curUser.role,
-      ozet: `${curUser.email} hesabı kalıcı olarak silindi.`, detay: { islem: 'silindi', eski_user_id: curUser.user_id },
-    };
-    return { message: 'Hesabınız silindi.', islem: 'silindi', auditCtx };
-  } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => null);
-    throw err;
-  } finally {
-    if (client) client.release();
-  }
 }
 
 module.exports = { getMe, updateMe, getNotificationSettings, updateNotificationSettings, getPreferences, updatePreferences, changePassword, deleteAccount };

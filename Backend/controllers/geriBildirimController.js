@@ -78,7 +78,7 @@ const updateStatus = async (req, res, next) => {
         varlik_id: kayit?.id ?? null,
         org_id: auditOrgId,
         ozet: `${kayit?.referans_kodu || kayit?.id} destek talebi durumu "${kayit?.durum}" olarak güncellendi.`,
-        detay: { referans_kodu: kayit?.referans_kodu, durum: kayit?.durum },
+        detay: { referans_kodu: kayit?.referans_kodu, durum: kayit?.durum, yonetici_notu: kayit?.yonetici_notu ?? null },
       });
     }
     return res.status(200).json({ message: 'Geri bildirim durumu güncellendi.', geri_bildirim: kayit });

@@ -41,16 +41,22 @@ export const acikSayisi = (list = []) => list.filter((t) => t.durum !== 'COZULDU
 
 export async function setTicketState(role, t, durum, yonetici_notu) {
   if (role.rol !== 'SYSTEM_ADMIN') {
-    return res(403, 'FORBIDDEN_ROLE', 'Durum güncelleme yetkisi yalnız SYSTEM_ADMIN rolüne aittir.');
+    return res(403, 'FORBIDDEN_ROLE', 'Durum ve yönetici notu güncelleme yetkisi yalnız SYSTEM_ADMIN rolüne aittir.');
   }
-  if (t.durum === durum && yonetici_notu === undefined) {
+  const hasNote = yonetici_notu !== undefined;
+  const normalizedNote = hasNote ? (String(yonetici_notu || '').trim() || null) : undefined;
+  if (hasNote && normalizedNote && normalizedNote.length > 500) {
+    return res(422, 'INVALID_NOTE', 'Yönetici notu en fazla 500 karakter olabilir.');
+  }
+  if (t.durum === durum && !hasNote) {
     return res(200, 'DEGISIKLIK_YOK', `${t.ref} zaten ${STATE_LABEL[durum]}`);
   }
   try {
-    const body = yonetici_notu !== undefined ? { durum, yonetici_notu } : { durum };
-    await api.patch(`/geri-bildirim/${t.id}/durum`, body, { silent403: true });
+    const body = hasNote ? { durum, yonetici_notu: normalizedNote } : { durum };
+    const { data } = await api.patch(`/geri-bildirim/${t.id}/durum`, body, { silent403: true });
     emitDataChanged(DATA_SCOPES.SUPPORT);
-    return res(200, 'DURUM_GUNCELLENDI', `${t.ref} · ${STATE_LABEL[t.durum]} → ${STATE_LABEL[durum]}`);
+    const label = t.durum === durum ? STATE_LABEL[durum] : `${STATE_LABEL[t.durum]} → ${STATE_LABEL[durum]}`;
+    return res(200, 'DURUM_GUNCELLENDI', `${t.ref} · ${label}${hasNote ? ' · yönetici notu kaydedildi' : ''}`, data?.geri_bildirim);
   } catch (err) {
     return normalizeApiError(err, 'FEEDBACK_STATUS_FAILED');
   }

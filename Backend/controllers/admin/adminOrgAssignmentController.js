@@ -2,7 +2,7 @@ const pool = require('../../db');
 const Joi = require('joi');
 const AppError = require('../../utils/AppError');
 const withTransaction = require('../../utils/withTransaction');
-const { logAuditEvent } = require('../../services/auditService');
+const { logAuditEvent, extractClientIp, sanitizeDetail } = require('../../services/auditService');
 const { assignVehicleTx, unassignVehicleTx } = require('../../services/handoverWriteService');
 const { ensureManagerOrgId } = require('./adminHelpers');
 const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
@@ -29,6 +29,15 @@ const assignSchema = Joi.object({
   }).optional(),
 });
 
+const updateOrgSchema = Joi.object({
+  unvan: Joi.string().trim().min(2).max(200).required(),
+  vergi_no: Joi.string().trim().pattern(/^\d{10,11}$/).allow('', null).optional()
+    .messages({ 'string.pattern.base': 'Vergi numarası 10 veya 11 haneli rakamlardan oluşmalıdır.' }),
+  fatura_eposta: Joi.string().trim().lowercase().email({ tlds: { allow: false } }).max(160).allow('', null).optional()
+    .messages({ 'string.email': 'Fatura e-posta adresi geçerli bir formatta olmalıdır.' }),
+  adres: Joi.string().trim().max(400).allow('', null).optional(),
+});
+
 const handleErr = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
   const pgMapped = mapPgErrorToAppError(err);
@@ -43,7 +52,6 @@ const resolveActorWithOrg = async (req) => {
   return { ...req.user, org_id: orgId };
 };
 
-// POST /api/admin/assign — Şoföre araç zimmetle
 const assignVehicleToDriver = async (req, res) => {
   const { error, value } = assignSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
   if (error) return res.status(400).json({ message: error.details[0].message });
@@ -61,7 +69,6 @@ const assignVehicleToDriver = async (req, res) => {
   }
 };
 
-// DELETE /api/admin/assign/:arac_id — Araç üzerindeki aktif zimmeti kaldır
 const unassignVehicle = async (req, res) => {
   const paramCheck = Joi.object({ arac_id: Joi.number().integer().positive().required() }).validate(req.params);
   if (paramCheck.error) return res.status(400).json({ message: paramCheck.error.details[0].message });
@@ -75,51 +82,102 @@ const unassignVehicle = async (req, res) => {
   }
 };
 
-// GET /api/admin/organization — Yönetici organizasyon profilini ve özet sayılarını getir
 const getOrganization = async (req, res) => {
   try {
     const actor = await resolveActorWithOrg(req);
     const result = await pool.query(
       `SELECT o.org_id, o.unvan, o.vergi_no, o.plan_tipi, o.aktif, o.olusturulma_tarihi,
+              meta.detay_json->>'fatura_eposta' AS fatura_eposta,
+              meta.detay_json->>'adres' AS adres,
               (SELECT COUNT(*)::int FROM users u WHERE u.org_id = o.org_id) AS uye_sayisi,
               (SELECT COUNT(*)::int FROM araclar a WHERE a.org_id = o.org_id AND a.arsivlendi_mi = FALSE) AS arac_sayisi
-       FROM organizations o WHERE o.org_id = $1 LIMIT 1`,
+       FROM organizations o
+       LEFT JOIN LATERAL (
+         SELECT dk.detay_json FROM denetim_kayitlari dk
+         WHERE dk.org_id = o.org_id AND dk.eylem = 'ORGANIZASYON_GUNCELLENDI' AND dk.detay_json IS NOT NULL
+           AND (dk.detay_json ? 'fatura_eposta' OR dk.detay_json ? 'adres')
+         ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC LIMIT 1
+       ) meta ON TRUE
+       WHERE o.org_id = $1 LIMIT 1`,
       [actor.org_id]
     );
     if (result.rowCount === 0) return res.status(404).json({ message: 'Organizasyon bulunamadı.' });
-    return res.status(200).json({ message: 'Organizasyon bilgisi alındı.', organization: result.rows[0] });
+    const row = result.rows[0];
+    return res.status(200).json({
+      message: 'Organizasyon bilgisi alındı.',
+      organization: { ...row, fatura_eposta: row.fatura_eposta || null, adres: row.adres || null },
+    });
   } catch (err) {
     return handleErr(res, err, 'Organizasyon okuma');
   }
 };
 
-// PUT /api/admin/organization — Organizasyon ünvan ve vergi numarasını güncelle
 const updateOrganization = async (req, res) => {
-  const schema = Joi.object({
-    unvan: Joi.string().trim().min(2).max(200).required(),
-    vergi_no: Joi.string().trim().pattern(/^\d{10,11}$/).allow('', null).optional()
-      .messages({ 'string.pattern.base': 'Vergi numarası 10 veya 11 haneli rakamlardan oluşmalıdır.' }),
-  });
-  const { error, value } = schema.validate(req.body || {});
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (req.user?.role !== 'SYSTEM_ADMIN') {
+    return res.status(403).json({ code: 'FORBIDDEN_ROLE', message: 'Organizasyon profilini yalnızca SYSTEM_ADMIN güncelleyebilir.' });
+  }
+  const rawBody = req.body || {};
+  const { error, value } = updateOrgSchema.validate(rawBody, { stripUnknown: true });
+  if (error) return res.status(422).json({ code: 'VALIDATION_ERROR', message: error.details[0].message });
+
   try {
     const actor = await resolveActorWithOrg(req);
+    const hasFaturaProp = Object.prototype.hasOwnProperty.call(rawBody, 'fatura_eposta');
+    const hasAdresProp = Object.prototype.hasOwnProperty.call(rawBody, 'adres');
     const vergiNo = value.vergi_no ? value.vergi_no.trim() : null;
-    const result = await pool.query(
-      `UPDATE organizations SET unvan = $1, vergi_no = $2 WHERE org_id = $3
-       RETURNING org_id, unvan, vergi_no, plan_tipi, aktif, olusturulma_tarihi`,
-      [value.unvan.trim(), vergiNo, actor.org_id]
-    );
-    if (result.rowCount === 0) return res.status(404).json({ message: 'Organizasyon bulunamadı.' });
-    const updatedOrg = result.rows[0];
-    await logAuditEvent(req, {
-      eylem: 'ORGANIZASYON_GUNCELLENDI',
-      varlik_tipi: 'organization',
-      varlik_id: actor.org_id,
-      org_id: actor.org_id,
-      ozet: `"${updatedOrg.unvan}" organizasyon profili güncellendi.`,
-      detay: { unvan: updatedOrg.unvan, vergi_no: updatedOrg.vergi_no },
+    const ipAdresi = extractClientIp(req);
+
+    const updatedOrg = await withTransaction(async (client) => {
+      const lockRes = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [actor.org_id]);
+      if (lockRes.rowCount === 0) throw new AppError(404, 'ORG_NOT_FOUND', 'Organizasyon bulunamadı.');
+
+      const prevMetaRes = await client.query(
+        `SELECT detay_json FROM denetim_kayitlari
+         WHERE org_id = $1 AND eylem = 'ORGANIZASYON_GUNCELLENDI' AND detay_json IS NOT NULL
+           AND (detay_json ? 'fatura_eposta' OR detay_json ? 'adres')
+         ORDER BY olusturma_tarihi DESC, denetim_id DESC LIMIT 1`,
+        [actor.org_id]
+      );
+      const prevMeta = prevMetaRes.rows[0]?.detay_json || {};
+      const nextFaturaEposta = hasFaturaProp
+        ? (value.fatura_eposta ? value.fatura_eposta.trim().toLowerCase() : null)
+        : (prevMeta.fatura_eposta ?? null);
+      const nextAdres = hasAdresProp
+        ? (value.adres ? value.adres.trim() : null)
+        : (prevMeta.adres ?? null);
+
+      const updRes = await client.query(
+        `UPDATE organizations SET unvan = $1, vergi_no = $2 WHERE org_id = $3
+         RETURNING org_id, unvan, vergi_no, plan_tipi, aktif, olusturulma_tarihi`,
+        [value.unvan.trim(), vergiNo, actor.org_id]
+      );
+      const orgRow = updRes.rows[0];
+      const detay = sanitizeDetail({
+        unvan: orgRow.unvan,
+        vergi_no: orgRow.vergi_no,
+        fatura_eposta: nextFaturaEposta,
+        adres: nextAdres,
+      });
+
+      await client.query(
+        `INSERT INTO denetim_kayitlari (
+           org_id, user_id, kullanici_eposta, kullanici_rol, eylem, varlik_tipi, varlik_id, ozet, detay_json, ip_adresi
+         ) VALUES ($1, $2, $3, $4, 'ORGANIZASYON_GUNCELLENDI', 'organization', $5, $6, $7::jsonb, $8)`,
+        [
+          actor.org_id,
+          actor.user_id ?? null,
+          actor.email ? String(actor.email).trim().slice(0, 160) : null,
+          actor.role ? String(actor.role).trim().slice(0, 40) : null,
+          actor.org_id,
+          `"${orgRow.unvan}" organizasyon profili güncellendi.`,
+          JSON.stringify(detay),
+          ipAdresi,
+        ]
+      );
+
+      return { ...orgRow, fatura_eposta: nextFaturaEposta, adres: nextAdres };
     });
+
     return res.status(200).json({ message: 'Organizasyon profili güncellendi.', organization: updatedOrg });
   } catch (err) {
     return handleErr(res, err, 'Organizasyon güncelleme');
