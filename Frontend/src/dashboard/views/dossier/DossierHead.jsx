@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { useDash } from '../../shell/context.js';
 import { Money, Tag } from '../../shell/ui.jsx';
 import { useStore } from '../../data/store.js';
-import { can } from '../../data/rbac.js';
+import { can, canUpdateVehicleLocation } from '../../data/rbac.js';
 import { assetLabel, consUnit, STATUS_LABEL } from '../../data/derive.js';
 import { nf } from '../../data/format.js';
 import { toggleArchive, assignDriver } from '../../data/api.js';
@@ -10,6 +10,7 @@ import { fmtCoord, coordStatus, COORD_REASON } from '../../data/geo.js';
 
 const LazyAssetEditDrawer = lazy(() => import('../../components/drawers/AssetEditDrawer.jsx'));
 const LazyAssetDeleteModal = lazy(() => import('../../components/drawers/AssetDeleteModal.jsx'));
+const LazyLocationUpdateDrawer = lazy(() => import('../../components/drawers/LocationUpdateDrawer.jsx'));
 
 const TABS = [
   ['sayac', 'Sayaç kronolojisi'],
@@ -26,9 +27,11 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [locOpen, setLocOpen] = useState(false);
   const busyLockRef = useRef(false);
   const arch = a.durum === 'ARSIV';
   const canWrite = can(role, 'arac.yaz');
+  const canLoc = canUpdateVehicleLocation(role, a);
   const tco = a.tco.reduce((s, m) => s + m.yakit + m.bakim, 0);
   const use = a.tco.reduce((s, m) => s + m.kullanim, 0);
   const validFills = a.dolumlar.filter((f) => f.tuketim != null && Number.isFinite(f.tuketim));
@@ -73,6 +76,17 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
             onClick={onToggleArchive}
           >
             {busy ? 'İŞLENİYOR…' : arch ? 'ARŞİVDEN ÇIKAR' : 'ARŞİVE AL'}
+          </button>
+        )}
+        {canLoc && !arch && (
+          <button
+            type="button"
+            className="dx-btn dx-btn--xs dx-btn--line"
+            disabled={busy}
+            onClick={() => setLocOpen(true)}
+            data-testid="btn-dossier-location"
+          >
+            KONUM
           </button>
         )}
         {canWrite && !arch && (
@@ -155,6 +169,11 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
       {deleteOpen && (
         <Suspense fallback={null}>
           <LazyAssetDeleteModal asset={a} open={deleteOpen} onClose={() => setDeleteOpen(false)} onDeleted={onClose} />
+        </Suspense>
+      )}
+      {locOpen && (
+        <Suspense fallback={null}>
+          <LazyLocationUpdateDrawer open={locOpen} lockedAsset={a} onClose={() => setLocOpen(false)} />
         </Suspense>
       )}
     </header>

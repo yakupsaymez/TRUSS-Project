@@ -1,7 +1,8 @@
+import { useMemo } from 'react';
 import { useDash } from '../shell/context.js';
-import { useStore } from '../data/store.js';
 import { STATUS_LABEL } from '../data/derive.js';
 import { nf } from '../data/format.js';
+import { buildTenantSiteModel } from '../lib/tenantSites.js';
 
 const ORDER = ['AKTIF', 'BOSTA', 'BAKIMDA', 'ARSIV'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -22,32 +23,40 @@ function Row({ label, list }) {
 }
 
 /**
- * ENSTRÜMAN 00 — Filo Hazırlık / Aktiflik Nabzı.
- * Hazırlık = (AKTİF + BOŞTA) / arşiv dışı varlık · aktiflik = AKTİF / arşiv dışı. Saha kırılımı + kritik sinyaller.
+ * ENSTRÜMAN 00 — Filo Hazırlık / Aktiflik Nabzı (OPUS-12).
+ * Kiracının gerçek konumlu araçlarından dinamik saha kümelerini (tenantSites) üretir; uydurma saha göstermez.
  */
 export default function ReadinessPulse({ assets, parts, openTickets }) {
   const { go } = useDash();
-  const live = assets.filter((a) => a.durum !== 'ARSIV');
+  const live = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
+  const { sites, unlocatedVehicles, siteByVehicleId } = useMemo(() => buildTenantSiteModel(live), [live]);
   const cnt = (s) => assets.filter((a) => a.durum === s).length;
   const ready = live.length ? (cnt('AKTIF') + cnt('BOSTA')) / live.length : 0;
   const util = live.length ? cnt('AKTIF') / live.length : 0;
   const crit = parts.filter((p) => p.kalan <= 0 || p.ratio < 0.1);
-  const siteCatalog = useStore((s) => s.sites) || [];
-  const sites = siteCatalog.filter((s) => assets.some((a) => a.saha.id === s.id));
+
   return (
     <div className="dx-pulse">
       <div className="dx-pulse__big">
         <span>HAZIRLIK</span>
-        <b>%{nf(ready * 100)}</b>
+        <b>{live.length ? `%${nf(ready * 100)}` : '—'}</b>
         <small>
-          aktiflik %{nf(util * 100)} · bakımda {cnt('BAKIMDA')} · arşiv {cnt('ARSIV')}
+          {live.length
+            ? `aktiflik %${nf(util * 100)} · bakımda ${cnt('BAKIMDA')} · arşiv ${cnt('ARSIV')}`
+            : 'kayıtlı aktif varlık yok'}
         </small>
       </div>
       <div className="dx-pulse__bars">
-        <Row label="TÜM KAPSAM" list={assets} />
+        {assets.length > 0 && <Row label="TÜM KAPSAM" list={assets} />}
         {sites.map((s) => (
-          <Row key={s.id} label={s.ad} list={assets.filter((a) => a.saha.id === s.id)} />
+          <Row key={s.id} label={s.ad} list={live.filter((a) => siteByVehicleId.get(a.id)?.id === s.id)} />
         ))}
+        {unlocatedVehicles.length > 0 && <Row label="Konumsuz varlıklar" list={unlocatedVehicles} />}
+        {sites.length === 0 && (
+          <p className="dx-empty" data-testid="pulse-empty-sites">
+            Aktif saha konumu yok
+          </p>
+        )}
         <ul className="dx-legend">
           {ORDER.map((s) => (
             <li key={s}>

@@ -76,6 +76,30 @@ export const canCreateFuel = (role) => can(role, 'yakit.ekle');
 export const canManageFuel = (role) => can(role, 'yakit.yonet');
 export const canManageBakim = (role) => can(role, 'bakim');
 
+export function canUpdateVehicleLocation(role, asset = null) {
+  if (!role?.rol || (asset && asset.durum === 'ARSIV')) return false;
+  if (role.rol === 'SYSTEM_ADMIN') return true;
+  if (role.rol === 'FLEET_MANAGER') {
+    const y = role.yetkiler;
+    return !(y && typeof y === 'object' && y.envanter === false && y.zimmet === false);
+  }
+  if (role.rol === 'DRIVER') {
+    if (!role.surucu_id) return false;
+    return asset ? asset.zimmetli_surucu?.id === role.surucu_id : true;
+  }
+  return false;
+}
+
+export function canClearVehicleLocation(role) {
+  if (!role?.rol || role.rol === 'DRIVER') return false;
+  if (role.rol === 'SYSTEM_ADMIN') return true;
+  if (role.rol === 'FLEET_MANAGER') {
+    const y = role.yetkiler;
+    return !(y && typeof y === 'object' && y.envanter === false && y.zimmet !== true);
+  }
+  return false;
+}
+
 /** Canlı oturum: kanonik rol + bağımsız hasFinanceAccess bayrağı + granüler yetkiler. */
 export function makeRole(rol, finans, yetkiler = null) {
   const base = ROLES.find((r) => r.rol === rol) || ROLES[1];

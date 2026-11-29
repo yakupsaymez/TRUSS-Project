@@ -1,9 +1,10 @@
 const pool = require('../../db');
-const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
+const withTransaction = require('../../utils/withTransaction');
 const { tarihStr, bugunTR } = require('../../utils/dateUtils');
 const AppError = require('../../utils/AppError');
+const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
 const { normalizeMeterValue } = require('../../services/meterSyncService');
-const Joi = require('joi');
+const { updateVehicleLocationTx } = require('../../services/aracLocationService');
 const {
   normalizePlakaTR,
   seedVehicleDefaultPartsTx,
@@ -12,7 +13,7 @@ const {
   dogrulaKategoriId,
 } = require('./aracHelpers');
 const { ensureManagerOrgId } = require('../../controllers/admin/adminHelpers');
-const { logAuditEvent } = require('../../services/auditService');
+const { extractClientIp, logAuditEvent } = require('../../services/auditService');
 const { updateArac } = require('./aracMutationHandlers');
 const { listAraclar } = require('./aracListQuery');
 
@@ -158,46 +159,21 @@ const createArac = async (req, res) => {
 
 // PUT /api/araclar/:id/konum — ARAÇ CANLI KONUM / SÜRÜCÜ CHECK-IN GÜNCELLE
 const updateAracKonum = async (req, res) => {
-  const paramCheck = Joi.object({ id: Joi.number().integer().positive().required() }).validate(req.params);
-  if (paramCheck.error) return res.status(400).json({ message: paramCheck.error.details[0].message });
-
-  const schema = Joi.object({
-    enlem: Joi.number().min(-90).max(90).required(),
-    boylam: Joi.number().min(-180).max(180).required(),
-    konum_adi: Joi.string().trim().max(160).allow('', null).optional(),
-  });
-  const { error, value } = schema.validate(req.body);
-  if (error) return res.status(400).json({ message: error.details[0].message });
-
-  if (value.enlem === 0 && value.boylam === 0) {
-    return res.status(422).json({ code: 'INVALID_COORDINATES', message: '(0, 0) Null-Island koordinatı geçersizdir.' });
-  }
-  const aracId = paramCheck.value.id;
-
+  const rawId = req.params?.id ?? req.params?.arac_id;
   try {
-    const { clause, params } = buildVehicleAccessFilter(req.user, 2);
-    const accessCheck = await pool.query(
-      `SELECT arac_id, plaka, arsivlendi_mi FROM araclar a WHERE a.arac_id = $1 AND (${clause})`,
-      [aracId, ...params]
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const out = await withTransaction((client) =>
+      updateVehicleLocationTx(client, req.user, {
+        ...body,
+        arac_id: rawId,
+        ipAdresi: extractClientIp(req),
+      })
     );
-    if (accessCheck.rowCount === 0) return res.status(404).json({ code: 'VEHICLE_NOT_FOUND', message: 'Araç bulunamadı.' });
-    if (accessCheck.rows[0].arsivlendi_mi) {
-      return res.status(409).json({ code: 'VEHICLE_ARCHIVED', message: 'Arşivlenmiş aracın konumu güncellenemez.' });
-    }
-
-    const konumAdi = value.konum_adi ? value.konum_adi.trim() : null;
-    const result = await pool.query(
-      `UPDATE araclar
-       SET son_enlem = $1, son_boylam = $2, son_konum_adi = $3, son_konum_zamani = NOW()
-       WHERE arac_id = $4 AND arsivlendi_mi = FALSE
-       RETURNING arac_id, plaka, son_enlem, son_boylam, son_konum_adi, son_konum_zamani`,
-      [value.enlem, value.boylam, konumAdi, aracId]
-    );
-    if (result.rowCount === 0) {
-      return res.status(409).json({ code: 'VEHICLE_ARCHIVED', message: 'Arşivlenmiş aracın konumu güncellenemez.' });
-    }
-    return res.status(200).json({ message: 'Araç konumu güncellendi.', arac: result.rows[0] });
+    return res.status(200).json(out);
   } catch (err) {
+    if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
+    const pgMapped = mapPgErrorToAppError(err);
+    if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
     console.error('Araç Konum Güncelleme Hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatası' });
   }

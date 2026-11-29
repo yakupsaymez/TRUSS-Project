@@ -11,6 +11,7 @@ import {
   TR_SITES,
   resolveVehicleSite,
   buildTenantSites,
+  resolveTenantMapBounds,
   indexAnomaliesByYakit,
   projectFuelFill,
 } from './liveProjectionHelpers.js';
@@ -256,7 +257,7 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
   });
 
   hareketler.sort((a, b) => b.tarih.localeCompare(a.tarih));
-  const sites = buildTenantSites(assets);
+  const sites = buildTenantSites(assets), mapBounds = resolveTenantMapBounds(assets);
   const is_emirleri = adaptWorkOrders(woRows, { fin, today });
   const { drivers, ekip } = adaptTeamAndDrivers({ ekipRows, aracRows, zimmetRows, user, fin, resolveHasFinanceAccess });
   const talepler = adaptFeedbackTickets(gbRows, { defaultOrgName: base.org.unvan });
@@ -264,7 +265,7 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
 
   return {
     ...base,
-    liveReady: true, loadError: null, sites,
+    liveReady: true, loadError: null, sites, mapBounds,
     anomaliler: fin ? anomRows : [],
     yakitToplam: Number(raw.yakitToplam ?? yakitRows.length),
     bakimToplam: Number(raw.bakimToplam ?? bakimRows.length),
