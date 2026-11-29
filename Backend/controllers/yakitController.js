@@ -3,6 +3,7 @@ const Joi = require('joi');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
+const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { createYakitTx, updateYakitTx, deleteYakitTx } = require('../services/yakitWriteService');
 const { evaluateFuelRecordAnomalies } = require('../services/fuelAnomalyService');
 const { logAuditEvent } = require('../services/auditService');
@@ -45,6 +46,8 @@ const maskYakitRows = (user, rows) =>
 
 const handleWriteError = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
   return res.status(500).json({ message: 'Sunucu hatasi' });
 };

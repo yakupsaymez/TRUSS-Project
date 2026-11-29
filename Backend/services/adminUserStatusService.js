@@ -19,6 +19,12 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
     throw new AppError(400, 'INVALID_STATUS', 'aktif_mi alanı boolean olmalıdır.');
   }
 
+  // DİKİŞ-4 kanonik kilit sırası: organizations FOR UPDATE -> users FOR UPDATE
+  const orgLock = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [actor.org_id]);
+  if (orgLock.rowCount === 0) {
+    throw new AppError(404, 'ORG_NOT_FOUND', 'Organizasyon bulunamadı.');
+  }
+
   const lockRes = await client.query(
     `SELECT user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version
      FROM users
@@ -36,11 +42,11 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
   }
 
   if (target.role === 'SYSTEM_ADMIN' && target.aktif_mi !== false && aktifMi === false) {
-    const adminLocks = await client.query(
-      `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
-      [actor.org_id]
+    const peerAdmins = await client.query(
+      `SELECT COUNT(*)::int AS cnt FROM users WHERE org_id = $1 AND role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND user_id <> $2`,
+      [actor.org_id, id]
     );
-    if (adminLocks.rowCount <= 1) {
+    if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
       throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabı pasife alınamaz.');
     }
   }

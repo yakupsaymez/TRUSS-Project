@@ -2,6 +2,7 @@ const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
+const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
 const { listParcalar, listParcalarByArac } = require('../services/parcaQueryService');
 const { createParcaTx, updateParcaTx, deleteParcaTx } = require('../services/parcaWriteService');
@@ -36,6 +37,8 @@ const normalizeParcaInput = (val) => ({
 
 const handleError = (res, err, label, fallbackMsg) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
   return res.status(500).json({ message: fallbackMsg });
 };

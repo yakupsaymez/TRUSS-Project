@@ -195,4 +195,77 @@ async function updateUserPermissionsTx(client, actor, input = {}) {
   };
 }
 
-module.exports = { PERMISSION_KEYS, actorHasPermission, createUserTx, resetUserPasswordTx, updateUserPermissionsTx };
+async function updateUserRoleTx(client, actor, input = {}) {
+  if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
+  if (!actor?.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (actor.role !== 'SYSTEM_ADMIN' && actor.role !== 'FLEET_MANAGER') {
+    throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
+  }
+  const targetId = Number(input.targetId);
+  if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
+  const targetRole = input.role;
+  if (!VALID_ROLES.includes(targetRole)) {
+    throw new AppError(400, 'INVALID_ROLE', 'Rol yalnızca DRIVER, FLEET_MANAGER veya SYSTEM_ADMIN olabilir.');
+  }
+  if (actor.role !== 'SYSTEM_ADMIN' && targetRole === 'SYSTEM_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN_ROLE_ESCALATION', 'SYSTEM_ADMIN rolünü yalnızca SYSTEM_ADMIN atayabilir.');
+  }
+
+  // DİKİŞ-4 kanonik kilit sırası: organizations FOR UPDATE -> users FOR UPDATE
+  const lockedTarget = await lockOrgAndTargetUser(client, actor.org_id, targetId);
+  if (actor.role !== 'SYSTEM_ADMIN' && lockedTarget.role === 'SYSTEM_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
+  }
+  if (String(lockedTarget.email || '').endsWith('@anon.truss.local')) {
+    throw new AppError(409, 'ANONYMIZED_USER_LOCKED', 'KVKK kapsamında anonimleştirilmiş hesabın rolü değiştirilemez.');
+  }
+
+  const eskiRol = lockedTarget.role;
+  if (eskiRol === 'SYSTEM_ADMIN' && lockedTarget.aktif_mi !== false && targetRole !== 'SYSTEM_ADMIN') {
+    const peerAdmins = await client.query(
+      `SELECT COUNT(*)::int AS cnt FROM users WHERE org_id = $1 AND role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND user_id <> $2`,
+      [actor.org_id, targetId]
+    );
+    if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
+      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.');
+    }
+  }
+  if (targetId === Number(actor.user_id)) {
+    throw new AppError(403, 'SELF_ROLE_CHANGE_FORBIDDEN', 'Kendi rolünüzü değiştiremezsiniz.');
+  }
+  if (eskiRol === targetRole) {
+    return { alreadyCurrent: true, user: lockedTarget, kapatilan_zimmet_sayisi: 0, auditCtx: null };
+  }
+
+  const upd = await client.query(
+    `UPDATE users
+     SET role = $1::user_role_type,
+         yetkiler = CASE WHEN $1::user_role_type = 'DRIVER' THEN '{}'::jsonb ELSE yetkiler END,
+         token_version = token_version + 1
+     WHERE user_id = $2 AND org_id = $3
+     RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
+    [targetRole, targetId, actor.org_id]
+  );
+  const updated = upd.rows[0];
+  let kapatilanZimmetSayisi = 0;
+  if (eskiRol === 'DRIVER' && targetRole !== 'DRIVER') {
+    const zimmetRes = await client.query(
+      `UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp())
+       WHERE sofor_user_id = $1 AND aktif = TRUE`,
+      [targetId]
+    );
+    kapatilanZimmetSayisi = zimmetRes.rowCount;
+  }
+  return {
+    alreadyCurrent: false,
+    user: updated,
+    kapatilan_zimmet_sayisi: kapatilanZimmetSayisi,
+    auditCtx: {
+      eylem: 'KULLANICI_ROL_GUNCELLENDI', varlik_tipi: 'user', varlik_id: targetId, org_id: actor.org_id,
+      ozet: `${updated.email} kullanıcısının rolü ${eskiRol} -> ${targetRole} olarak güncellendi.`,
+      detay: { email: updated.email, eski_rol: eskiRol, yeni_rol: targetRole, kapatilan_zimmet_sayisi: kapatilanZimmetSayisi },
+    },
+  };
+}
+
+module.exports = { PERMISSION_KEYS, actorHasPermission, createUserTx, resetUserPasswordTx, updateUserPermissionsTx, updateUserRoleTx };

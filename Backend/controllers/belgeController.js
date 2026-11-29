@@ -1,5 +1,7 @@
+const pool = require('../db');
 const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
+const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
 const { presignUploadSchema, bindDocumentSchema, listDocumentsSchema, accessQuerySchema } = require('../utils/docVaultSchema');
 const { verifyLocalPutQuery, verifyLocalGetQuery, writeLocalObject, readLocalObject } = require('../utils/localVaultDriver');
@@ -18,6 +20,8 @@ const validate = (schema, data) => {
 };
 const handleErr = (res, err, label) => {
   if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());
+  const pgMapped = mapPgErrorToAppError(err);
+  if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
   return res.status(500).json({ message: 'Sunucu hatası' });
 };
@@ -73,6 +77,8 @@ const localNesneYukle = async (req, res) => {
 const localNesneIndir = async (req, res) => {
   try {
     const verified = verifyLocalGetQuery(req.query);
+    const activeQ = await pool.query("SELECT 1 FROM belge_kasasi WHERE nesne_anahtari = $1 AND durum = 'aktif' LIMIT 1", [verified.key]);
+    if (activeQ.rowCount === 0) throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
     const buf = await readLocalObject(verified.key);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');

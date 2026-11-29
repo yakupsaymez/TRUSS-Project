@@ -265,7 +265,7 @@ describe('FORGE-C2 Handover & Inspection E2E Tests', () => {
     assert.equal((await requestJson(srv.baseUrl, `/api/zimmetler/${secondAtamaId}/muayeneler`, {
       method: 'POST', token: tokMgrB, body: { muayene_tipi: 'TESLIM_ETME', muayene_tarihi: bugunTR(), sayac_degeri: 5500 },
     })).status, 404);
-    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${drv1DocId}/erisim`, { token: tokMgrB })).status, 403);
+    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${drv1DocId}/erisim`, { token: tokMgrB })).status, 404);
     const listB = await requestJson(srv.baseUrl, '/api/zimmetler', { token: tokMgrB });
     assert.equal(listB.status, 200);
     assert.equal(listB.body.zimmetler.length, 0);

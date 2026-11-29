@@ -194,7 +194,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
     assert.equal(dl.headers.get('cache-control'), 'no-store');
     assert.equal(dl.headers.get('x-content-type-options'), 'nosniff');
     assert.deepEqual(Buffer.from(await dl.arrayBuffer()), payload);
-    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${pre.body.belge_id}/erisim`, { token: tokMgrB })).status, 403);
+    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${pre.body.belge_id}/erisim`, { token: tokMgrB })).status, 404);
   });
 
   it('5) Arsivli arac upload 409 vs indirme 200 + is_emri 5 belge/6. 422/iptal 409/completeWorkOrderTx', async () => {

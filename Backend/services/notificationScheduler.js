@@ -9,6 +9,7 @@ const {
   evaluateParcaAlerts,
 } = require('./alertEvaluators');
 const { dispatchNotificationToUser } = require('./notificationService');
+const { cleanupExpiredUploadingDocs } = require('./docVaultCleanupService');
 const {
   loadNotificationRecipientDirectory,
   resolveVehicleRecipientsFromDirectory,
@@ -174,6 +175,7 @@ const runNotificationChecks = async (options = {}) => {
   const { skipEmail = false, now = new Date() } = options;
   try {
     const lockRes = await withAdvisoryLock(CRON_LOCKS.daily, async () => {
+      await cleanupExpiredUploadingDocs({ now }).catch(() => null);
       const directory = await loadNotificationRecipientDirectory();
       const belge = await notifyEvraklar({ skipEmail, now, directory });
       const parca = await notifyParcalar({ skipEmail, now, directory });

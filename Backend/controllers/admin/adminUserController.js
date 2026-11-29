@@ -2,16 +2,13 @@ const pool = require('../../db');
 const Joi = require('joi');
 const withTransaction = require('../../utils/withTransaction');
 const AppError = require('../../utils/AppError');
-const {
-  USER_ID_PARAM_SCHEMA,
-  ensureManagerOrgId,
-  resolveManageableUser,
-} = require('./adminHelpers');
+const { USER_ID_PARAM_SCHEMA, ensureManagerOrgId } = require('./adminHelpers');
 const { logAuditEvent } = require('../../services/auditService');
 const {
   createUserTx,
   resetUserPasswordTx,
   updateUserPermissionsTx,
+  updateUserRoleTx,
 } = require('../../services/adminUserWriteService');
 
 async function resolveActorWithOrg(req) {
@@ -70,8 +67,8 @@ const createDriver = async (req, res, next) => {
   }
 };
 
-// 4. PUT /api/admin/users/:id/role — Kullanıcı rolünü güncelle
-const updateUserRole = async (req, res) => {
+// 4. PUT /api/admin/users/:id/role — Kullanıcı rolünü güncelle (organizations -> users FOR UPDATE)
+const updateUserRole = async (req, res, next) => {
   const paramCheck = USER_ID_PARAM_SCHEMA.validate(req.params);
   if (paramCheck.error) {
     return res.status(400).json({ message: paramCheck.error.details[0].message });
@@ -82,93 +79,19 @@ const updateUserRole = async (req, res) => {
   if (error) {
     return res.status(400).json({ message: error.details[0].message });
   }
-
-  const targetId = paramCheck.value.id;
-  let client = null;
   try {
-    if (req.user.role !== 'SYSTEM_ADMIN' && value.role === 'SYSTEM_ADMIN') {
-      return res.status(403).json({ message: 'SYSTEM_ADMIN rolünü yalnızca SYSTEM_ADMIN atayabilir.' });
-    }
-    const ctx = await resolveManageableUser(req, res, targetId);
-    if (!ctx) return;
-
-    client = await pool.connect();
-    await client.query('BEGIN');
-
-    const lockRes = await client.query(
-      `SELECT user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version
-       FROM users WHERE user_id = $1 AND org_id = $2 FOR UPDATE`,
-      [targetId, ctx.orgId]
+    const actor = await resolveActorWithOrg(req);
+    const out = await withTransaction((client) =>
+      updateUserRoleTx(client, actor, { targetId: paramCheck.value.id, role: value.role })
     );
-    if (lockRes.rowCount === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ code: 'USER_NOT_FOUND', message: 'Kullanıcı organizasyonunuzda bulunamadı.' });
-    }
-
-    const lockedTarget = lockRes.rows[0];
-    const eskiRol = lockedTarget.role;
-    if (eskiRol === 'SYSTEM_ADMIN' && lockedTarget.aktif_mi !== false && value.role !== 'SYSTEM_ADMIN') {
-      const adminLocks = await client.query(
-        `SELECT user_id FROM users WHERE role = 'SYSTEM_ADMIN' AND aktif_mi = TRUE AND org_id = $1 ORDER BY user_id ASC FOR UPDATE`,
-        [ctx.orgId]
-      );
-      if (adminLocks.rowCount <= 1) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({
-          code: 'LAST_SYSTEM_ADMIN',
-          message: 'Organizasyondaki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.',
-        });
-      }
-    }
-    if (targetId === req.user?.user_id) {
-      await client.query('ROLLBACK');
-      return res.status(403).json({ code: 'SELF_ROLE_CHANGE_FORBIDDEN', message: 'Kendi rolünüzü değiştiremezsiniz.' });
-    }
-    if (eskiRol === value.role) {
-      await client.query('COMMIT');
-      return res.status(200).json({ message: 'Rol zaten güncel.', user: lockedTarget, kapatilan_zimmet_sayisi: 0 });
-    }
-
-    const result = await client.query(
-      `UPDATE users
-       SET role = $1::user_role_type,
-           yetkiler = CASE WHEN $1::user_role_type = 'DRIVER' THEN '{}'::jsonb ELSE yetkiler END,
-           token_version = token_version + 1
-       WHERE user_id = $2 AND org_id = $3
-       RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
-      [value.role, targetId, ctx.orgId]
-    );
-
-    let kapatilanZimmetSayisi = 0;
-    if (eskiRol === 'DRIVER' && value.role !== 'DRIVER') {
-      const zimmetRes = await client.query(
-        `UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp())
-         WHERE sofor_user_id = $1 AND aktif = TRUE`,
-        [targetId]
-      );
-      kapatilanZimmetSayisi = zimmetRes.rowCount;
-    }
-
-    await client.query('COMMIT');
-    await logAuditEvent(req, {
-      eylem: 'KULLANICI_ROL_GUNCELLENDI',
-      varlik_tipi: 'user',
-      varlik_id: targetId,
-      org_id: ctx.orgId,
-      ozet: `${result.rows[0].email} kullanıcısının rolü ${eskiRol} -> ${value.role} olarak güncellendi.`,
-      detay: { email: result.rows[0].email, eski_rol: eskiRol, yeni_rol: value.role, kapatilan_zimmet_sayisi: kapatilanZimmetSayisi },
-    });
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
     return res.status(200).json({
-      message: 'Kullanıcı rolü güncellendi.',
-      user: result.rows[0],
-      kapatilan_zimmet_sayisi: kapatilanZimmetSayisi,
+      message: out.alreadyCurrent ? 'Rol zaten güncel.' : 'Kullanıcı rolü güncellendi.',
+      user: out.user,
+      kapatilan_zimmet_sayisi: out.kapatilan_zimmet_sayisi,
     });
   } catch (err) {
-    if (client) await client.query('ROLLBACK').catch(() => null);
-    console.error('Rol güncelleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
-  } finally {
-    if (client) client.release();
+    return next(err);
   }
 };
 

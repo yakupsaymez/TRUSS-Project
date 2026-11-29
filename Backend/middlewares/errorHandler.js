@@ -10,6 +10,7 @@ const UNIQUE_CONSTRAINT_MAP = Object.freeze({
   uq_parca_takip_arac_adi: { code: 'DUPLICATE_PARCA', message: 'Bu araçta aynı isimli parça zaten mevcut.' },
   parca_takip_arac_id_parca_adi_key: { code: 'DUPLICATE_PARCA', message: 'Bu araçta aynı isimli parça zaten mevcut.' },
   uq_zimmet_muayene_tip: { code: 'HANDOVER_ALREADY_RECORDED', message: 'Bu zimmet için bu muayene tipi zaten kaydedilmiş.' },
+  uq_is_emirleri_bakim: { code: 'WORKORDER_ALREADY_CLOSED', message: 'Bu iş emri zaten bir bakım kaydına bağlanarak kapatılmış.' },
 });
 
 /**

@@ -10,7 +10,9 @@ const {
   isMgr, hasPermission, hasFinanceAccess, assertActor, requireVaultDriver, assertNotArchivedDoc,
   assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, assertVehicleDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
 } = require('./docVaultHelpers');
-const { deleteDocumentTx, softDeleteEntityDocumentsTx } = require('./docVaultCleanupService');
+const {
+  deleteDocumentTx, softDeleteEntityDocumentsTx, cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
+} = require('./docVaultCleanupService');
 
 const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) => {
   assertActor(actor);
@@ -102,7 +104,7 @@ const bindSingleDocumentTx = async (client, actor, { aracId, orgId, varlikTipi, 
 };
 
 const bindMultiKeysTx = async (client, { varlikTipi, varlikId, aracId, orgId, keys, assertCap }) => {
-  const uniqueKeys = Array.isArray(keys) ? [...new Set(keys.map((k) => String(k || '').trim()).filter(Boolean))] : [];
+  const uniqueKeys = Array.isArray(keys) ? [...new Set(keys.map((k) => String(k || '').trim()).filter(Boolean))].sort() : [];
   if (uniqueKeys.length === 0) return [];
   for (const k of uniqueKeys) {
     if (isPresignedUrl(k)) throw new AppError(400, 'PRESIGNED_URL_FORBIDDEN', 'Ön-imzalı belge URL’si kaydedilemez.');
@@ -158,11 +160,11 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
   } else if (varlikTipi !== 'is_emri' && varlikTipi !== 'zimmet' && !isMgr(actor) && (!hasPermission(actor, varlikTipi) || Number(parent.olusturan_user_id) !== Number(actor.user_id))) {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu kayda belge bağlama yetkiniz yoktur.');
   }
-  const bk = (await client.query('SELECT * FROM belge_kasasi WHERE belge_id = $1 FOR UPDATE', [belgeId])).rows[0];
+  const bk = (await client.query('SELECT * FROM belge_kasasi WHERE belge_id = $1 AND org_id = $2 FOR UPDATE', [belgeId, arac.org_id])).rows[0];
+  if (!bk || bk.durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge kaydı bulunamadı.');
   if (bk.varlik_tipi !== varlikTipi || Number(bk.arac_id) !== Number(parent.arac_id) || Number(bk.org_id) !== Number(arac.org_id)) {
     throw new AppError(422, 'DOCUMENT_BIND_MISMATCH', 'Belge hedef kayıt veya araç ile uyuşmuyor.');
   }
-  if (bk.durum === 'silindi') throw new AppError(409, 'DOCUMENT_DELETED', 'Silinmiş belge bağlanamaz.');
   if (bk.durum !== 'yukleniyor') throw new AppError(409, 'DOCUMENT_ALREADY_BOUND', 'Belge zaten bağlanmış.');
   if (varlikTipi === 'arac') await assertVehicleDocCapacity(client, varlikId, 1);
   if (varlikTipi === 'is_emri') await assertWoDocCapacity(client, varlikId, 1);
@@ -184,6 +186,7 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
 
 const listDocuments = async (actor, filters = {}) => {
   assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if ((filters.varlik_tipi === 'yakit' || filters.varlik_tipi === 'bakim') && !hasFinanceAccess(actor)) {
     throw new AppError(403, 'FORBIDDEN_FINANCE_ACCESS', 'Finansal belgelere erişim yetkiniz bulunmamaktadır.');
   }
@@ -191,16 +194,16 @@ const listDocuments = async (actor, filters = {}) => {
     ? Number(filters.arac_id)
     : (filters.varlik_tipi === 'arac' && filters.varlik_id ? Number(filters.varlik_id) : null);
   if (targetAracId) {
+    const orgVeh = await pool.query('SELECT arac_id FROM araclar WHERE arac_id = $1 AND org_id = $2', [targetAracId, actor.org_id]);
+    if (orgVeh.rowCount === 0) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
     await assertVehicleAccess(pool, actor, targetAracId);
   }
   const access = buildVehicleAccessFilter(actor, 1);
-  const params = [...access.params, filters.durum || 'aktif'];
-  const conds = [`bk.durum = $${params.length}`];
+  const params = [...access.params, filters.durum || 'aktif', actor.org_id];
+  const conds = [`bk.durum = $${params.length - 1}`, `bk.org_id = $${params.length}`, `a.org_id = $${params.length}`];
   if (isMgr(actor)) {
     conds.push(`(${access.clause})`);
-    if (!hasFinanceAccess(actor)) {
-      conds.push("bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet')");
-    }
+    if (!hasFinanceAccess(actor)) conds.push("bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet')");
   } else {
     params.push(actor.user_id);
     const u = params.length;
@@ -208,7 +211,6 @@ const listDocuments = async (actor, filters = {}) => {
       ? `((${access.clause}) AND bk.varlik_tipi IN ('arac','yakit','bakim','is_emri'))`
       : `((${access.clause}) AND bk.varlik_tipi IN ('arac','is_emri'))`;
     conds.push(`(${baseWo} OR (bk.varlik_tipi = 'zimmet' AND ((bk.durum = 'aktif' AND zm.sofor_user_id = $${u}) OR (bk.durum = 'yukleniyor' AND bk.yukleyen_user_id = $${u}))))`);
-    if (actor.org_id) { params.push(actor.org_id); conds.push(`a.org_id = $${params.length}`); }
   }
   for (const k of ['arac_id', 'varlik_tipi', 'varlik_id']) {
     if (filters[k] !== undefined && filters[k] !== null && filters[k] !== '') {
@@ -229,17 +231,17 @@ const listDocuments = async (actor, filters = {}) => {
 
 const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } = {}) => {
   assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const byId = lookup.belgeId !== undefined;
   const res = await pool.query(
     `SELECT bk.*, a.plaka, a.org_id AS arac_org_id, zm.sofor_user_id AS zm_sofor_user_id FROM belge_kasasi bk
      INNER JOIN araclar a ON a.arac_id = bk.arac_id LEFT JOIN zimmet_muayeneleri zm ON bk.varlik_tipi = 'zimmet' AND zm.muayene_id = bk.varlik_id
-     WHERE ${byId ? 'bk.belge_id = $1' : 'bk.nesne_anahtari = $1'}`,
-    [byId ? Number(lookup.belgeId) : String(lookup.anahtar)]
+     WHERE ${byId ? 'bk.belge_id = $1' : 'bk.nesne_anahtari = $1'} AND bk.org_id = $2 AND a.org_id = $2`,
+    [byId ? Number(lookup.belgeId) : String(lookup.anahtar), actor.org_id]
   );
   if (res.rowCount === 0 || res.rows[0].durum === 'silindi') throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Belge bulunamadı.');
   const bk = res.rows[0];
   if (bk.varlik_tipi === 'zimmet' && !isMgr(actor)) {
-    if (!actor.org_id || Number(bk.arac_org_id) !== Number(actor.org_id)) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu belgeye erişim yetkiniz yoktur.');
     if (bk.durum !== 'aktif') throw new AppError(409, 'DOCUMENT_NOT_READY', 'Belge henüz bağlanmamış.');
     if (Number(bk.zm_sofor_user_id) !== Number(actor.user_id)) throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu zimmet görseline erişim yetkiniz yoktur.');
   } else {
@@ -259,4 +261,5 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
 module.exports = {
   hasPermission, hasFinanceAccess, requestUploadUrlTx, bindSingleDocumentTx, bindWorkOrderKeysTx, bindHandoverKeysTx,
   bindDocumentEndpointTx, listDocuments, getDocumentAccess, deleteDocumentTx, softDeleteEntityDocumentsTx,
+  cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
 };

@@ -172,7 +172,11 @@ const importBakimCsv = async (user, csvText) => {
       if (sifirlanacakParcalar) {
         await client.query(
           `UPDATE parca_takip SET son_degisim_km = $1, son_degisim_tarihi = $2::date
-           WHERE arac_id = $3 AND COALESCE(son_degisim_km, 0) <= $1 AND parca_adi = ANY($4::text[])`,
+           WHERE parca_id IN (
+             SELECT parca_id FROM parca_takip
+             WHERE arac_id = $3 AND COALESCE(son_degisim_km, 0) <= $1 AND parca_adi = ANY($4::text[])
+             ORDER BY parca_id ASC FOR UPDATE
+           )`,
           [r.sayac, r.tarih, r.arac_id, sifirlanacakParcalar]
         );
       }

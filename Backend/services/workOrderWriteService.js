@@ -58,7 +58,7 @@ const lockVehicleAndWo = async (client, id, aracId, verb) => {
   const [arac] = await araclariKilitle(client, [aracId]);
   if (!arac) throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı.');
   assertNotArchived(arac, 'iş emri', verb);
-  const woRes = await client.query(`SELECT ${WORKORDER_COLS} FROM is_emirleri WHERE is_emri_id = $1 AND arac_id = $2 FOR UPDATE`, [id, aracId]);
+  const woRes = await client.query(`SELECT ${WORKORDER_COLS} FROM is_emirleri WHERE is_emri_id = $1 AND arac_id = $2 AND org_id = $3 FOR UPDATE`, [id, aracId, arac.org_id]);
   if (woRes.rowCount === 0) throw new AppError(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı.');
   const wo = woRes.rows[0];
   if (wo.durum === 'tamamlandi' || wo.durum === 'iptal') throw new AppError(409, 'WORKORDER_ALREADY_CLOSED', 'Bu iş emri zaten kapatılmış.');

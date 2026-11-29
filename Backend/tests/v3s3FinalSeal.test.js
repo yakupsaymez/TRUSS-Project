@@ -246,8 +246,8 @@ describe('V3-S3 (ADR-48): 05..09 Canlı Köprü, 409/403 Mutasyon Kilitleri, Sig
     const listA = await requestJson(srv.baseUrl, '/api/belgeler', { token: tokFmFinA });
     assert.equal(listA.status, 200);
     assert.equal(listA.body.belgeler.some((d) => d.belge_id === preB.body.belge_id), false);
-    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${preB.body.belge_id}/erisim`, { token: tokFmFinA })).status, 403);
-    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${preB.body.belge_id}/erisim`, { token: tokSys })).status, 403);
+    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${preB.body.belge_id}/erisim`, { token: tokFmFinA })).status, 404);
+    assert.equal((await requestJson(srv.baseUrl, `/api/belgeler/${preB.body.belge_id}/erisim`, { token: tokSys })).status, 404);
 
     // ORG-B geri_bildirimler Kiracı A FLEET_MANAGER ve DRIVER oturumuna sızmaz
     const fbB = await requestJson(srv.baseUrl, '/api/geri-bildirim', {

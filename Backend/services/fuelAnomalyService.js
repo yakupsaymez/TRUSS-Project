@@ -104,7 +104,8 @@ const evaluateFuelRecordAnomalies = async (yakitId, { mode = 'create', db = pool
   for (const a of detected) {
     const insRes = await db.query(
       `INSERT INTO yakit_anomalileri (org_id, arac_id, yakit_id, tip, seviye, olculen_deger, beklenen_esik, aciklama)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (yakit_id, tip) DO NOTHING RETURNING *`,
+       SELECT $1, $2, y.yakit_id, $4, $5, $6, $7, $8 FROM yakitlar y WHERE y.yakit_id = $3
+       ON CONFLICT (yakit_id, tip) DO NOTHING RETURNING *`,
       [cur.org_id || null, cur.arac_id, cur.yakit_id, a.tip, a.seviye, a.olculen_deger, a.beklenen_esik, a.aciklama]
     );
     if (insRes.rows[0]) inserted.push(insRes.rows[0]);
@@ -154,7 +155,10 @@ const insertAnomaliesBatch = async (allDetected, db = pool) => {
   if (!allDetected || allDetected.length === 0) return 0;
   const insRes = await db.query(
     `INSERT INTO yakit_anomalileri (org_id, arac_id, yakit_id, tip, seviye, olculen_deger, beklenen_esik, aciklama)
-     SELECT * FROM UNNEST($1::int[], $2::int[], $3::int[], $4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::text[])
+     SELECT u.org_id, u.arac_id, u.yakit_id, u.tip, u.seviye, u.olculen_deger, u.beklenen_esik, u.aciklama
+     FROM UNNEST($1::int[], $2::int[], $3::int[], $4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::text[])
+       AS u(org_id, arac_id, yakit_id, tip, seviye, olculen_deger, beklenen_esik, aciklama)
+     INNER JOIN yakitlar y ON y.yakit_id = u.yakit_id
      ON CONFLICT (yakit_id, tip) DO NOTHING RETURNING anomali_id`,
     [
       allDetected.map((d) => d.org_id), allDetected.map((d) => d.arac_id), allDetected.map((d) => d.yakit_id),
