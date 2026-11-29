@@ -174,12 +174,10 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
 
   const upd = await client.query("UPDATE belge_kasasi SET durum = 'aktif', varlik_id = $2 WHERE belge_id = $1 RETURNING *", [belgeId, varlikId]);
   if (varlikTipi === 'yakit' || varlikTipi === 'bakim') {
-    if (parent.belge_url && isVaultKey(parent.belge_url) && parent.belge_url !== bk.nesne_anahtari) {
-      await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE nesne_anahtari = $1 AND durum <> 'silindi'", [parent.belge_url]);
-    }
-    const tbl = varlikTipi === 'yakit' ? 'yakitlar' : 'bakimlar';
-    const col = varlikTipi === 'yakit' ? 'yakit_id' : 'bakim_id';
-    await client.query(`UPDATE ${tbl} SET belge_url = $1 WHERE ${col} = $2`, [bk.nesne_anahtari, varlikId]);
+    await client.query(
+      "UPDATE belge_kasasi SET durum = 'silindi' WHERE varlik_tipi = $1 AND varlik_id = $2 AND belge_id <> $3 AND durum = 'aktif'",
+      [varlikTipi, varlikId, belgeId]
+    );
   }
   return upd.rows[0];
 };
@@ -201,14 +199,14 @@ const listDocuments = async (actor, filters = {}) => {
   if (isMgr(actor)) {
     conds.push(`(${access.clause})`);
     if (!hasFinanceAccess(actor)) {
-      conds.push("bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari)");
+      conds.push("bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet')");
     }
   } else {
     params.push(actor.user_id);
     const u = params.length;
     const baseWo = hasFinanceAccess(actor)
       ? `((${access.clause}) AND bk.varlik_tipi IN ('arac','yakit','bakim','is_emri'))`
-      : `((${access.clause}) AND bk.varlik_tipi IN ('arac','is_emri') AND NOT EXISTS (SELECT 1 FROM bakimlar b WHERE b.belge_url = bk.nesne_anahtari))`;
+      : `((${access.clause}) AND bk.varlik_tipi IN ('arac','is_emri'))`;
     conds.push(`(${baseWo} OR (bk.varlik_tipi = 'zimmet' AND ((bk.durum = 'aktif' AND zm.sofor_user_id = $${u}) OR (bk.durum = 'yukleniyor' AND bk.yukleyen_user_id = $${u}))))`);
     if (actor.org_id) { params.push(actor.org_id); conds.push(`a.org_id = $${params.length}`); }
   }
@@ -247,8 +245,7 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
   } else {
     await assertVehicleAccess(pool, actor, bk.arac_id);
     if (bk.durum !== 'aktif') throw new AppError(409, 'DOCUMENT_NOT_READY', 'Belge henüz bağlanmamış.');
-    const bakimLinked = (await pool.query('SELECT 1 FROM bakimlar b WHERE b.belge_url = $1 LIMIT 1', [bk.nesne_anahtari])).rowCount > 0;
-    if ((bk.varlik_tipi === 'yakit' || bk.varlik_tipi === 'bakim' || bakimLinked) && !hasFinanceAccess(actor)) {
+    if ((bk.varlik_tipi === 'yakit' || bk.varlik_tipi === 'bakim') && !hasFinanceAccess(actor)) {
       throw new AppError(403, 'FORBIDDEN_FINANCE_ACCESS', 'Finansal belgelere erişim yetkiniz bulunmamaktadır.');
     }
   }

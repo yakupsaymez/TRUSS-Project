@@ -57,13 +57,6 @@ async function deleteAccountTx(client, actor, input = undefined) {
     }
   }
 
-  const adayRes = await client.query(
-    `SELECT user_id FROM users
-     WHERE org_id = $1 AND user_id <> $2 AND aktif_mi = TRUE AND role IN ('SYSTEM_ADMIN', 'FLEET_MANAGER')
-     ORDER BY CASE WHEN role = 'SYSTEM_ADMIN' THEN 0 ELSE 1 END, user_id ASC LIMIT 1`,
-    [actor.org_id, curUser.user_id]
-  );
-  await client.query('UPDATE araclar SET kullanici_id = $1 WHERE kullanici_id = $2', [adayRes.rows[0]?.user_id || null, curUser.user_id]);
   await client.query(
     'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE sofor_user_id = $1 AND aktif = TRUE',
     [curUser.user_id]

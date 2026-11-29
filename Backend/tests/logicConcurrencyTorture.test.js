@@ -41,13 +41,13 @@ describe('FORGE-E1 V7..V12: Logic & Concurrency Torture Suite', () => {
     drv3Token = (await loginUser(srv.baseUrl, drv3.email)).body.token;
 
     const ins = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id, kullanici_id)
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id)
        VALUES
-         ('34TRT01', 'Ford', 'Transit', 2024, 10000, 0, 'KM', $1, $2),
-         ('34TRT02', 'Renault', 'Master', 2024, 20000, 0, 'KM', $1, $2),
-         ('34TRT03', 'CAT', '320D', 2023, 0, 500, 'SMH', $1, $2)
+         ('34TRT01', 'Ford', 'Transit', 2024, 10000, 0, 'KM', $1),
+         ('34TRT02', 'Renault', 'Master', 2024, 20000, 0, 'KM', $1),
+         ('34TRT03', 'CAT', '320D', 2023, 0, 500, 'SMH', $1)
        RETURNING arac_id, plaka`,
-      [org1.org_id, mgr1.user_id]
+      [org1.org_id]
     );
     a1Id = ins.rows[0].arac_id;
     a2Id = ins.rows[1].arac_id;

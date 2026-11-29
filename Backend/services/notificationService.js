@@ -106,7 +106,7 @@ const deduplicateUsers = (rows) => {
 const getVehicleRecipients = async (arac) => {
   if (!arac?.arac_id) return [];
 
-  if (!arac.org_id && !arac.kullanici_id) {
+  if (!arac.org_id) {
     const res = await pool.query(
       `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi,
               u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri
@@ -119,9 +119,6 @@ const getVehicleRecipients = async (arac) => {
     return deduplicateUsers(res.rows);
   }
 
-  const ownerCond = arac.org_id
-    ? "(u.org_id = $2 AND u.role IN ('SYSTEM_ADMIN', 'FLEET_MANAGER'))"
-    : 'u.user_id = $2';
   const res = await pool.query(
     `SELECT DISTINCT ON (u.user_id)
        u.user_id, u.ad_soyad, u.email, u.telefon, u.role, u.yetkiler, u.org_id, u.aktif_mi,
@@ -129,14 +126,14 @@ const getVehicleRecipients = async (arac) => {
      FROM users u
      WHERE u.aktif_mi = TRUE
        AND (
-         ${ownerCond}
+         (u.org_id = $2 AND u.role IN ('SYSTEM_ADMIN', 'FLEET_MANAGER'))
          OR EXISTS (
            SELECT 1 FROM arac_sofor_atamalari asa
            WHERE asa.arac_id = $1 AND asa.sofor_user_id = u.user_id AND asa.aktif = TRUE
          )
        )
      ORDER BY u.user_id ASC`,
-    [arac.arac_id, arac.org_id || arac.kullanici_id]
+    [arac.arac_id, arac.org_id]
   );
   return deduplicateUsers(res.rows);
 };

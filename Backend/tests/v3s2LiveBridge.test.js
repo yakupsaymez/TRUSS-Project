@@ -35,11 +35,11 @@ describe('V3-S2 (ADR-47): Saf Veri Adaptörleri, seed:demo İdempotensi & Finans
     tokFmNoFin = (await loginUser(srv.baseUrl, fmNoFin.email)).body.token;
 
     const ins = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id, kullanici_id, hedef_tuketim)
-       VALUES ('34S2KM01', 'Mercedes', 'Actros', 2024, 50000, 0, 'KM', $1, $2, 31.5),
-              ('06S2SMH1', 'CAT', '336', 2024, 0, 2400, 'SMH', $1, $2, 18.5)
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id, hedef_tuketim)
+       VALUES ('34S2KM01', 'Mercedes', 'Actros', 2024, 50000, 0, 'KM', $1, 31.5),
+              ('06S2SMH1', 'CAT', '336', 2024, 0, 2400, 'SMH', $1, 18.5)
        RETURNING arac_id`,
-      [orgA.org_id, fmFin.user_id]
+      [orgA.org_id]
     );
     aracKmId = ins.rows[0].arac_id;
     aracSmhId = ins.rows[1].arac_id;
@@ -123,8 +123,8 @@ describe('V3-S2 (ADR-47): Saf Veri Adaptörleri, seed:demo İdempotensi & Finans
     assert.ok(aracNoFin.body.araclar.every((r) => r.son_30_gun_yakit_tutari === null));
     const yakitRowsNoFin = Array.isArray(yakitNoFin.body) ? yakitNoFin.body : yakitNoFin.body.yakitlar;
     const bakimRowsNoFin = Array.isArray(bakimNoFin.body) ? bakimNoFin.body : bakimNoFin.body.bakimlar;
-    assert.ok(Array.isArray(yakitRowsNoFin) && yakitRowsNoFin.every((r) => r.tutar === null && r.belge_url === null));
-    assert.ok(Array.isArray(bakimRowsNoFin) && bakimRowsNoFin.every((r) => r.maliyet === null && r.belge_url === null));
+    assert.ok(Array.isArray(yakitRowsNoFin) && yakitRowsNoFin.every((r) => r.tutar === null && r.fatura_no === null));
+    assert.ok(Array.isArray(bakimRowsNoFin) && bakimRowsNoFin.every((r) => r.maliyet === null && r.fatura_no === null));
     assert.ok(parcaNoFin.body.parcalar.every((r) => r.maliyet === null));
     assert.ok(woNoFin.body.is_emirleri.every((r) => r.tahmini_maliyet === null && r.gerceklesen_maliyet === null));
 

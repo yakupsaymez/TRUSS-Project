@@ -39,16 +39,16 @@ describe('FORGE-D0: Parça Bütünlük & Finans İzolasyonu (ADR-33)', () => {
     driverToken = (await loginUser(srv.baseUrl, driver1.email)).body.token;
 
     const a1 = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34PRCI01', 'Ford', 'Transit', 2024, 10000, 'KM', $1, $2) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34PRCI01', 'Ford', 'Transit', 2024, 10000, 'KM', $1) RETURNING arac_id`,
+      [org1.org_id]
     );
     arac1Id = a1.rows[0].arac_id;
 
     const a1b = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34PRCI02', 'Fiat', 'Doblo', 2024, 8000, 'KM', $1, $2) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34PRCI02', 'Fiat', 'Doblo', 2024, 8000, 'KM', $1) RETURNING arac_id`,
+      [org1.org_id]
     );
     arac1BId = a1b.rows[0].arac_id;
 

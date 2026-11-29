@@ -19,7 +19,6 @@ const aracSchema = Joi.object({
   sayac_tipi: Joi.string().valid('KM', 'SMH').optional().allow(null, ''),
   varyant_id: Joi.number().integer().positive().optional().allow(null, ''),
   onerilen_bakim_km: Joi.number().precision(1).positive().max(99999999999.9).optional().allow(null, ''),
-  triger_degisim_km: Joi.number().integer().min(0).optional().allow(null, ''),
   calisma_saati_bakim: Joi.number().precision(1).positive().max(99999999999.9).optional().allow(null, ''),
   muayene_tarihi: optDate,
   kasko_tarihi: optDate,
@@ -39,7 +38,6 @@ const aracSchema = Joi.object({
 const cozumleVaryantBilgileri = async (client, {
   varyant_id,
   onerilen_bakim_km,
-  triger_degisim_km,
   calisma_saati_bakim,
 }) => {
   let varyantRow = null;
@@ -65,13 +63,6 @@ const cozumleVaryantBilgileri = async (client, {
       ? Number(onerilen_bakim_km)
       : varyantRow?.onerilen_bakim_km ?? null;
 
-  const cozulmusTrigerKm =
-    triger_degisim_km !== undefined && triger_degisim_km !== '' && triger_degisim_km !== null
-      ? Number(triger_degisim_km)
-      : varyantRow
-        ? varyantRow.triger_degisim_km
-        : undefined;
-
   const cozulmusCalismaSaatiBakim =
     calisma_saati_bakim !== undefined && calisma_saati_bakim !== '' && calisma_saati_bakim !== null
       ? Number(calisma_saati_bakim)
@@ -81,8 +72,7 @@ const cozumleVaryantBilgileri = async (client, {
     varyantId: varyantRow ? varyantRow.varyant_id : varyant_id ? Number(varyant_id) : null,
     yakitTipi: varyantRow?.yakit_tipi || null,
     onerilenBakimKm: cozulmusBakimKm && Number(cozulmusBakimKm) > 0 ? Number(cozulmusBakimKm) : null,
-    trigerDegisimKm: cozulmusTrigerKm === undefined ? null : cozulmusTrigerKm,
-    trigerDegisimKmRaw: cozulmusTrigerKm,
+    trigerDegisimKmRaw: varyantRow ? varyantRow.triger_degisim_km : undefined,
     calismaSaatiBakim: cozulmusCalismaSaatiBakim && Number(cozulmusCalismaSaatiBakim) > 0 ? Number(cozulmusCalismaSaatiBakim) : null,
   };
 };
@@ -109,12 +99,12 @@ const isUntouchedTemplatePartsOnlyTx = async (client, mevcut) => {
   if (pRes.rowCount === 0) return true;
 
   let yakitTipi = null;
-  let trigerRaw = mevcut.triger_degisim_km === null ? undefined : mevcut.triger_degisim_km;
+  let trigerRaw;
   if (mevcut.varyant_id) {
     const vRes = await client.query('SELECT yakit_tipi, triger_degisim_km FROM ref_arac_varyantlari WHERE varyant_id = $1 LIMIT 1', [mevcut.varyant_id]);
     if (vRes.rowCount > 0) {
       yakitTipi = vRes.rows[0].yakit_tipi || null;
-      if (mevcut.triger_degisim_km === null) trigerRaw = vRes.rows[0].triger_degisim_km;
+      trigerRaw = vRes.rows[0].triger_degisim_km;
     }
   }
   const sayacTipi = mevcut.sayac_tipi === 'SMH' ? 'SMH' : 'KM';

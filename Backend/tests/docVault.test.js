@@ -137,13 +137,13 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
       method: 'POST', token: tokMgrA, body: { arac_id: aracA1, varlik_tipi: 'yakit', orijinal_ad: 'ghost.pdf', mime_tipi: 'application/pdf', boyut_bayt: 10 },
     });
     const ghostPost = await requestJson(srv.baseUrl, '/api/yakitlar', {
-      method: 'POST', token: tokMgrA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_url: ghost.body.nesne_anahtari },
+      method: 'POST', token: tokMgrA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_anahtari: ghost.body.nesne_anahtari },
     });
     assert.equal(ghostPost.status, 422);
     assert.equal(ghostPost.body.code, 'DOCUMENT_UPLOAD_INCOMPLETE');
 
     const presignedReject = await requestJson(srv.baseUrl, '/api/yakitlar', {
-      method: 'POST', token: tokMgrA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_url: ghost.body.yukleme.url },
+      method: 'POST', token: tokMgrA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_anahtari: ghost.body.yukleme.url },
     });
     assert.equal(presignedReject.status, 400);
     assert.equal(presignedReject.body.code, 'PRESIGNED_URL_FORBIDDEN');
@@ -156,7 +156,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
     const { pre, putStatus } = await presignAndPut(tokMgrA, { arac_id: aracA1, varlik_tipi: 'yakit' });
     assert.equal(putStatus, 200);
     const swap = await requestJson(srv.baseUrl, '/api/yakitlar', {
-      method: 'POST', token: tokMgrA, body: { arac_id: aracA2, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_url: pre.body.nesne_anahtari },
+      method: 'POST', token: tokMgrA, body: { arac_id: aracA2, tarih: '2026-11-26', litre: 20, tutar: 900, km: 1050, belge_anahtari: pre.body.nesne_anahtari },
     });
     assert.equal(swap.status, 422);
     assert.equal(swap.body.code, 'DOCUMENT_BIND_MISMATCH');
@@ -173,7 +173,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
     const { pre, putStatus } = await presignAndPut(tokDrvA, { arac_id: aracA1, varlik_tipi: 'yakit', bytes: payload });
     assert.equal(putStatus, 200);
     const yRes = await requestJson(srv.baseUrl, '/api/yakitlar', {
-      method: 'POST', token: tokDrvA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 30, tutar: 1200, km: 1100, belge_url: pre.body.nesne_anahtari },
+      method: 'POST', token: tokDrvA, body: { arac_id: aracA1, tarih: '2026-11-26', litre: 30, tutar: 1200, km: 1100, belge_anahtari: pre.body.nesne_anahtari },
     });
     assert.equal(yRes.status, 201);
 
@@ -185,7 +185,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
 
     const drvFuelList = await requestJson(srv.baseUrl, `/api/yakitlar/arac/${aracA1}`, { token: tokDrvA });
     assert.equal(drvFuelList.status, 200);
-    assert.equal(drvFuelList.body.yakitlar[0].belge_url, null);
+    assert.equal(drvFuelList.body.yakitlar[0].tutar, null);
 
     const mgrAccess = await requestJson(srv.baseUrl, `/api/belgeler/${pre.body.belge_id}/erisim?indir=1`, { token: tokMgrA });
     assert.equal(mgrAccess.status, 200);
@@ -201,7 +201,7 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
     const { pre: archPre, putStatus: archPut } = await presignAndPut(tokMgrA, { arac_id: aracArchived, varlik_tipi: 'bakim' });
     assert.equal(archPut, 200);
     const bRes = await requestJson(srv.baseUrl, '/api/bakimlar', {
-      method: 'POST', token: tokMgrA, body: { arac_id: aracArchived, bakim_tipi: 'Genel', tarih: '2026-11-26', km: 1050, maliyet: 500, belge_url: archPre.body.nesne_anahtari },
+      method: 'POST', token: tokMgrA, body: { arac_id: aracArchived, bakim_tipi: 'Genel', tarih: '2026-11-26', km: 1050, maliyet: 500, belge_anahtari: archPre.body.nesne_anahtari },
     });
     assert.equal(bRes.status, 201);
     assert.equal((await requestJson(srv.baseUrl, `/api/araclar/${aracArchived}/arsiv`, { method: 'PATCH', token: tokMgrA, body: { arsiv_nedeni: 'Test' } })).status, 200);
@@ -235,13 +235,15 @@ describe('FORGE-C1 DOC-VAULT Unit & E2E Tests', () => {
     const faturaUp = await presignAndPut(tokMgrA, { arac_id: aracA1, varlik_tipi: 'bakim', orijinal_ad: 'wo-fatura.pdf' });
     assert.equal(faturaUp.putStatus, 200);
     const comp = await requestJson(srv.baseUrl, `/api/is-emirleri/${woId}/tamamla`, {
-      method: 'POST', token: tokMgrA, body: { tarih: '2026-11-26', sayac_degeri: 1200, tutar: 3500, belge_url: faturaUp.pre.body.nesne_anahtari },
+      method: 'POST', token: tokMgrA, body: { tarih: '2026-11-26', sayac_degeri: 1200, tutar: 3500, belge_anahtari: faturaUp.pre.body.nesne_anahtari },
     });
     assert.equal(comp.status, 200);
-    assert.equal(comp.body.bakim.belge_url, faturaUp.pre.body.nesne_anahtari);
+    const boundFatura = await pool.query("SELECT durum, varlik_id FROM belge_kasasi WHERE nesne_anahtari = $1", [faturaUp.pre.body.nesne_anahtari]);
+    assert.equal(boundFatura.rows[0].durum, 'aktif');
+    assert.equal(Number(boundFatura.rows[0].varlik_id), comp.body.bakim.bakim_id);
 
     const woListDrv = await requestJson(srv.baseUrl, `/api/is-emirleri?arac_id=${aracA1}`, { token: tokDrvA });
-    assert.equal(woListDrv.body.is_emirleri[0].bakim_belge_url, null);
+    assert.equal(woListDrv.body.is_emirleri[0].gerceklesen_maliyet, null);
     assert.equal(woListDrv.body.is_emirleri[0].belgeler.length, 5);
 
     const woCancel = await requestJson(srv.baseUrl, '/api/is-emirleri', { method: 'POST', token: tokMgrA, body: { arac_id: aracA1, baslik: 'Iptal test' } });

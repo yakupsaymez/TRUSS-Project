@@ -35,10 +35,10 @@ describe('FORGE-E1 V1..V6: Security Fortress Torture Suite', () => {
     drvToken = (await loginUser(srv.baseUrl, drv1.email)).body.token;
 
     const ins = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34FRT01', 'Ford', 'Focus', 2024, 10000, 'KM', $1, $3),
-              ('34FRT02', 'Fiat', 'Egea', 2024, 12000, 'KM', $2, $3) RETURNING arac_id`,
-      [org1.org_id, org2.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34FRT01', 'Ford', 'Focus', 2024, 10000, 'KM', $1),
+              ('34FRT02', 'Fiat', 'Egea', 2024, 12000, 'KM', $2) RETURNING arac_id`,
+      [org1.org_id, org2.org_id]
     );
     a1Id = ins.rows[0].arac_id;
     a2Id = ins.rows[1].arac_id;

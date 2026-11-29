@@ -20,7 +20,6 @@ const fetchPredictiveCandidates = async (options = {}) => {
     SELECT
       a.arac_id,
       a.org_id,
-      a.kullanici_id,
       a.plaka,
       a.sayac_tipi,
       a.calisma_saati_bakim,

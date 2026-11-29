@@ -6,7 +6,7 @@ const withTransaction = require('../utils/withTransaction');
 const { createYakitTx, updateYakitTx, deleteYakitTx } = require('../services/yakitWriteService');
 const { evaluateFuelRecordAnomalies } = require('../services/fuelAnomalyService');
 const { logAuditEvent } = require('../services/auditService');
-const { belgeUrlJoiField } = require('../utils/docVaultSchema');
+const { vaultKeyJoiField } = require('../utils/docVaultSchema');
 const { hasFinanceAccess } = require('../services/docVaultService');
 
 const yakitBaseFields = {
@@ -18,7 +18,7 @@ const yakitBaseFields = {
   istasyon: Joi.string().trim().max(160).allow('', null).optional(),
   notlar: Joi.string().max(2000).allow('', null).optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
-  belge_url: belgeUrlJoiField,
+  belge_anahtari: vaultKeyJoiField.allow('', null).optional(),
 };
 
 const yakitCreateSchema = Joi.object({ ...yakitBaseFields, arac_id: Joi.number().integer().positive().required() });
@@ -38,7 +38,7 @@ const sendJoiError = (res, error) => {
 };
 
 const maskYakitRow = (user, r) =>
-  hasFinanceAccess(user) ? r : { ...r, tutar: null, fatura_no: null, belge_url: null };
+  hasFinanceAccess(user) ? r : { ...r, tutar: null, fatura_no: null };
 
 const maskYakitRows = (user, rows) =>
   hasFinanceAccess(user) ? rows : rows.map((r) => maskYakitRow(user, r));

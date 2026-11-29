@@ -30,12 +30,12 @@ describe('EVRE 1B — PAKET 1 (W1: İş Emri JSONB/Kilitler & W2: Atomik LedgerI
     tokDrvKm = (await loginUser(srv.baseUrl, drvKmA.email)).body.token;
 
     const ins = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, muayene_tarihi, sigorta_tarihi, org_id, kullanici_id)
-       VALUES ('34 İST 101', 'Mercedes-Benz', 'Actros', 2024, 150000, 0, 'KM', '2026-12-05', '2026-12-12', $1, $2),
-              ('34 E1B 202', 'Ford', 'F-Max', 2024, 80000, 0, 'KM', '2026-12-10', '2026-12-20', $1, $2),
-              ('06 E1B 601', 'Caterpillar', '336', 2024, 0, 6420.0, 'SMH', '2026-12-15', NULL, $1, $2)
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, muayene_tarihi, sigorta_tarihi, org_id)
+       VALUES ('34 İST 101', 'Mercedes-Benz', 'Actros', 2024, 150000, 0, 'KM', '2026-12-05', '2026-12-12', $1),
+              ('34 E1B 202', 'Ford', 'F-Max', 2024, 80000, 0, 'KM', '2026-12-10', '2026-12-20', $1),
+              ('06 E1B 601', 'Caterpillar', '336', 2024, 0, 6420.0, 'SMH', '2026-12-15', NULL, $1)
        RETURNING arac_id`,
-      [orgA.org_id, adminA.user_id]
+      [orgA.org_id]
     );
     [aracKmId, aracKm2Id, aracSmhId] = ins.rows.map((r) => r.arac_id);
     await pool.query(`INSERT INTO arac_sofor_atamalari (arac_id, sofor_user_id, aktif) VALUES ($1, $2, TRUE)`, [aracKmId, drvKmA.user_id]);

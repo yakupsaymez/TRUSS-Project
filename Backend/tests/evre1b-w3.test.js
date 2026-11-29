@@ -125,11 +125,11 @@ describe('EVRE 1B — PAKET 2 (Dalga W3: Alan Matematiği, 13 Denetim İzi, EXPL
     );
 
     const [vehRecips, finRecips, dir] = await Promise.all([
-      getVehicleRecipients({ arac_id: aracId, org_id: orgA.org_id, kullanici_id: adminA.user_id }),
+      getVehicleRecipients({ arac_id: aracId, org_id: orgA.org_id }),
       getOrgFinanceRecipients(orgA.org_id),
       loadNotificationRecipientDirectory(),
     ]);
-    const dirRecips = resolveVehicleRecipientsFromDirectory(dir, { arac_id: aracId, org_id: orgA.org_id, kullanici_id: adminA.user_id });
+    const dirRecips = resolveVehicleRecipientsFromDirectory(dir, { arac_id: aracId, org_id: orgA.org_id });
     assert.equal(vehRecips.some((u) => u.user_id === drvPassiveA.user_id), false);
     assert.equal(finRecips.some((u) => u.user_id === drvPassiveA.user_id), false);
     assert.equal(dirRecips.some((u) => u.user_id === drvPassiveA.user_id), false);

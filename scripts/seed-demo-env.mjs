@@ -120,19 +120,19 @@ export async function seedDemoEnvironment(options = {}) {
     for (const v of vehicles) {
       const r = await client.query(
         `INSERT INTO araclar (
-           plaka, kategori, marka, model, yil, kullanici_id, org_id, guncel_km, guncel_calisma_saati, sayac_tipi,
-           onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim, muayene_tarihi, sigorta_tarihi, kasko_tarihi,
+           plaka, kategori, marka, model, yil, org_id, guncel_km, guncel_calisma_saati, sayac_tipi,
+           onerilen_bakim_km, calisma_saati_bakim, muayene_tarihi, sigorta_tarihi, kasko_tarihi,
            depo_kapasitesi_l, hedef_tuketim, son_enlem, son_boylam, son_konum_adi, son_konum_zamani,
            arsivlendi_mi, arsiv_tarihi, arsiv_nedeni
          ) VALUES (
-           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
-           CASE WHEN $19::numeric IS NULL THEN NULL ELSE NOW() - INTERVAL '18 minutes' END,
-           $22::boolean, CASE WHEN $22::boolean THEN NOW() - INTERVAL '120 days' ELSE NULL END, $23
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+           CASE WHEN $17::numeric IS NULL THEN NULL ELSE NOW() - INTERVAL '18 minutes' END,
+           $20::boolean, CASE WHEN $20::boolean THEN NOW() - INTERVAL '120 days' ELSE NULL END, $21
          )
          ON CONFLICT (org_id, plaka) DO UPDATE SET kategori = EXCLUDED.kategori, marka = EXCLUDED.marka, model = EXCLUDED.model,
-           yil = EXCLUDED.yil, kullanici_id = EXCLUDED.kullanici_id, org_id = EXCLUDED.org_id, guncel_km = EXCLUDED.guncel_km,
+           yil = EXCLUDED.yil, org_id = EXCLUDED.org_id, guncel_km = EXCLUDED.guncel_km,
            guncel_calisma_saati = EXCLUDED.guncel_calisma_saati, sayac_tipi = EXCLUDED.sayac_tipi,
-           onerilen_bakim_km = EXCLUDED.onerilen_bakim_km, triger_degisim_km = EXCLUDED.triger_degisim_km,
+           onerilen_bakim_km = EXCLUDED.onerilen_bakim_km,
            calisma_saati_bakim = EXCLUDED.calisma_saati_bakim, muayene_tarihi = EXCLUDED.muayene_tarihi,
            sigorta_tarihi = EXCLUDED.sigorta_tarihi, kasko_tarihi = EXCLUDED.kasko_tarihi,
            depo_kapasitesi_l = EXCLUDED.depo_kapasitesi_l, hedef_tuketim = EXCLUDED.hedef_tuketim,
@@ -141,8 +141,8 @@ export async function seedDemoEnvironment(options = {}) {
            arsiv_tarihi = EXCLUDED.arsiv_tarihi, arsiv_nedeni = EXCLUDED.arsiv_nedeni
          RETURNING arac_id`,
         [
-          v.plaka, v.kategori, v.marka, v.model, v.yil, userIds[v.ownerKey], orgIds[v.orgKey], v.guncel_km, v.guncel_calisma_saati,
-          v.sayac_tipi, v.onerilen_bakim_km, v.triger_degisim_km, v.calisma_saati_bakim, v.muayene_tarihi, v.sigorta_tarihi,
+          v.plaka, v.kategori, v.marka, v.model, v.yil, orgIds[v.orgKey], v.guncel_km, v.guncel_calisma_saati,
+          v.sayac_tipi, v.onerilen_bakim_km, v.calisma_saati_bakim, v.muayene_tarihi, v.sigorta_tarihi,
           v.kasko_tarihi, v.depo_kapasitesi_l, v.hedef_tuketim, v.son_enlem, v.son_boylam, v.son_konum_adi || null,
           v.arsivlendi_mi, v.arsiv_nedeni || null,
         ]

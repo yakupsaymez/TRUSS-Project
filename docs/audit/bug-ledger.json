@@ -793,49 +793,58 @@
       "severity": "P0",
       "evre1_cleanup_status": "DEFERRED_PURE_FEATURE",
       "evre2_feature_ref": "ADD-01",
-      "summary": "Yeni kiracı için 4 kademeli referans katalog destekli + YENİ VARLIK çekmecesi saf özellik inşası olarak Evre 2 ADD-01 dilimine devredildi.",
+      "evre2_status": "CLOSED",
+      "evre2_commit": "5139606",
+      "summary": "Yeni kiracı için 4 kademeli referans katalog destekli + YENİ VARLIK çekmecesi (AssetCreateDrawer) Evre 2 E2-P1 (5139606) diliminde tamamlanarak kapatıldı.",
       "files": [
         "Frontend/src/dashboard/views/Fleet.jsx",
-        "Frontend/src/dashboard/views/Overview.jsx"
+        "Frontend/src/dashboard/components/drawers/AssetCreateDrawer.jsx"
       ],
-      "regression_test": "Backend/tests/root-constitution.test.js"
+      "regression_test": "Backend/tests/evre2-p1-assets.test.js"
     },
     {
       "id": "BUG-13",
       "severity": "P1",
       "evre1_cleanup_status": "CLOSED",
       "evre2_feature_ref": "ADD-13 + OPUS-07",
-      "summary": "InspectTab içindeki sahte 'Şasi / Yürüyüş' pini ve 4 sahte sha256 gri kutu Evre 1A'da temizlendi; 8 kalemli muayene formu ve kasa fotoğraf galerisi Evre 2 ADD-13 + OPUS-07 diliminde.",
+      "evre2_status": "CLOSED",
+      "evre2_commit": "7c184c7",
+      "summary": "InspectTab sahte pin/sha256 kutuları Evre 1A'da temizlendi; 8 kalemli muayene formu ve belge_kasasi kanıt galerisi Evre 2 E2-P5 (7c184c7) diliminde tamamlandı.",
       "files": [
         "Frontend/src/dashboard/views/dossier/InspectTab.jsx",
-        "Frontend/src/dashboard/data/liveAdapter.js"
+        "Frontend/src/dashboard/components/drawers/InspectionComposerDrawer.jsx"
       ],
-      "regression_test": "Backend/tests/evre1a-models.test.js"
+      "regression_test": "Backend/tests/evre2-p5-inspect-driver.test.js"
     },
     {
       "id": "BUG-15",
       "severity": "P1",
       "evre1_cleanup_status": "CLOSED",
       "evre2_feature_ref": "ADD-15",
-      "summary": "CorporateContactCard içindeki yapılandırma iç uyarısı W3'te temizlendi ve /login -> /forgot-password SPA bağlantısı W4'te kuruldu; 07 EKİP parola sıfırlama modalı Evre 2 ADD-15 diliminde.",
+      "evre2_status": "CLOSED",
+      "evre2_commit": "9bd223a",
+      "summary": "CorporateContactCard iç uyarısı W3'te, /forgot-password SPA akışı W4'te, 07 EKİP parola sıfırlama (token_version++) modalı ise Evre 2 E2-P6 (9bd223a) diliminde kapatıldı.",
       "files": [
         "Frontend/src/pages/ForgotPasswordPage.jsx",
-        "Frontend/src/components/CorporateContactCard.jsx",
+        "Frontend/src/dashboard/components/drawers/TeamPasswordResetModal.jsx",
         "Frontend/src/showcase/Login.jsx"
       ],
-      "regression_test": "Backend/tests/evre1b-w3.test.js"
+      "regression_test": "Backend/tests/evre2-p6-team-admin.test.js"
     },
     {
       "id": "BUG-25",
       "severity": "P2",
       "evre1_cleanup_status": "CLOSED",
       "evre2_feature_ref": "ADD-21",
-      "summary": "Settings SET.03 altındaki işlevsiz haftalik_rapor ve otomatik_yedekleme sahte anahtarları Evre 1A'da budandı; 7 kategorili gerçek bildirim matrisi Evre 2 ADD-21 diliminde.",
+      "evre2_status": "CLOSED",
+      "evre2_commit": "7f6b25a",
+      "summary": "Settings sahte anahtarları Evre 1A'da budandı; 7 kategorili gerçek bildirim matrisi ve cron/inbox tercihleri Evre 2 E2-P8 (7f6b25a) diliminde kapatıldı.",
       "files": [
         "Frontend/src/dashboard/views/Settings.jsx",
+        "Frontend/src/dashboard/views/settings/SettingsNotifMatrix.jsx",
         "Backend/services/userSettingsService.js"
       ],
-      "regression_test": "Backend/tests/evre1a-models.test.js"
+      "regression_test": "Backend/tests/evre2-p8-ops-governance.test.js"
     }
   ]
 }

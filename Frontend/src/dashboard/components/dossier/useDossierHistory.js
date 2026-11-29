@@ -148,7 +148,6 @@ export function useDossierHistory(asset, { finance = false } = {}) {
       tutar: finance && b.maliyet != null ? Number(b.maliyet) : null,
       fatura_no: b.fatura_no || `BKM-${b.bakim_id}`,
       fatura_no_raw: b.fatura_no || '',
-      belge_url: finance ? (b.belge_url || null) : null,
       notlar: b.notlar || '',
     }));
 

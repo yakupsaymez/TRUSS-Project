@@ -1,6 +1,6 @@
 # TRUSS — Kök Anayasa (`v3.0.9-root-sealed`)
 
-1. **Şema (`KARAR-5`):** `21` tablo (`000..013`); `database.sql` `0 INSERT`, `seedKatalog` `0 TRUNCATE`, `__seal_ddl === __seal_mig` (`014`: `KARAR-4`).
+1. **Şema (`KARAR-4/5`):** `21` tablo / `241` sütun (`000..014`); `database.sql` `0 INSERT`, `seedKatalog` `0 TRUNCATE`, `__seal_ddl === __seal_mig`.
 2. **Kiracı Duvarı:** Her rol `actor.org_id` kilitli; SQL `1=1` yasak; kiracı tabloları `org_id NOT NULL`.
 3. **FOR UPDATE:** `organizations -> users -> araclar(ASC) -> arac_sofor_atamalari -> is_emirleri -> zimmet_muayeneleri -> bakimlar -> yakitlar -> parca_takip -> belge_kasasi`.
 4. **RESTRICT & KVKK:** Yasal/finansal FK `RESTRICT` (`0 CASCADE`); sicilli araç `409 VEHICLE_HAS_HISTORY`, son admin `409 LAST_SYSTEM_ADMIN`, PII anonim + `token_version++`.

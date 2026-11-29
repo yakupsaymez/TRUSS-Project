@@ -5,7 +5,7 @@ const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
 const { createBakimTx, updateBakimTx, deleteBakimTx } = require('../services/bakimWriteService');
 const { logAuditEvent } = require('../services/auditService');
-const { belgeUrlJoiField } = require('../utils/docVaultSchema');
+const { vaultKeyJoiField } = require('../utils/docVaultSchema');
 const { hasFinanceAccess } = require('../services/docVaultService');
 
 const bakimBaseFields = {
@@ -23,7 +23,7 @@ const bakimBaseFields = {
     .try(Joi.boolean(), Joi.array().items(Joi.number().integer().positive()).max(100))
     .optional(),
   fatura_no: Joi.string().trim().max(80).allow('', null).optional(),
-  belge_url: belgeUrlJoiField,
+  belge_anahtari: vaultKeyJoiField.allow('', null).optional(),
 };
 
 const sendJoiError = (res, error) => {
@@ -35,7 +35,7 @@ const sendJoiError = (res, error) => {
 };
 
 const maskBakimRow = (user, r) =>
-  hasFinanceAccess(user) ? r : { ...r, maliyet: null, fatura_no: null, belge_url: null };
+  hasFinanceAccess(user) ? r : { ...r, maliyet: null, fatura_no: null };
 
 const maskBakimRows = (user, rows) =>
   hasFinanceAccess(user) ? rows : rows.map((r) => maskBakimRow(user, r));

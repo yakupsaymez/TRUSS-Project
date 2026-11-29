@@ -217,7 +217,7 @@ const completeWorkOrderTx = async (client, actor, input) => {
   await bindWorkOrderKeysTx(client, actor, { isEmriId: id, aracId: wo.arac_id, orgId: wo.org_id, keys: input.belge_anahtarlari });
   const { row: bakim, resetCount } = await createBakimTx(client, actor, {
     arac_id: wo.arac_id, bakim_tipi: bakimTipi, servis_adi: effectiveServis, tarih: gun, km: normSayac,
-    maliyet: tutar, fatura_no: input.fatura_no, belge_url: input.belge_url, notlar: bakimNotlar, sifirla_parcalar: input.sifirla_parcalar,
+    maliyet: tutar, fatura_no: input.fatura_no, belge_anahtari: input.belge_anahtari, notlar: bakimNotlar, sifirla_parcalar: input.sifirla_parcalar,
   }, { trustedMaliyet: tutar, meterKaynak: 'IS_EMRI', lockedArac: arac, defaultParcaIds: wo.parca_id ? [Number(wo.parca_id)] : [] });
 
   const adSoyad = await resolveActorNameTx(client, actor);
@@ -233,7 +233,7 @@ const completeWorkOrderTx = async (client, actor, input) => {
   const row = upd.rows[0];
   return {
     row: maskWorkOrderRow(row, canFinance),
-    bakim: canFinance ? bakim : { ...bakim, maliyet: null, fatura_no: null, belge_url: null },
+    bakim: canFinance ? bakim : { ...bakim, maliyet: null, fatura_no: null },
     notifyCtx: buildNotifyCtx(wo, row, actor, found.plaka),
     auditCtx: { eylem: 'IS_EMRI_TAMAMLANDI', varlik_tipi: 'is_emri', varlik_id: row.is_emri_id, org_id: row.org_id, ozet: `${found.plaka || `#${row.arac_id}`} iş emri tamamlandı (Bakım #${bakim.bakim_id}).`, detay: { plaka: found.plaka, bakim_id: bakim.bakim_id, sifirlanan_parca_sayisi: resetCount, ...(canFinance ? { tutar } : {}), sayac_degeri: normSayac } },
   };

@@ -1,5 +1,5 @@
 -- TRUSS Kurumsal Filo, İş Makinesi & Varlık Yönetimi SaaS
--- Kanonik Saf PostgreSQL 16 Şeması (21 Tablo — 000..013 ile %100 Katalog Eşitliği, 0 Tohum INSERT)
+-- Kanonik Saf PostgreSQL 16 Şeması (21 Tablo — 000..014 ile %100 Katalog Eşitliği, 0 Tohum INSERT)
 
 DO $$
 BEGIN
@@ -69,10 +69,8 @@ CREATE TABLE IF NOT EXISTS ref_kategoriler (
 
 CREATE TABLE IF NOT EXISTS ref_markalar (
   marka_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  kategori_id INT REFERENCES ref_kategoriler(kategori_id) ON DELETE SET NULL,
   ad VARCHAR(100) NOT NULL UNIQUE,
   slug VARCHAR(100) NOT NULL UNIQUE,
-  logo_url TEXT,
   aktif BOOLEAN NOT NULL DEFAULT TRUE,
   CONSTRAINT chk_ref_markalar_ad_dolu CHECK (BTRIM(ad) <> '' AND BTRIM(slug) <> '')
 );
@@ -104,8 +102,6 @@ CREATE INDEX IF NOT EXISTS idx_ref_modeller_kategori_marka ON ref_modeller (kate
 CREATE TABLE IF NOT EXISTS ref_arac_varyantlari (
   varyant_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   model_id INT NOT NULL REFERENCES ref_modeller(model_id) ON DELETE CASCADE,
-  uretim_yili_baslangic SMALLINT NOT NULL DEFAULT 2015,
-  uretim_yili_bitis SMALLINT,
   kasa_tipi VARCHAR(80) NOT NULL,
   motor_adi VARCHAR(120) NOT NULL,
   yakit_tipi VARCHAR(50) NOT NULL,
@@ -124,7 +120,6 @@ CREATE TABLE IF NOT EXISTS araclar (
   marka VARCHAR(100) NOT NULL,
   model VARCHAR(100) NOT NULL,
   yil INT NOT NULL,
-  kullanici_id INT,
   muayene_tarihi DATE,
   kasko_tarihi DATE,
   sigorta_tarihi DATE,
@@ -135,7 +130,6 @@ CREATE TABLE IF NOT EXISTS araclar (
   sayac_tipi VARCHAR(10) NOT NULL DEFAULT 'KM',
   varyant_id INT REFERENCES ref_arac_varyantlari(varyant_id) ON DELETE SET NULL,
   onerilen_bakim_km NUMERIC(12, 1),
-  triger_degisim_km INT,
   calisma_saati_bakim NUMERIC(12, 1),
   son_enlem NUMERIC(9, 6),
   son_boylam NUMERIC(9, 6),
@@ -147,7 +141,6 @@ CREATE TABLE IF NOT EXISTS araclar (
   arsivlendi_mi BOOLEAN NOT NULL DEFAULT FALSE,
   arsiv_tarihi TIMESTAMPTZ,
   arsiv_nedeni VARCHAR(240),
-  CONSTRAINT fk_araclar_kullanici FOREIGN KEY (kullanici_id) REFERENCES users(user_id) ON DELETE SET NULL,
   CONSTRAINT araclar_org_id_fkey FOREIGN KEY (org_id) REFERENCES organizations(org_id) ON DELETE RESTRICT,
   CONSTRAINT uq_araclar_org_plaka UNIQUE (org_id, plaka),
   CONSTRAINT chk_araclar_sayac_tipi CHECK (sayac_tipi IN ('KM', 'SMH')),
@@ -192,7 +185,6 @@ CREATE TABLE IF NOT EXISTS bakimlar (
   maliyet NUMERIC(12, 2) NOT NULL DEFAULT 0,
   notlar TEXT,
   fatura_no VARCHAR(80),
-  belge_url TEXT,
   olusturan_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
   CONSTRAINT fk_bakimlar_arac FOREIGN KEY (arac_id) REFERENCES araclar(arac_id) ON DELETE RESTRICT,
   CONSTRAINT chk_bakimlar_tip_dolu CHECK (BTRIM(bakim_tipi) <> ''),
@@ -212,7 +204,6 @@ CREATE TABLE IF NOT EXISTS yakitlar (
   km NUMERIC(12, 1),
   notlar TEXT,
   fatura_no VARCHAR(80),
-  belge_url TEXT,
   olusturan_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
   CONSTRAINT fk_yakitlar_arac FOREIGN KEY (arac_id) REFERENCES araclar(arac_id) ON DELETE RESTRICT,
   CONSTRAINT chk_yakitlar_litre_pozitif CHECK (litre > 0),

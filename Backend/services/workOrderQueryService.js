@@ -25,7 +25,6 @@ const attachDocsAndMask = async (rows, actor) => {
   const canSeeFinance = hasFinanceAccess(actor);
   return rows.map((r) => ({
     ...maskWorkOrderRow(r, canSeeFinance),
-    bakim_belge_url: canSeeFinance ? (r.bakim_belge_url || null) : null,
     belgeler: docMap.get(r.is_emri_id) || [],
   }));
 };
@@ -72,13 +71,11 @@ const listWorkOrders = async (actor, filters = {}) => {
               ie.kalemler, ie.durum_gecmisi, ie.parca_id, ie.kaynak_belge_anahtari,
               a.plaka, a.marka, a.model, a.sayac_tipi,
               au.ad_soyad AS acan_ad_soyad,
-              ou.ad_soyad AS onaylayan_ad_soyad,
-              b.belge_url AS bakim_belge_url
+              ou.ad_soyad AS onaylayan_ad_soyad
        FROM is_emirleri ie
        INNER JOIN araclar a ON a.arac_id = ie.arac_id
        LEFT JOIN users au ON au.user_id = ie.acan_user_id
        LEFT JOIN users ou ON ou.user_id = ie.onaylayan_user_id
-       LEFT JOIN bakimlar b ON b.bakim_id = ie.olusulan_bakim_id
        WHERE ${whereClause}
        ORDER BY ie.olusturma_tarihi DESC, ie.is_emri_id DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -128,13 +125,11 @@ const getWorkOrderById = async (actor, isEmriId) => {
             ie.kalemler, ie.durum_gecmisi, ie.parca_id, ie.kaynak_belge_anahtari,
             a.plaka, a.marka, a.model, a.sayac_tipi,
             au.ad_soyad AS acan_ad_soyad,
-            ou.ad_soyad AS onaylayan_ad_soyad,
-            b.belge_url AS bakim_belge_url
+            ou.ad_soyad AS onaylayan_ad_soyad
      FROM is_emirleri ie
      INNER JOIN araclar a ON a.arac_id = ie.arac_id
      LEFT JOIN users au ON au.user_id = ie.acan_user_id
      LEFT JOIN users ou ON ou.user_id = ie.onaylayan_user_id
-     LEFT JOIN bakimlar b ON b.bakim_id = ie.olusulan_bakim_id
      WHERE ie.is_emri_id = $1 AND (${access.clause})
      LIMIT 1`,
     [Number(isEmriId), ...access.params]

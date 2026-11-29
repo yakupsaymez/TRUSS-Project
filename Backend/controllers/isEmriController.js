@@ -6,7 +6,7 @@ const { listWorkOrders, getWorkOrderById } = require('../services/workOrderQuery
 const {
   createWorkOrderTx, updateWorkOrderTx, completeWorkOrderTx, cancelWorkOrderTx, notifyWorkOrderRequester,
 } = require('../services/workOrderWriteService');
-const { belgeUrlJoiField, vaultKeyJoiField, WORKORDER_MAX_DOCS } = require('../utils/docVaultSchema');
+const { vaultKeyJoiField, WORKORDER_MAX_DOCS } = require('../utils/docVaultSchema');
 
 const KATEGORI = ['ariza', 'periyodik_bakim', 'lastik', 'hasar', 'diger'];
 const ONCELIK = ['dusuk', 'normal', 'yuksek', 'kritik'];
@@ -77,7 +77,7 @@ const completeSchema = Joi.object({
   sifirla_parcalar: Joi.alternatives()
     .try(Joi.boolean(), Joi.array().items(Joi.number().integer().positive()).max(100))
     .optional(),
-  belge_url: belgeUrlJoiField,
+  belge_anahtari: vaultKeyJoiField.allow('', null).optional(),
   belge_anahtarlari: Joi.array().items(vaultKeyJoiField).max(WORKORDER_MAX_DOCS).optional(),
 });
 

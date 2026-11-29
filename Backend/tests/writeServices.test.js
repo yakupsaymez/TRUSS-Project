@@ -25,10 +25,10 @@ describe('FORGE Write Services Direct-Client Tests (no req/res)', () => {
     mgr = await createTestUser({ orgId: org.org_id, role: 'FLEET_MANAGER', tag: 'wsMgr' });
 
     const aracRes = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34FRGWS1', 'Ford', 'Transit', 2024, 1000, 'KM', $1, $2)
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34FRGWS1', 'Ford', 'Transit', 2024, 1000, 'KM', $1)
        RETURNING arac_id`,
-      [org.org_id, mgr.user_id]
+      [org.org_id]
     );
     aracId = aracRes.rows[0].arac_id;
 

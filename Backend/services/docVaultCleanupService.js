@@ -72,9 +72,6 @@ const deleteDocumentTx = async (client, actor, { belgeId }) => {
     }
   } else if (!isMgr(actor)) {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
-  } else {
-    const tbl = bk.varlik_tipi === 'yakit' ? 'yakitlar' : 'bakimlar';
-    await client.query(`UPDATE ${tbl} SET belge_url = NULL WHERE belge_url = $1`, [bk.nesne_anahtari]);
   }
 
   await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE belge_id = $1", [belgeId]);

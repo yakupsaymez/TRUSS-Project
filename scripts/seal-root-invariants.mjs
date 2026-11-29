@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verifyPgSchemaParity } from './seal-pg-schema-diff.mjs';
 import { verifyDualDesignSeals } from './seal-command-theme.mjs';
@@ -98,13 +99,25 @@ export async function verifyRootInvariants(options = {}) {
   }
   push('2. Zero Fake UI Mutation & Zombie Stores', dashViolations.length === 0, `${dashViolations.length} violations`, dashViolations);
 
-  // 3) Pure DDL database.sql (0 INSERT INTO) & seedKatalog.js (0 TRUNCATE)
+  // 3) Pure DDL database.sql (0 INSERT INTO), 000..014 Lock (015 Forbidden), KARAR-4 Prune & seedKatalog.js (0 TRUNCATE)
   const ddlViolations = [];
   const dbSql = fs.readFileSync(path.join(rootDir, 'Backend', 'database.sql'), 'utf8');
   const seedKat = fs.readFileSync(path.join(rootDir, 'Backend', 'scripts', 'seedKatalog.js'), 'utf8');
+  const { MIGRATIONS } = createRequire(import.meta.url)(path.join(rootDir, 'Backend', 'scripts', 'migrations.js'));
+  const migVers = MIGRATIONS.map((m) => m.version);
+  if (migVers.length !== 15 || !Array.from({ length: 15 }, (_, i) => `${String(i).padStart(3, '0')}_`).every((p, i) => migVers[i]?.startsWith(p)) || migVers.some((v) => /^01[5-9]_|^0[2-9]\d_/.test(v))) {
+    ddlViolations.push(`migrations 000..014 lock violated (count=${migVers.length}, last=${migVers.at(-1)})`);
+  }
   if (/\bINSERT\s+INTO\b/i.test(dbSql)) ddlViolations.push('Backend/database.sql contains INSERT INTO');
   if (/\bTRUNCATE\b/i.test(seedKat)) ddlViolations.push('Backend/scripts/seedKatalog.js contains TRUNCATE');
-  push('3. Pure DDL & Safe Catalog Upsert', ddlViolations.length === 0, `${ddlViolations.length} violations`, ddlViolations);
+  for (const col of ['logo_url', 'uretim_yili_baslangic', 'uretim_yili_bitis', 'belge_url', 'fk_araclar_kullanici']) {
+    if (new RegExp(`\\b${col}\\b`).test(dbSql)) ddlViolations.push(`Backend/database.sql contains pruned ${col}`);
+  }
+  const aracDdl = dbSql.match(/CREATE TABLE IF NOT EXISTS araclar\s*\(([\s\S]*?)\n\);/)?.[1] || '';
+  const markaDdl = dbSql.match(/CREATE TABLE IF NOT EXISTS ref_markalar\s*\(([\s\S]*?)\n\);/)?.[1] || '';
+  if (/\b(?:kullanici_id|triger_degisim_km)\b/.test(aracDdl)) ddlViolations.push('araclar DDL contains kullanici_id/triger_degisim_km');
+  if (/\bkategori_id\b/.test(markaDdl)) ddlViolations.push('ref_markalar DDL contains kategori_id');
+  push('3. Pure DDL, 000..014 Lock & Catalog Upsert', ddlViolations.length === 0, `${ddlViolations.length} violations (migs=000..014)`, ddlViolations);
 
   // 4) Tenant Wall (0 SYSTEM_ADMIN 1=1 bypass) & 0 CURRENT_DATE UTC Drift in Backend App SQL
   const beSqlViolations = [];

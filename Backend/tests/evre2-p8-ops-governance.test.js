@@ -42,17 +42,17 @@ describe('EVRE 2 — PAKET 8 (E2-P8): Aksiyon Merkezi, 7-Kategori Bildirim, Dene
 
     const today = bugunTR(), expDate = gunEkleTR(today, -3);
     const insA = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id, muayene_tarihi, depo_kapasitesi_l, hedef_tuketim)
-       VALUES ('34 P8 101', 'Mercedes-Benz', 'Actros', 2024, 150000, 'KM', $1, $2, $3::date, 600, 30),
-              ('34 P8 102', 'Volvo', 'FH500', 2024, 90000, 'KM', $1, $2, $3::date, 600, 30) RETURNING arac_id`,
-      [orgA.org_id, adminA.user_id, expDate]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, muayene_tarihi, depo_kapasitesi_l, hedef_tuketim)
+       VALUES ('34 P8 101', 'Mercedes-Benz', 'Actros', 2024, 150000, 'KM', $1, $2::date, 600, 30),
+              ('34 P8 102', 'Volvo', 'FH500', 2024, 90000, 'KM', $1, $2::date, 600, 30) RETURNING arac_id`,
+      [orgA.org_id, expDate]
     );
     aracDrvA = insA.rows[0].arac_id;
     aracOtherA = insA.rows[1].arac_id;
     aracOrgB = (await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id, muayene_tarihi)
-       VALUES ('16 P8 801', 'Renault', 'T480', 2024, 80000, 'KM', $1, $2, $3::date) RETURNING arac_id`,
-      [orgB.org_id, adminB.user_id, expDate]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, muayene_tarihi)
+       VALUES ('16 P8 801', 'Renault', 'T480', 2024, 80000, 'KM', $1, $2::date) RETURNING arac_id`,
+      [orgB.org_id, expDate]
     )).rows[0].arac_id;
 
     await requestJson(srv.baseUrl, '/api/admin/assign', { method: 'POST', token: tokAdminA, body: { arac_id: aracDrvA, sofor_user_id: drvA.user_id } });

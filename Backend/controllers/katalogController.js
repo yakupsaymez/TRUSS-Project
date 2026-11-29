@@ -32,17 +32,19 @@ const getMarkalar = async (req, res) => {
         return res.status(400).json({ message: 'Geçersiz kategori_id parametresi.' });
       }
       const query = `
-        SELECT m.marka_id, m.ad, m.slug, m.logo_url, km.kategori_id
-        FROM ref_markalar m
-        INNER JOIN ref_kategori_marka km ON km.marka_id = m.marka_id
-        WHERE m.aktif = TRUE
-          AND km.kategori_id = $1
-        ORDER BY m.ad ASC
+        SELECT mk.marka_id, mk.ad, mk.slug, $1::int AS kategori_id
+        FROM ref_markalar mk
+        WHERE mk.aktif = TRUE
+          AND (
+            EXISTS (SELECT 1 FROM ref_modeller m WHERE m.marka_id = mk.marka_id AND m.kategori_id = $1)
+            OR EXISTS (SELECT 1 FROM ref_kategori_marka km WHERE km.marka_id = mk.marka_id AND km.kategori_id = $1)
+          )
+        ORDER BY mk.ad ASC
       `;
       result = await pool.query(query, [katId]);
     } else {
       const query = `
-        SELECT marka_id, ad, slug, logo_url
+        SELECT marka_id, ad, slug
         FROM ref_markalar
         WHERE aktif = TRUE
         ORDER BY ad ASC

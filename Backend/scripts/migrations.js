@@ -3,6 +3,7 @@ const { HANDOVER_SCHEMA_SQL } = require('./handoverSchemaSql');
 const { V25_FORTRESS_SCHEMA_SQL } = require('./v25FortressSchemaSql');
 const { V251_SUPPORT_CHAT_SCHEMA_SQL } = require('./v251SupportChatSchemaSql');
 const { V013_EVRE1_SCHEMA_SQL } = require('./v013Evre1SchemaSql');
+const { V014_EVRE2_PRUNE_COLUMNS_SQL } = require('./v014Evre2PruneColumnsSql');
 
 const MIGRATIONS = [
   {
@@ -272,6 +273,10 @@ const MIGRATIONS = [
   {
     version: '013_evre1_integrity_and_meters',
     sql: V013_EVRE1_SCHEMA_SQL,
+  },
+  {
+    version: '014_evre2_prune_unused_columns',
+    sql: V014_EVRE2_PRUNE_COLUMNS_SQL,
   },
 ];
 

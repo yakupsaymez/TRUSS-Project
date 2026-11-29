@@ -25,7 +25,7 @@ const resolveFaturaNo = (explicitFaturaNo, rawNotlar) => {
   return extractFaturaFromNotlar(rawNotlar);
 };
 
-const normalizeBelgeUrl = (raw) => String(raw || '').trim() || null;
+const normalizeVaultKey = (raw) => String(raw || '').trim() || null;
 
 const resolveNotlarAndStation = (rawIstasyon, rawNotlar) => {
   const st = typeof rawIstasyon === 'string' ? rawIstasyon.trim() : '';
@@ -47,7 +47,7 @@ const createYakitTx = async (client, actor, input) => {
   const sayisalKm = km !== undefined && km !== '' && km !== null ? Number(km) : null;
   const notlarDegeri = resolveNotlarAndStation(istasyon, notlar);
   const faturaNo = resolveFaturaNo(input.fatura_no, notlarDegeri);
-  const belgeUrl = normalizeBelgeUrl(input.belge_url);
+  const belgeAnahtari = normalizeVaultKey(input.belge_anahtari);
   const olusturanUserId = actor?.user_id || null;
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
@@ -70,12 +70,12 @@ const createYakitTx = async (client, actor, input) => {
   });
 
   const inserted = await client.query(
-    `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, belge_url, olusturan_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-    [aracId, yakit_tipi || null, gun, litre, tutar, normKm, notlarDegeri, faturaNo, belgeUrl, olusturanUserId]
+    `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, olusturan_user_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+    [aracId, yakit_tipi || null, gun, litre, tutar, normKm, notlarDegeri, faturaNo, olusturanUserId]
   );
   const row = inserted.rows[0];
-  await bindSingleDocumentTx(client, actor, { aracId, orgId: hedefArac.org_id, varlikTipi: 'yakit', varlikId: row.yakit_id, nextKey: belgeUrl, prevKey: null });
+  await bindSingleDocumentTx(client, actor, { aracId, orgId: hedefArac.org_id, varlikTipi: 'yakit', varlikId: row.yakit_id, nextKey: belgeAnahtari, prevKey: null });
   if (normKm !== null) {
     await syncVehicleMeterTx(client, actor, { aracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'YAKIT', notlar: notlarDegeri, lockedArac: hedefArac });
   }
@@ -147,7 +147,6 @@ const updateYakitTx = async (client, actor, input) => {
   const existing = childLockQ.rows[0];
   const eskiKm = existing.km;
   const mevcutFaturaNo = existing.fatura_no || null;
-  const mevcutBelgeUrl = existing.belge_url || null;
 
   if (kaynakAracId !== hedefAracId && kaynakArac.sayac_tipi !== hedefArac.sayac_tipi) {
     throw new AppError(
@@ -178,16 +177,13 @@ const updateYakitTx = async (client, actor, input) => {
   const faturaNo = canFinance
     ? (input.fatura_no !== undefined ? resolveFaturaNo(input.fatura_no, notlarDegeri) : (extractFaturaFromNotlar(notlarDegeri) ?? mevcutFaturaNo))
     : mevcutFaturaNo;
-  const belgeUrl = canFinance
-    ? (input.belge_url !== undefined ? normalizeBelgeUrl(input.belge_url) : mevcutBelgeUrl)
-    : mevcutBelgeUrl;
 
   const updated = await client.query(
     `UPDATE yakitlar
      SET arac_id = $1, yakit_tipi = $2, tarih = $3, litre = $4, tutar = $5,
-         km = $6, notlar = $7, fatura_no = $8, belge_url = $9
-     WHERE yakit_id = $10 RETURNING *`,
-    [hedefAracId, yakit_tipi || null, gun, litre, nextTutar, normKm, notlarDegeri, faturaNo, belgeUrl, yakitId]
+         km = $6, notlar = $7, fatura_no = $8
+     WHERE yakit_id = $9 RETURNING *`,
+    [hedefAracId, yakit_tipi || null, gun, litre, nextTutar, normKm, notlarDegeri, faturaNo, yakitId]
   );
 
   if (normKm !== null) {
@@ -195,9 +191,16 @@ const updateYakitTx = async (client, actor, input) => {
   }
   await aracSayaciniSenkronizeEt(client, { aracId: hedefAracId, eskiKm: kaynakAracId === hedefAracId ? eskiKm : null });
   if (kaynakAracId !== hedefAracId) await aracSayaciniSenkronizeEt(client, { aracId: kaynakAracId, eskiKm });
+
+  const prevDocRes = await client.query(
+    "SELECT nesne_anahtari FROM belge_kasasi WHERE varlik_tipi = 'yakit' AND varlik_id = $1 AND durum = 'aktif' ORDER BY belge_id DESC LIMIT 1",
+    [yakitId]
+  );
+  const prevVaultKey = prevDocRes.rows[0]?.nesne_anahtari || null;
+  const nextVaultKey = canFinance && input.belge_anahtari !== undefined ? normalizeVaultKey(input.belge_anahtari) : prevVaultKey;
   await bindSingleDocumentTx(client, actor, {
     aracId: hedefAracId, orgId: hedefArac.org_id, varlikTipi: 'yakit', varlikId: yakitId,
-    nextKey: belgeUrl, prevKey: mevcutBelgeUrl, kaynakAracId,
+    nextKey: nextVaultKey, prevKey: prevVaultKey, kaynakAracId,
   });
 
   const auditCtx = {

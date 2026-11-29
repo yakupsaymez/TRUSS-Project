@@ -38,23 +38,23 @@ describe('FORGE-D0: Parça Takip Çekirdeği (ADR-33)', () => {
     token2 = (await loginUser(srv.baseUrl, mgr2.email)).body.token;
 
     const a1 = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34PRCA01', 'Ford', 'Transit', 2024, 10000, 'KM', $1, $2) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34PRCA01', 'Ford', 'Transit', 2024, 10000, 'KM', $1) RETURNING arac_id`,
+      [org1.org_id]
     );
     arac1Id = a1.rows[0].arac_id;
 
     const a1b = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34PRCA02', 'Fiat', 'Doblo', 2024, 8000, 'KM', $1, $2) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34PRCA02', 'Fiat', 'Doblo', 2024, 8000, 'KM', $1) RETURNING arac_id`,
+      [org1.org_id]
     );
     arac1BId = a1b.rows[0].arac_id;
 
     const arsiv = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id, arsivlendi_mi)
-       VALUES ('34PRCA99', 'Iveco', 'Daily', 2022, 12000, 'KM', $1, $2, TRUE) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, arsivlendi_mi)
+       VALUES ('34PRCA99', 'Iveco', 'Daily', 2022, 12000, 'KM', $1, TRUE) RETURNING arac_id`,
+      [org1.org_id]
     );
     arsivAracId = arsiv.rows[0].arac_id;
   });

@@ -15,8 +15,6 @@ describe("EVRE 2 — PAKET 6 (E2-P6): 07 EKİP Kullanıcı CRUD, Parola Sıfırl
 
   async function cleanupP6UsersReverseFk() {
     if (!createdIds.length) return;
-    await pool.query('DELETE FROM parca_takip WHERE arac_id IN (SELECT arac_id FROM araclar WHERE kullanici_id = ANY($1::int[]))', [createdIds]);
-    await pool.query('DELETE FROM araclar WHERE kullanici_id = ANY($1::int[])', [createdIds]);
     await pool.query('DELETE FROM bildirim_olaylari WHERE user_id = ANY($1::int[])', [createdIds]);
     await pool.query('DELETE FROM denetim_kayitlari WHERE user_id = ANY($1::int[]) OR varlik_id = ANY($1::int[])', [createdIds]);
     await pool.query('DELETE FROM users WHERE user_id = ANY($1::int[])', [createdIds]);

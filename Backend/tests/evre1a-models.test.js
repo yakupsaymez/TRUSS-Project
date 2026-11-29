@@ -69,13 +69,13 @@ describe('EVRE 1A: 7 Yapısal Mimari Model 3-Katmanlı Entegrasyon Test Paketi',
     tokAdminB = (await loginUser(srv.baseUrl, adminB.email)).body.token;
 
     const ins = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id, kullanici_id)
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, guncel_calisma_saati, sayac_tipi, org_id)
        VALUES
-         ('34E1A101', 'Mercedes-Benz', 'Actros', 2024, 180000, 0, 'KM', $1, $2),
-         ('06E1A601', 'Caterpillar', '336', 2024, 0, 6410.0, 'SMH', $1, $2),
-         ('34E1A000', 'Ford', 'Transit', 2025, 0, 0, 'KM', $1, $2)
+         ('34E1A101', 'Mercedes-Benz', 'Actros', 2024, 180000, 0, 'KM', $1),
+         ('06E1A601', 'Caterpillar', '336', 2024, 0, 6410.0, 'SMH', $1),
+         ('34E1A000', 'Ford', 'Transit', 2025, 0, 0, 'KM', $1)
        RETURNING arac_id`,
-      [orgA.org_id, adminA1.user_id]
+      [orgA.org_id]
     );
     aracKmA = ins.rows[0].arac_id;
     aracSmhA = ins.rows[1].arac_id;

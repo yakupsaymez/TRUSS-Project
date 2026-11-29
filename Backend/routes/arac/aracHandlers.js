@@ -35,7 +35,7 @@ const createArac = async (req, res) => {
   const {
     plaka, kategori_id, kategori, marka, model, yil,
     guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
-    onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
+    onerilen_bakim_km, calisma_saati_bakim,
     muayene_tarihi, kasko_tarihi, sigorta_tarihi, muayene, kasko, sigorta,
     depo_kapasitesi_l, hedef_tuketim, son_konum_adi, mulkiyet_tipi, sasi_no, notlar, aciklama,
   } = validated.value;
@@ -43,11 +43,11 @@ const createArac = async (req, res) => {
   if (!normalizedPlaka) {
     return res.status(400).json({ message: 'Geçerli bir araç plakası girin.' });
   }
-  const kullanici_id = req.user?.user_id;
+  const actorUserId = req.user?.user_id;
 
   let orgId = req.user?.org_id || null;
-  if (!orgId && kullanici_id) {
-    orgId = await ensureManagerOrgId(kullanici_id);
+  if (!orgId && actorUserId) {
+    orgId = await ensureManagerOrgId(actorUserId);
   }
   if (!orgId) {
     return res.status(403).json({ code: 'FORBIDDEN_ORG_REQUIRED', message: 'Organizasyon bilgisi bulunamadı.' });
@@ -67,7 +67,7 @@ const createArac = async (req, res) => {
     }
 
     const varyantBilgi = await cozumleVaryantBilgileri(client, {
-      varyant_id, onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
+      varyant_id, onerilen_bakim_km, calisma_saati_bakim,
     });
 
     const normalizedKat = String(kategori || '').toLocaleLowerCase('tr-TR');
@@ -84,7 +84,6 @@ const createArac = async (req, res) => {
       varyantBilgi.calismaSaatiBakim = null;
     } else {
       varyantBilgi.onerilenBakimKm = null;
-      varyantBilgi.trigerDegisimKm = null;
       varyantBilgi.trigerDegisimKmRaw = null;
     }
 
@@ -107,17 +106,17 @@ const createArac = async (req, res) => {
 
     const result = await client.query(
       `INSERT INTO araclar (
-         plaka, kategori_id, kategori, marka, model, yil, kullanici_id, org_id,
+         plaka, kategori_id, kategori, marka, model, yil, org_id,
          guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
-         onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
+         onerilen_bakim_km, calisma_saati_bakim,
          muayene_tarihi, kasko_tarihi, sigorta_tarihi, depo_kapasitesi_l, hedef_tuketim, son_konum_adi
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        RETURNING *`,
       [
         normalizedPlaka, kategori_id ? Number(kategori_id) : null, kategori || 'Otomobil',
-        marka.trim(), model.trim(), yil, kullanici_id, orgId, safeKm, baslangicSaat, sayacTipi,
-        varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.trigerDegisimKm, varyantBilgi.calismaSaatiBakim,
+        marka.trim(), model.trim(), yil, orgId, safeKm, baslangicSaat, sayacTipi,
+        varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.calismaSaatiBakim,
         muayeneSql, kaskoSql, sigortaSql, depoKapasitesi, hedefTuketim, konumAdi,
       ]
     );

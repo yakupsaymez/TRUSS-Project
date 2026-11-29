@@ -18,7 +18,7 @@ const extractFaturaFromNotlar = (rawNotlar) => {
 };
 const resolveFaturaNo = (explicit, rawNotlar) =>
   explicit !== undefined ? String(explicit || '').trim().slice(0, 80) || null : extractFaturaFromNotlar(rawNotlar);
-const normalizeBelgeUrl = (raw) => String(raw || '').trim() || null;
+const normalizeVaultKey = (raw) => String(raw || '').trim() || null;
 
 const composeBakimNotlar = (servisAdi, rawNotlar, rawAciklama) => {
   const srv = typeof servisAdi === 'string' ? servisAdi.trim().slice(0, 120) : '';
@@ -93,7 +93,7 @@ const createBakimTx = async (client, actor, input, options = {}) => {
   }
   const allowDoc = canFinance || options.trustedMaliyet !== undefined;
   const faturaNo = allowDoc ? resolveFaturaNo(input.fatura_no, notlarDegeri) : null;
-  const belgeUrl = allowDoc ? normalizeBelgeUrl(input.belge_url) : null;
+  const belgeAnahtari = allowDoc ? normalizeVaultKey(input.belge_anahtari) : null;
 
   let hedefArac = options.lockedArac || null;
   if (!hedefArac) {
@@ -111,12 +111,12 @@ const createBakimTx = async (client, actor, input, options = {}) => {
   await assertOdometerChronology(client, { aracId, tarih: gun, deger: normKm, sayacTipi: hedefArac.sayac_tipi });
 
   const inserted = await client.query(
-    `INSERT INTO bakimlar (arac_id, bakim_tipi, tarih, km, maliyet, notlar, fatura_no, belge_url, olusturan_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
-    [aracId, bakimTipi, gun, normKm, nextMaliyet, notlarDegeri, faturaNo, belgeUrl, actor?.user_id || null]
+    `INSERT INTO bakimlar (arac_id, bakim_tipi, tarih, km, maliyet, notlar, fatura_no, olusturan_user_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+    [aracId, bakimTipi, gun, normKm, nextMaliyet, notlarDegeri, faturaNo, actor?.user_id || null]
   );
   const row = inserted.rows[0];
-  await bindSingleDocumentTx(client, actor, { aracId, orgId: hedefArac.org_id, varlikTipi: 'bakim', varlikId: row.bakim_id, nextKey: belgeUrl, prevKey: null });
+  await bindSingleDocumentTx(client, actor, { aracId, orgId: hedefArac.org_id, varlikTipi: 'bakim', varlikId: row.bakim_id, nextKey: belgeAnahtari, prevKey: null });
 
   const resetCount = await resetPartsLockedTx(client, {
     aracId, normKm, gun, sifirlaParcalar: input.sifirla_parcalar, bakimTipi, defaultParcaIds: options.defaultParcaIds || [],
@@ -178,7 +178,6 @@ const updateBakimTx = async (client, actor, input) => {
   const existing = childLockQ.rows[0];
   const eskiKm = existing.km;
   const mevcutFaturaNo = existing.fatura_no || null;
-  const mevcutBelgeUrl = existing.belge_url || null;
 
   if (kaynakAracId !== hedefAracId && kaynakArac.sayac_tipi !== hedefArac.sayac_tipi) {
     throw new AppError(422, 'SAYAC_TIPI_UYUSMAZ', 'Kayıt farklı sayaç tipindeki (KM/SMH) bir araca taşınamaz.', {
@@ -199,12 +198,11 @@ const updateBakimTx = async (client, actor, input) => {
   const faturaNo = canFinance
     ? (input.fatura_no !== undefined ? resolveFaturaNo(input.fatura_no, notlarDegeri) : (extractFaturaFromNotlar(notlarDegeri) ?? mevcutFaturaNo))
     : mevcutFaturaNo;
-  const belgeUrl = canFinance ? (input.belge_url !== undefined ? normalizeBelgeUrl(input.belge_url) : mevcutBelgeUrl) : mevcutBelgeUrl;
 
   const updated = await client.query(
-    `UPDATE bakimlar SET arac_id = $1, bakim_tipi = $2, tarih = $3, km = $4, maliyet = $5, notlar = $6, fatura_no = $7, belge_url = $8
-     WHERE bakim_id = $9 RETURNING *`,
-    [hedefAracId, bakimTipi, gun, normKm, nextMaliyet, notlarDegeri, faturaNo, belgeUrl, bakimId]
+    `UPDATE bakimlar SET arac_id = $1, bakim_tipi = $2, tarih = $3, km = $4, maliyet = $5, notlar = $6, fatura_no = $7
+     WHERE bakim_id = $8 RETURNING *`,
+    [hedefAracId, bakimTipi, gun, normKm, nextMaliyet, notlarDegeri, faturaNo, bakimId]
   );
 
   const resetCount = input.sifirla_parcalar !== undefined && input.sifirla_parcalar !== false
@@ -214,9 +212,9 @@ const updateBakimTx = async (client, actor, input) => {
   await syncVehicleMeterTx(client, actor, { aracId: hedefAracId, sayacDegeri: normKm, okumaTarihi: gun, kaynak: 'BAKIM', notlar: bakimTipi, lockedArac: hedefArac });
   await aracSayaciniSenkronizeEt(client, { aracId: hedefAracId, eskiKm: kaynakAracId === hedefAracId ? eskiKm : null });
   if (kaynakAracId !== hedefAracId) await aracSayaciniSenkronizeEt(client, { aracId: kaynakAracId, eskiKm });
-  await bindSingleDocumentTx(client, actor, {
-    aracId: hedefAracId, orgId: hedefArac.org_id, varlikTipi: 'bakim', varlikId: bakimId, nextKey: belgeUrl, prevKey: mevcutBelgeUrl, kaynakAracId,
-  });
+  const prevVaultKey = (await client.query("SELECT nesne_anahtari FROM belge_kasasi WHERE varlik_tipi = 'bakim' AND varlik_id = $1 AND durum = 'aktif' ORDER BY belge_id DESC LIMIT 1", [bakimId])).rows[0]?.nesne_anahtari || null;
+  const nextVaultKey = canFinance && input.belge_anahtari !== undefined ? normalizeVaultKey(input.belge_anahtari) : prevVaultKey;
+  await bindSingleDocumentTx(client, actor, { aracId: hedefAracId, orgId: hedefArac.org_id, varlikTipi: 'bakim', varlikId: bakimId, nextKey: nextVaultKey, prevKey: prevVaultKey, kaynakAracId });
   return {
     row: updated.rows[0], resetCount, anomalyCtx: null,
     auditCtx: {
@@ -247,16 +245,15 @@ const deleteBakimTx = async (client, actor, input) => {
 
   const woLinkQ = await client.query('SELECT is_emri_id FROM is_emirleri WHERE olusulan_bakim_id = $1 AND arac_id = $2 ORDER BY is_emri_id ASC FOR SHARE', [bakimId, aracId]);
   const bakimLockQ = await client.query(
-    'SELECT b.bakim_id, b.arac_id, b.km, b.bakim_tipi, b.tarih, b.maliyet, b.belge_url FROM bakimlar b WHERE b.bakim_id = $1 AND b.arac_id = $2 FOR UPDATE',
+    'SELECT b.bakim_id, b.arac_id, b.km, b.bakim_tipi, b.tarih, b.maliyet FROM bakimlar b WHERE b.bakim_id = $1 AND b.arac_id = $2 FOR UPDATE',
     [bakimId, aracId]
   );
   if (bakimLockQ.rowCount === 0) throw new AppError(404, null, 'Bakim kaydi bulunamadi');
   const row = { ...bakimLockQ.rows[0], plaka: hedefArac.plaka, org_id: hedefArac.org_id };
 
   const docLinkQ = await client.query(
-    `SELECT COUNT(*)::int AS aktif_belge FROM belge_kasasi
-     WHERE durum = 'aktif' AND ((varlik_tipi = 'bakim' AND varlik_id = $1) OR ($2::text IS NOT NULL AND nesne_anahtari = $2))`,
-    [bakimId, row.belge_url || null]
+    "SELECT COUNT(*)::int AS aktif_belge FROM belge_kasasi WHERE durum = 'aktif' AND varlik_tipi = 'bakim' AND varlik_id = $1",
+    [bakimId]
   );
   const aktifBelge = Number(docLinkQ.rows[0]?.aktif_belge || 0);
   if (aktifBelge > 0 || woLinkQ.rowCount > 0) {

@@ -23,7 +23,7 @@ const updateArac = async (req, res) => {
   const {
     plaka, kategori_id, kategori, marka, model, yil,
     guncel_km, guncel_calisma_saati, sayac_tipi, varyant_id,
-    onerilen_bakim_km, triger_degisim_km, calisma_saati_bakim,
+    onerilen_bakim_km, calisma_saati_bakim,
     muayene_tarihi, kasko_tarihi, sigorta_tarihi, muayene, kasko, sigorta,
     depo_kapasitesi_l, hedef_tuketim, son_konum_adi, mulkiyet_tipi, sasi_no, notlar, aciklama,
   } = validated.value;
@@ -66,12 +66,6 @@ const updateArac = async (req, res) => {
           : varyantDegisti
             ? undefined
             : mevcut.onerilen_bakim_km,
-      triger_degisim_km:
-        triger_degisim_km !== undefined
-          ? triger_degisim_km
-          : varyantDegisti
-            ? undefined
-            : mevcut.triger_degisim_km,
       calisma_saati_bakim:
         calisma_saati_bakim !== undefined
           ? calisma_saati_bakim
@@ -114,7 +108,6 @@ const updateArac = async (req, res) => {
       varyantBilgi.calismaSaatiBakim = null;
     } else {
       varyantBilgi.onerilenBakimKm = null;
-      varyantBilgi.trigerDegisimKm = null;
     }
 
     const rawKmVal = rawBody.guncel_km !== undefined ? rawBody.guncel_km : guncel_km;
@@ -167,17 +160,17 @@ const updateArac = async (req, res) => {
       UPDATE araclar
       SET plaka = $1, kategori_id = $2, kategori = $3, marka = $4, model = $5, yil = $6,
           guncel_km = $7, guncel_calisma_saati = $8, sayac_tipi = $9, varyant_id = $10,
-          onerilen_bakim_km = $11, triger_degisim_km = $12, calisma_saati_bakim = $13,
-          muayene_tarihi = $14, kasko_tarihi = $15, sigorta_tarihi = $16,
-          depo_kapasitesi_l = $17, hedef_tuketim = $18, son_konum_adi = $19
-      WHERE arac_id = $20
+          onerilen_bakim_km = $11, calisma_saati_bakim = $12,
+          muayene_tarihi = $13, kasko_tarihi = $14, sigorta_tarihi = $15,
+          depo_kapasitesi_l = $16, hedef_tuketim = $17, son_konum_adi = $18
+      WHERE arac_id = $19
       RETURNING *
     `;
 
     const result = await client.query(updateQuery, [
       normalizePlakaTR(plaka), nextKategoriId, kategori || mevcut.kategori || 'Otomobil',
       marka.trim(), model.trim(), yil, yeniGuncelKm, yeniGuncelSaat, sayacTipi,
-      varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.trigerDegisimKm, varyantBilgi.calismaSaatiBakim,
+      varyantBilgi.varyantId, varyantBilgi.onerilenBakimKm, varyantBilgi.calismaSaatiBakim,
       nextMuayene, nextKasko, nextSigorta, nextDepoKapasitesi, nextHedefTuketim, nextKonumAdi, aracId,
     ]);
 

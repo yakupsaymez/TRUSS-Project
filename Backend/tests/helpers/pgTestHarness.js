@@ -74,8 +74,7 @@ async function loginUser(baseUrl, email, sifre = 'ForgeTest123!') {
 async function takeExternalSnapshot() {
   const q = async (sql) => Number((await pool.query(sql)).rows[0]?.c || 0);
   const testOrgSub = `SELECT org_id FROM organizations WHERE unvan LIKE '${TEST_ORG_PREFIX}%'`;
-  const testUserSub = `SELECT user_id FROM users WHERE email LIKE '%${TEST_EMAIL_SUFFIX}'`;
-  const testAracSub = `SELECT arac_id FROM araclar WHERE org_id IN (${testOrgSub}) OR kullanici_id IN (${testUserSub})`;
+  const testAracSub = `SELECT arac_id FROM araclar WHERE org_id IN (${testOrgSub})`;
   const hasWorkOrders = Boolean((await pool.query(`SELECT to_regclass('public.is_emirleri') AS t`)).rows[0]?.t);
   const hasBelge = Boolean((await pool.query(`SELECT to_regclass('public.belge_kasasi') AS t`)).rows[0]?.t);
   const hasHandover = Boolean((await pool.query(`SELECT to_regclass('public.zimmet_muayeneleri') AS t`)).rows[0]?.t);
@@ -104,8 +103,8 @@ async function cleanupTestSuite() {
     const orgIds = (await client.query(`SELECT org_id FROM organizations WHERE unvan LIKE $1`, [`${TEST_ORG_PREFIX}%`])).rows.map((r) => r.org_id);
     const userIds = (await client.query(`SELECT user_id FROM users WHERE email LIKE $1`, [`%${TEST_EMAIL_SUFFIX}`])).rows.map((r) => r.user_id);
     const aracIds = (await client.query(
-      `SELECT arac_id FROM araclar WHERE org_id = ANY($1::int[]) OR kullanici_id = ANY($2::int[])`,
-      [orgIds, userIds]
+      `SELECT arac_id FROM araclar WHERE org_id = ANY($1::int[])`,
+      [orgIds]
     )).rows.map((r) => r.arac_id);
 
     // Ters-topolojik silim sırası (ON DELETE RESTRICT 23503 zırhı)

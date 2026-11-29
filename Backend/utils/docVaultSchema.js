@@ -24,26 +24,11 @@ const PRESIGNED_URL_RE = /([?&](X-Amz-Signature|X-Amz-Credential|X-Amz-Algorithm
 const isVaultKey = (val) => typeof val === 'string' && VAULT_KEY_RE.test(val.trim());
 const isPresignedUrl = (val) => typeof val === 'string' && PRESIGNED_URL_RE.test(val);
 
-const belgeUrlJoiField = Joi.string()
+const vaultKeyJoiField = Joi.string()
   .trim()
   .max(2048)
   .custom((val, helpers) => {
     if (!val) return val;
-    if (PRESIGNED_URL_RE.test(val)) return helpers.error('belge.presigned');
-    if (VAULT_KEY_RE.test(val) || /^(https?:\/\/|\/)/i.test(val)) return val;
-    return helpers.error('belge.invalid');
-  })
-  .messages({
-    'belge.presigned': 'Ön-imzalı belge URL’si doğrudan kaydedilemez.',
-    'belge.invalid': 'Geçersiz belge anahtarı veya URL biçimi.',
-  })
-  .allow('', null)
-  .optional();
-
-const vaultKeyJoiField = Joi.string()
-  .trim()
-  .max(255)
-  .custom((val, helpers) => {
     if (PRESIGNED_URL_RE.test(val)) return helpers.error('belge.presigned');
     if (VAULT_KEY_RE.test(val)) return val;
     return helpers.error('belge.invalid');
@@ -92,7 +77,6 @@ module.exports = {
   PRESIGNED_URL_RE,
   isVaultKey,
   isPresignedUrl,
-  belgeUrlJoiField,
   vaultKeyJoiField,
   presignUploadSchema,
   bindDocumentSchema,

@@ -70,15 +70,7 @@ const resolveVehicleRecipientsFromDirectory = (directory, arac) => {
   if (!directory || !arac?.arac_id) return [];
   const aid = Number(arac.arac_id);
   const assignedDrivers = directory.driversByArac.get(aid) || [];
-
-  if (!arac.org_id && !arac.kullanici_id) {
-    return deduplicateByUserId(assignedDrivers);
-  }
-
-  const owners = arac.org_id
-    ? (directory.managersByOrg.get(Number(arac.org_id)) || [])
-    : [directory.userById.get(Number(arac.kullanici_id))].filter(Boolean);
-
+  const owners = arac.org_id ? (directory.managersByOrg.get(Number(arac.org_id)) || []) : [];
   return deduplicateByUserId([...owners, ...assignedDrivers]);
 };
 

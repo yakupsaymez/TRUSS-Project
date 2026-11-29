@@ -130,11 +130,11 @@ describe('EVRE 2 — PAKET 2 (E2-P2): ADD-05 + ADD-06 + ADD-08 [OPUS-02] PG16 S�
     assert.equal(noFinUpd.body.yakit.tutar, null);
     assert.equal(noFinUpd.body.yakit.fatura_no, null);
 
-    const dbFuel = (await pool.query('SELECT litre, tutar, km, fatura_no, notlar, belge_url FROM yakitlar WHERE yakit_id = $1', [kmFuelId])).rows[0];
+    const dbFuel = (await pool.query('SELECT litre, tutar, km, fatura_no, notlar FROM yakitlar WHERE yakit_id = $1', [kmFuelId])).rows[0];
     assert.equal(Number(dbFuel.litre), 114);
     assert.equal(Number(dbFuel.tutar), 4972.5);
     assert.equal(dbFuel.fatura_no, 'FTR-E2P2-01');
-    assert.ok(dbFuel.belge_url);
+    assert.equal((await pool.query("SELECT COUNT(*)::int AS c FROM belge_kasasi WHERE varlik_tipi = 'yakit' AND varlik_id = $1 AND durum = 'aktif'", [kmFuelId])).rows[0].c, 1);
     assert.equal(Number((await pool.query('SELECT guncel_km FROM araclar WHERE arac_id = $1', [kmAracId])).rows[0].guncel_km), 50400);
 
     // Aktif kasa fişi bağlıyken DELETE -> 409 FUEL_HAS_LINKED_RECORDS

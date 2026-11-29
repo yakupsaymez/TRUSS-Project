@@ -11,6 +11,7 @@
     "seal:homepage": "node scripts/seal-homepage.mjs --write",
     "seal:command": "node scripts/seal-command-theme.mjs",
     "verify:command-seal": "node scripts/seal-command-theme.mjs --verify",
+    "seal:schema": "node scripts/seal-pg-schema-diff.mjs",
     "seal:invariants": "node scripts/seal-root-invariants.mjs",
     "icons:brand": "node scripts/generate-brand-icons.mjs",
     "migrate": "node Backend/scripts/migrate.js",

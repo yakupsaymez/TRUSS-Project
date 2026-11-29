@@ -21,7 +21,7 @@ const CANONICAL_TABLES = [
   'denetim_kayitlari', 'is_emirleri', 'belge_kasasi', 'zimmet_muayeneleri',
   'geri_bildirimler', 'sayac_okumalari', 'schema_migrations',
 ];
-const REQUIRED_MIGRATION_PREFIXES = Array.from({ length: 14 }, (_, i) => `${String(i).padStart(3, '0')}_`);
+const REQUIRED_MIGRATION_PREFIXES = Array.from({ length: 15 }, (_, i) => `${String(i).padStart(3, '0')}_`);
 const REQUIRED_PARTIAL_INDEXES = ['uq_arac_tek_aktif_zimmet', 'uq_sofor_tek_aktif_zimmet', 'uq_is_emirleri_bakim'];
 const BRAND_ENV_KEYS = [
   'VITE_SUPPORT_EMAIL', 'VITE_SUPPORT_PHONE', 'VITE_SUPPORT_HOURS', 'VITE_COMPANY_LEGAL_NAME', 'VITE_COMPANY_ADDRESS',
@@ -169,7 +169,7 @@ async function checkDatabase(env, externalPool) {
 
     const migVersions = (await pool.query('SELECT version FROM schema_migrations')).rows.map((r) => r.version);
     const missingMig = REQUIRED_MIGRATION_PREFIXES.filter((p) => !migVersions.some((v) => v.startsWith(p)));
-    add('db.migrations', missingMig.length === 0, missingMig.length === 0 ? 'schema_migrations 000..013 eksiksiz.' : `Eksik migrasyonlar: ${missingMig.join(', ')}`);
+    add('db.migrations', missingMig.length === 0, missingMig.length === 0 ? 'schema_migrations 000..014 eksiksiz.' : `Eksik migrasyonlar: ${missingMig.join(', ')}`);
 
     const tblSet = new Set((await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")).rows.map((r) => r.table_name));
     const missingTbl = CANONICAL_TABLES.filter((t) => !tblSet.has(t));

@@ -177,14 +177,14 @@ export function adaptLiveCommandData(raw = {}, { user = null, today = todayISO()
         sayac: fillObj.sayac, km_raw: y.km != null ? Number(y.km) : null, tutar: tutarVal,
         belge_no: y.fatura_no || `YKT-${y.yakit_id}`, fatura_no: y.fatura_no || '',
         yakit_tipi: y.yakit_tipi || '', notlar: y.notlar || '', istasyon: fillObj.istasyon,
-        belge_url: fin ? (y.belge_url || null) : null, kaynak: y.olusturan_ad || 'sistem',
+        kaynak: y.olusturan_ad || 'sistem',
       });
       const mb = monthAgg.get(ym);
       if (mb) { mb.litre += lit; if (fin && tutarVal != null) mb.yakit += tutarVal; if (delta > 0) mb.kullanim += delta; if (kmVal > 0) { mb.minK = Math.min(mb.minK, kmVal); mb.maxK = Math.max(mb.maxK, kmVal); } }
     }
     for (const b of bAsc) {
       const t = isoDateTR(b.tarih), ym = t.slice(0, 7), malVal = fin && b.maliyet != null ? Number(b.maliyet) : null;
-      const bItem = { id: `BK-${b.bakim_id}`, bakim_id: Number(b.bakim_id), arac_num_id: numId, kod: row.plaka, sayac_tipi: sayac_turu, arsivlendi_mi: Boolean(row.arsivlendi_mi), tarih: t, bakim_tipi: b.bakim_tipi, sayac: Number(b.km || guncel_sayac), km_raw: b.km != null ? Number(b.km) : null, tutar: malVal, fatura_no: b.fatura_no || `BKM-${b.bakim_id}`, fatura_no_raw: b.fatura_no || '', belge_url: fin ? (b.belge_url || null) : null, notlar: b.notlar || '' };
+      const bItem = { id: `BK-${b.bakim_id}`, bakim_id: Number(b.bakim_id), arac_num_id: numId, kod: row.plaka, sayac_tipi: sayac_turu, arsivlendi_mi: Boolean(row.arsivlendi_mi), tarih: t, bakim_tipi: b.bakim_tipi, sayac: Number(b.km || guncel_sayac), km_raw: b.km != null ? Number(b.km) : null, tutar: malVal, fatura_no: b.fatura_no || `BKM-${b.bakim_id}`, fatura_no_raw: b.fatura_no || '', notlar: b.notlar || '' };
       bakim_gecmisi.push(bItem);
       hareketler.push({ ...bItem, arac_id: id, tur: 'BAKIM', aciklama: `${b.bakim_tipi}${b.notlar ? ` · ${b.notlar}` : ''}`, miktar: 1, birim: 'iş', belge_no: bItem.fatura_no, kaynak: b.olusturan_ad || 'servis' });
       const mb = monthAgg.get(ym);

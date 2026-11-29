@@ -1062,15 +1062,10 @@ async function seedKatalog() {
 
       CREATE TABLE IF NOT EXISTS ref_markalar (
           marka_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-          kategori_id INT REFERENCES ref_kategoriler(kategori_id) ON DELETE SET NULL,
           ad VARCHAR(100) NOT NULL UNIQUE,
           slug VARCHAR(100) NOT NULL UNIQUE,
-          logo_url TEXT,
           aktif BOOLEAN NOT NULL DEFAULT TRUE
       );
-
-      ALTER TABLE ref_markalar
-          ADD COLUMN IF NOT EXISTS kategori_id INT REFERENCES ref_kategoriler(kategori_id) ON DELETE SET NULL;
 
       CREATE TABLE IF NOT EXISTS ref_kategori_marka (
           kategori_id INT NOT NULL REFERENCES ref_kategoriler(kategori_id) ON DELETE CASCADE,
@@ -1099,8 +1094,6 @@ async function seedKatalog() {
       CREATE TABLE IF NOT EXISTS ref_arac_varyantlari (
           varyant_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
           model_id INT NOT NULL REFERENCES ref_modeller(model_id) ON DELETE CASCADE,
-          uretim_yili_baslangic SMALLINT NOT NULL DEFAULT 2015,
-          uretim_yili_bitis SMALLINT,
           kasa_tipi VARCHAR(80) NOT NULL,
           motor_adi VARCHAR(120) NOT NULL,
           yakit_tipi VARCHAR(50) NOT NULL,
@@ -1147,14 +1140,13 @@ async function seedKatalog() {
     // 3/6 MARKALARI BULK INSERT YAP
     const brands = Array.from(brandPrimaryCategory.keys()).sort((a, b) => a.localeCompare(b));
     const brandSlugs = brands.map((b, idx) => `${slugify(b) || 'brand'}-${idx}`);
-    const brandKategoriIds = brands.map((b) => kategoriIdBySlug.get(brandPrimaryCategory.get(b)) || null);
 
     console.log(`3/6 ${brands.length} marka BULK INSERT ile kaydediliyor...`);
     await client.query(
-      `INSERT INTO ref_markalar (ad, slug, kategori_id, aktif)
-       SELECT UNNEST($1::varchar[]), UNNEST($2::varchar[]), UNNEST($3::int[]), TRUE
-       ON CONFLICT (ad) DO UPDATE SET kategori_id = COALESCE(ref_markalar.kategori_id, EXCLUDED.kategori_id)`,
-      [brands, brandSlugs, brandKategoriIds]
+      `INSERT INTO ref_markalar (ad, slug, aktif)
+       SELECT UNNEST($1::varchar[]), UNNEST($2::varchar[]), TRUE
+       ON CONFLICT (ad) DO UPDATE SET aktif = TRUE`,
+      [brands, brandSlugs]
     );
 
     const dbBrandsRes = await client.query('SELECT marka_id, ad FROM ref_markalar');

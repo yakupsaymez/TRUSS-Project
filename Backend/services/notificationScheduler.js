@@ -31,7 +31,7 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory =
   const sinirTarih = gunEkleTR(bugun, NOTIFY_DAY_THRESHOLD);
 
   const { rows } = await pool.query(
-    `SELECT a.arac_id, a.org_id, a.kullanici_id, a.plaka,
+    `SELECT a.arac_id, a.org_id, a.plaka,
             a.muayene_tarihi, a.kasko_tarihi, a.sigorta_tarihi
      FROM araclar a
      WHERE a.arsivlendi_mi = FALSE
@@ -66,7 +66,7 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory =
   const bugun = bugunTR(now);
   const { rows } = await pool.query(`
     SELECT p.parca_id, p.parca_adi, p.son_degisim_km, p.degisim_araligi_km, p.son_degisim_tarihi,
-           a.arac_id, a.org_id, a.kullanici_id, a.plaka, a.sayac_tipi,
+           a.arac_id, a.org_id, a.plaka, a.sayac_tipi,
            GREATEST(
              COALESCE(CASE WHEN a.sayac_tipi = 'SMH' THEN a.guncel_calisma_saati ELSE a.guncel_km END, 0),
              COALESCE((SELECT MAX(y.km) FROM yakitlar y WHERE y.arac_id = a.arac_id), 0),

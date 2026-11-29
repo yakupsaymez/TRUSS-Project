@@ -7,9 +7,6 @@ const buildListAraclarSql = (clause, arsivClause, cutoffIdx) => `
   SELECT
     a.*,
     COALESCE(a.kategori, k.ad, 'Otomobil') AS kategori,
-    u.telefon,
-    u.email_bildirim_aktif,
-    u.sms_bildirim_aktif,
     sb.son_bakim_km,
     sb.son_bakim_tarihi,
     GREATEST(
@@ -27,7 +24,6 @@ const buildListAraclarSql = (clause, arsivClause, cutoffIdx) => `
     z.zimmetli_sofor_id,
     z.zimmetli_sofor_ad
   FROM araclar a
-  LEFT JOIN users u ON u.user_id = a.kullanici_id
   LEFT JOIN ref_kategoriler k ON k.kategori_id = a.kategori_id
   LEFT JOIN LATERAL (
     SELECT

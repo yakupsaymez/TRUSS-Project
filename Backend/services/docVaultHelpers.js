@@ -73,7 +73,7 @@ const lockParentEntity = async (client, varlikTipi, varlikId, { aracId, orgId } 
   const tbl = varlikTipi === 'yakit' ? 'yakitlar' : 'bakimlar';
   const col = varlikTipi === 'yakit' ? 'yakit_id' : 'bakim_id';
   const r = await client.query(
-    `SELECT ${col} AS id, arac_id, olusturan_user_id, belge_url FROM ${tbl} WHERE ${col} = $1 AND arac_id = $2 FOR UPDATE`,
+    `SELECT ${col} AS id, arac_id, olusturan_user_id FROM ${tbl} WHERE ${col} = $1 AND arac_id = $2 FOR UPDATE`,
     [varlikId, aracId]
   );
   if (r.rowCount === 0) throw new AppError(404, 'RECORD_NOT_FOUND', 'Hedef kayıt bulunamadı.');

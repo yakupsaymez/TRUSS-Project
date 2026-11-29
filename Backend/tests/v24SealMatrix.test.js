@@ -49,16 +49,16 @@ describe('FORGE-D4 / ADR-46: Finans Maskeleme, IDOR, Arşiv & V3 Kabuk Güvenlik
     driverToken = (await loginUser(srv.baseUrl, driver1.email)).body.token;
 
     const a1 = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id)
-       VALUES ('34SEAL01', 'Ford', 'Transit', 2024, 15000, 'KM', $1, $2) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id)
+       VALUES ('34SEAL01', 'Ford', 'Transit', 2024, 15000, 'KM', $1) RETURNING arac_id`,
+      [org1.org_id]
     );
     arac1Id = a1.rows[0].arac_id;
 
     const arch = await pool.query(
-      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, kullanici_id, arsivlendi_mi)
-       VALUES ('34SEAL99', 'Iveco', 'Daily', 2023, 22000, 'KM', $1, $2, TRUE) RETURNING arac_id`,
-      [org1.org_id, mgr1.user_id]
+      `INSERT INTO araclar (plaka, marka, model, yil, guncel_km, sayac_tipi, org_id, arsivlendi_mi)
+       VALUES ('34SEAL99', 'Iveco', 'Daily', 2023, 22000, 'KM', $1, TRUE) RETURNING arac_id`,
+      [org1.org_id]
     );
     arsivAracId = arch.rows[0].arac_id;
 
@@ -103,7 +103,7 @@ describe('FORGE-D4 / ADR-46: Finans Maskeleme, IDOR, Arşiv & V3 Kabuk Güvenlik
     const drvList = await requestJson(srv.baseUrl, '/api/is-emirleri', { token: driverToken });
     assert.equal(drvList.status, 200);
     assert.ok(drvList.body.is_emirleri.length >= 1);
-    assert.ok(drvList.body.is_emirleri.every((r) => r.tahmini_maliyet === null && r.gerceklesen_maliyet === null && r.bakim_belge_url === null));
+    assert.ok(drvList.body.is_emirleri.every((r) => r.tahmini_maliyet === null && r.gerceklesen_maliyet === null));
 
     const mgrList = await requestJson(srv.baseUrl, '/api/is-emirleri', { token: token1 });
     assert.equal(mgrList.status, 200);
