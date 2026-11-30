@@ -1,4 +1,5 @@
 const AppError = require('../utils/AppError');
+const { reportServerError } = require('../services/opsTelemetryService');
 
 const UNIQUE_CONSTRAINT_MAP = Object.freeze({
   organizations_vergi_no_key: { code: 'TAX_NUMBER_EXISTS', message: 'Bu vergi numarası başka bir organizasyonda kayıtlı.' },
@@ -85,9 +86,20 @@ function errorHandler(err, req, res, next) {
     return res.status(pgMapped.statusCode).json({ ...pgMapped.toBody(), requestId });
   }
 
+  const statusCode = 500;
+  if (statusCode >= 500) {
+    void reportServerError({
+      err,
+      statusCode,
+      method: req.method,
+      path: req.originalUrl || req.url,
+      orgId: req.user?.org_id || null,
+      requestId,
+    });
+  }
   console.error('[TRUSS ERROR]', { requestId, message: err?.message, code: err?.code, detail: err?.detail, constraint: err?.constraint, table: err?.table, stack: err?.stack });
   const msg = 'Sunucu hatası oluştu.';
-  return res.status(500).json({ error: msg, message: msg, code: 'INTERNAL_ERROR', requestId });
+  return res.status(statusCode).json({ error: msg, message: msg, code: 'INTERNAL_ERROR', requestId });
 }
 
 module.exports = { apiNotFoundHandler, errorHandler, mapPgErrorToAppError };

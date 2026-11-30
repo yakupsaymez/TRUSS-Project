@@ -36,7 +36,11 @@ echo "[1/6] Validating docker-compose.prod.yml & Backend/.env.production.example
 docker compose -f docker-compose.prod.yml --env-file Backend/.env.production.example config -q
 
 echo "[2/6] Building 3-stage production image ($IMAGE_TAG)..."
-docker build -t "$IMAGE_TAG" .
+if [ "${GITHUB_ACTIONS:-false}" = "true" ] && [ -n "${ACTIONS_RUNTIME_TOKEN:-}" ]; then
+  docker buildx build --load --cache-from type=gha --cache-to type=gha,mode=max -t truss-ci-smoke:pr .
+else
+  docker build -t "$IMAGE_TAG" .
+fi
 
 echo "[3/6] Verifying non-root UID 1000 & immutable filesystem layout..."
 CONTAINER_UID="$(docker run --rm --entrypoint id "$IMAGE_TAG" -u | tr -d '[:space:]')"

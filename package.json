@@ -25,6 +25,7 @@
     "test:core": "node --test --test-concurrency=1 Backend/tests/*.test.js",
     "test:live": "node scripts/live-e2e-smoke.mjs",
     "test:stress": "node scripts/live-e2e-evre3-runner.mjs",
-    "preflight:prod": "node scripts/preflight-prod.mjs"
+    "preflight:prod": "node scripts/preflight-prod.mjs",
+    "ops:pg-diag": "node scripts/ops-pg-diagnostics.mjs"
   }
 }
