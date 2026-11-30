@@ -1,0 +1,161 @@
+name: TRUSS Deploy (Staging -> Production)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Sealed GHCR release tag to deploy (must match v*, e.g. v3.1.1)'
+        required: true
+        type: string
+      target_env:
+        description: 'Target deployment promotion pipeline'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - staging-then-production
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: deploy-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate release tag format & rollback script syntax
+        shell: bash
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${INPUT_IMAGE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9._-]+)?$ ]]; then
+            echo "FATAL: image_tag '${INPUT_IMAGE_TAG}' must match semantic release tag pattern 'v*' (e.g. v3.1.1)." >&2
+            exit 1
+          fi
+          bash -n ops/deploy/deploy-with-rollback.sh
+          sh -n ops/backup/pg-backup.sh
+
+      - name: Execute staging deployment or dry-run validation
+        shell: bash
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_APP_DIR: ${{ secrets.DEPLOY_APP_DIR }}
+        run: |
+          set -euo pipefail
+          SET_COUNT=0
+          [[ -n "${DEPLOY_SSH_HOST}" ]] && SET_COUNT=$((SET_COUNT + 1))
+          [[ -n "${DEPLOY_SSH_USER}" ]] && SET_COUNT=$((SET_COUNT + 1))
+          [[ -n "${DEPLOY_SSH_KEY}" ]] && SET_COUNT=$((SET_COUNT + 1))
+
+          if (( SET_COUNT == 0 )); then
+            MSG="staging SSH sırları henüz tanımlanmadığı için kuru-doğrulama (dry-run) tamamlandı (tag=${INPUT_IMAGE_TAG})."
+            echo "[DRY-RUN] ${MSG}"
+            echo "### Staging Deploy Dry-Run" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- ${MSG}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          if (( SET_COUNT < 3 )); then
+            echo "FATAL: Eksik/yarım staging SSH sırrı! DEPLOY_SSH_HOST, DEPLOY_SSH_USER ve DEPLOY_SSH_KEY birlikte tanımlanmalıdır." >&2
+            exit 1
+          fi
+
+          SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+          APP_DIR="${DEPLOY_APP_DIR:-/opt/truss}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [[ -n "${DEPLOY_SSH_KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${SSH_PORT}" "${DEPLOY_SSH_HOST}" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_deploy -p "${SSH_PORT}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" \
+            "cd '${APP_DIR}' && bash ops/deploy/deploy-with-rollback.sh '${INPUT_IMAGE_TAG}'"
+
+  deploy-production:
+    name: deploy-production
+    needs: deploy-staging
+    if: inputs.target_env == 'staging-then-production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Execute production deployment with automatic /api/health rollback shield
+        shell: bash
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_APP_DIR: ${{ secrets.DEPLOY_APP_DIR }}
+        run: |
+          set -euo pipefail
+          bash -n ops/deploy/deploy-with-rollback.sh
+          SET_COUNT=0
+          [[ -n "${DEPLOY_SSH_HOST}" ]] && SET_COUNT=$((SET_COUNT + 1))
+          [[ -n "${DEPLOY_SSH_USER}" ]] && SET_COUNT=$((SET_COUNT + 1))
+          [[ -n "${DEPLOY_SSH_KEY}" ]] && SET_COUNT=$((SET_COUNT + 1))
+
+          if (( SET_COUNT == 0 )); then
+            MSG="production SSH sırları henüz tanımlanmadığı için onay kapısı sonrası kuru-doğrulama (dry-run) tamamlandı (tag=${INPUT_IMAGE_TAG})."
+            echo "[DRY-RUN] ${MSG}"
+            echo "### Production Deploy Dry-Run" >> "${GITHUB_STEP_SUMMARY}"
+            echo "- ${MSG}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          if (( SET_COUNT < 3 )); then
+            echo "FATAL: Eksik/yarım production SSH sırrı! DEPLOY_SSH_HOST, DEPLOY_SSH_USER ve DEPLOY_SSH_KEY birlikte tanımlanmalıdır." >&2
+            exit 1
+          fi
+
+          SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+          APP_DIR="${DEPLOY_APP_DIR:-/opt/truss}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${DEPLOY_SSH_KEY}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [[ -n "${DEPLOY_SSH_KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${DEPLOY_SSH_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${SSH_PORT}" "${DEPLOY_SSH_HOST}" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/id_deploy -p "${SSH_PORT}" "${DEPLOY_SSH_USER}@${DEPLOY_SSH_HOST}" \
+            "cd '${APP_DIR}' && bash ops/deploy/deploy-with-rollback.sh '${INPUT_IMAGE_TAG}'"

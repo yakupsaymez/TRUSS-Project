@@ -7,14 +7,18 @@ on:
 
 permissions:
   contents: write
+  packages: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  verify-and-publish:
-    name: verify-and-publish
+  verify-release-gates:
+    name: verify-release-gates
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -50,6 +54,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -77,14 +82,133 @@ jobs:
           set -euo pipefail
           npm run sec:secrets
           npm run sec:audit
+          NODE_ENV=production npm run build
           NODE_ENV=production node scripts/ai-gate.mjs
+          npm run context:audit -- --strict
           npm run db:migrate
           npm --prefix Backend run seed:katalog
+          npm run seed:demo
           npm run seal:schema
           npm run seal:invariants
           npm run test:core
 
-      - name: Generate release notes & publish idempotent GitHub Release
+  publish-ghcr-image:
+    name: publish-ghcr-image
+    needs: verify-release-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: truss_ci_password
+          POSTGRES_DB: truss_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build multi-stage production image & run pre-push /api/health smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER_LC="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          IMAGE_REPO="ghcr.io/${OWNER_LC}/truss-project"
+          TAG_VER="${GITHUB_REF_NAME}"
+          TAG_SHA="sha-${GITHUB_SHA::7}"
+
+          docker buildx build --load \
+            -t "${IMAGE_REPO}:${TAG_VER}" \
+            -t "${IMAGE_REPO}:${TAG_SHA}" \
+            .
+
+          CONTAINER_UID="$(docker run --rm --entrypoint id "${IMAGE_REPO}:${TAG_VER}" -u)"
+          if [ "${CONTAINER_UID}" != "1000" ]; then
+            echo "FATAL: Expected non-root UID 1000 (node), got '${CONTAINER_UID}'" >&2
+            exit 1
+          fi
+
+          docker run --rm --network host \
+            -e NODE_ENV=production \
+            -e DATABASE_URL="postgresql://postgres:truss_ci_password@127.0.0.1:5432/truss_ci" \
+            --entrypoint sh "${IMAGE_REPO}:${TAG_VER}" \
+            -ec "node Backend/scripts/migrate.js && node Backend/scripts/seedKatalog.js"
+
+          EPHEMERAL_JWT="TrussSmokeRelease!$(openssl rand -hex 24)"
+          EPHEMERAL_S3_SEC="$(openssl rand -hex 24)"
+          docker run -d --name truss-ghcr-smoke --network host \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            -e DATABASE_URL="postgresql://postgres:truss_ci_password@127.0.0.1:5432/truss_ci" \
+            -e JWT_SECRET="${EPHEMERAL_JWT}" \
+            -e CORS_ORIGIN="https://app.trussfleet.com" \
+            -e TRUST_PROXY="1" \
+            -e VAULT_DRIVER="s3" \
+            -e DOC_VAULT_DRIVER="s3" \
+            -e VAULT_S3_BUCKET="truss-release-smoke" \
+            -e S3_BUCKET="truss-release-smoke" \
+            -e S3_REGION="eu-central-1" \
+            -e S3_ENDPOINT="https://s3.eu-central-1.amazonaws.com" \
+            -e S3_ACCESS_KEY_ID="release-smoke-key-id" \
+            -e S3_SECRET_ACCESS_KEY="${EPHEMERAL_S3_SEC}" \
+            "${IMAGE_REPO}:${TAG_VER}"
+
+          SMOKE_OK=0
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'; then
+              SMOKE_OK=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "${SMOKE_OK}" != "1" ]; then
+            docker logs truss-ghcr-smoke || true
+            docker rm -f truss-ghcr-smoke || true
+            echo "FATAL: Pre-push /api/health === 200 smoke check failed!" >&2
+            exit 1
+          fi
+
+          curl -fsS http://127.0.0.1:3000/ >/dev/null
+          docker stop --time 15 truss-ghcr-smoke
+          docker rm -f truss-ghcr-smoke
+
+          docker push "${IMAGE_REPO}:${TAG_VER}"
+          docker push "${IMAGE_REPO}:${TAG_SHA}"
+
+          IMAGE_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:${TAG_VER}")"
+          {
+            echo "IMAGE_REPO=${IMAGE_REPO}"
+            echo "TAG_VER=${TAG_VER}"
+            echo "TAG_SHA=${TAG_SHA}"
+            echo "IMAGE_DIGEST=${IMAGE_DIGEST}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Generate release notes & publish idempotent GitHub Release with GHCR seal
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -94,6 +218,11 @@ jobs:
           PREV_TAG="$(git tag --list 'v*' --sort=-version:refname | grep -vxF "${CURRENT_TAG}" | head -n 1 || true)"
           {
             echo "## TRUSS ${CURRENT_TAG}"
+            echo ""
+            echo "### Sealed GHCR Container Artifacts"
+            echo "- **Version Tag:** \`${IMAGE_REPO}:${TAG_VER}\`"
+            echo "- **Commit Tag:** \`${IMAGE_REPO}:${TAG_SHA}\`"
+            echo "- **Immutable Digest:** \`${IMAGE_DIGEST}\`"
             echo ""
             if [ -n "${PREV_TAG}" ]; then
               echo "### Changes since \`${PREV_TAG}\`"
@@ -107,7 +236,11 @@ jobs:
             echo ""
           } > /tmp/release-notes.md
 
-          gh release view "${CURRENT_TAG}" || gh release create "${CURRENT_TAG}" \
-            --verify-tag \
-            --title "TRUSS ${CURRENT_TAG}" \
-            --notes-file /tmp/release-notes.md
+          if gh release view "${CURRENT_TAG}" >/dev/null 2>&1; then
+            gh release edit "${CURRENT_TAG}" --notes-file /tmp/release-notes.md
+          else
+            gh release create "${CURRENT_TAG}" \
+              --verify-tag \
+              --title "TRUSS ${CURRENT_TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi

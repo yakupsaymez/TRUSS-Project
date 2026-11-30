@@ -7,10 +7,8 @@ resolve_real_chrome() {
   local candidates=()
   [ -n "${REAL_CHROME_BIN:-}" ] && candidates+=("${REAL_CHROME_BIN}")
   candidates+=(
-    "/usr/bin/google-chrome-stable"
-    "/usr/bin/google-chrome"
-    "/usr/bin/chromium-browser"
-    "/usr/bin/chromium"
+    "/usr/bin/google-chrome-stable" "/usr/bin/google-chrome"
+    "/usr/bin/chromium-browser" "/usr/bin/chromium"
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     "/Applications/Chromium.app/Contents/MacOS/Chromium"
   )
@@ -49,10 +47,15 @@ if [ -z "$CHROME_EXEC" ]; then
   exit 127
 fi
 
+FILTERED_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --user-data-dir=*) FILTERED_ARGS+=("--user-data-dir=$(mktemp -d "${TMPDIR:-/tmp}/truss-chrome-prof.XXXXXX")") ;;
+    *) FILTERED_ARGS+=("$arg") ;;
+  esac
+done
+
 exec "$CHROME_EXEC" \
-  --use-gl=angle \
-  --use-angle=swiftshader \
-  --ignore-gpu-blocklist \
-  --disable-dev-shm-usage \
-  --no-sandbox \
-  "$@"
+  --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader \
+  --ignore-gpu-blocklist --no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage \
+  ${FILTERED_ARGS[@]+"${FILTERED_ARGS[@]}"}

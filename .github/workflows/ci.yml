@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
@@ -50,6 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -86,6 +90,8 @@ jobs:
         run: npm run context:audit -- --strict
 
       - name: Verify Frontend production build & bundle budget
+        env:
+          NODE_ENV: production
         run: npm run build
 
       - name: Bootstrap database migrations & reference catalog
@@ -95,6 +101,7 @@ jobs:
           echo "$OUTPUT"
           node -e "const line = process.argv[1].split('\n').reverse().find((l) => l.trim().startsWith('{')); const r = JSON.parse(line || '{}'); if (!r.ok || !Array.isArray(r.applied) || r.applied.length !== 0) { console.error('Expected 0 applied migrations on 2nd run:', process.argv[1]); process.exit(1); }" "$OUTPUT"
           npm --prefix Backend run seed:katalog
+          npm run seed:demo
 
       - name: Verify PostgreSQL dual-schema parity
         run: npm run seal:schema
@@ -144,6 +151,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -164,9 +172,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client
-          chmod +x scripts/ops-ci-chrome-wrapper.sh scripts/ops-collect-blackbox.sh
+          chmod +x scripts/ops-ci-chrome-wrapper.sh scripts/ops-collect-blackbox.sh scripts/ops-ci-container-smoke.sh
           mkdir -p /tmp/truss-ci-logs
           echo "REAL_CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+          echo "CHROME_BIN=$GITHUB_WORKSPACE/scripts/ops-ci-chrome-wrapper.sh" >> "$GITHUB_ENV"
           REAL_CHROME_BIN="${{ steps.chrome.outputs.chrome-path }}" ./scripts/ops-ci-chrome-wrapper.sh --version | tee /tmp/truss-ci-logs/chrome-version.log
 
       - name: Install dependencies (U1 lockfile-aware)
@@ -181,7 +190,7 @@ jobs:
           npm run db:migrate 2>&1 | tee /tmp/truss-ci-logs/migrate.log
           npm --prefix Backend run seed:katalog 2>&1 | tee /tmp/truss-ci-logs/seed-katalog.log
           npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-init.log
-          npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
+          NODE_ENV=production npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
 
       - name: Run Live Headless Chrome CDP + WebGL 2.0 + F5 suite (61 checks)
         shell: bash
@@ -225,6 +234,12 @@ jobs:
             REPLICA_COUNT="1" \
             SHUTDOWN_TIMEOUT_MS="10000" \
             npm run preflight:prod 2>&1 | tee /tmp/truss-ci-logs/preflight-prod.log
+
+      - name: Run Docker, Compose & Nginx 429 production container smoke gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ops-ci-container-smoke.sh 2>&1 | tee /tmp/truss-ci-logs/container-smoke.log
 
       - name: Collect Blackbox diagnostics on failure
         if: failure()

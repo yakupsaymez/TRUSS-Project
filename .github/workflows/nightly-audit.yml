@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 concurrency:
   group: nightly-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -50,6 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -73,6 +77,7 @@ jobs:
           chmod +x scripts/ops-ci-chrome-wrapper.sh scripts/ops-collect-blackbox.sh
           mkdir -p /tmp/truss-ci-logs
           echo "REAL_CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+          echo "CHROME_BIN=$GITHUB_WORKSPACE/scripts/ops-ci-chrome-wrapper.sh" >> "$GITHUB_ENV"
           REAL_CHROME_BIN="${{ steps.chrome.outputs.chrome-path }}" ./scripts/ops-ci-chrome-wrapper.sh --version | tee /tmp/truss-ci-logs/chrome-version.log
 
       - name: Install dependencies (U1 lockfile-aware)
@@ -90,11 +95,12 @@ jobs:
           set -euo pipefail
           npm run sec:secrets 2>&1 | tee /tmp/truss-ci-logs/sec-secrets.log
           npm run sec:audit 2>&1 | tee /tmp/truss-ci-logs/sec-audit.log
-          npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
+          NODE_ENV=production npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
           NODE_ENV=production node scripts/ai-gate.mjs 2>&1 | tee /tmp/truss-ci-logs/ai-gate.log
           npm run context:audit -- --strict 2>&1 | tee /tmp/truss-ci-logs/context-audit.log
           npm run db:migrate 2>&1 | tee /tmp/truss-ci-logs/migrate.log
           npm --prefix Backend run seed:katalog 2>&1 | tee /tmp/truss-ci-logs/seed-katalog.log
+          npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-utc.log
           npm run seal:schema 2>&1 | tee /tmp/truss-ci-logs/seal-schema.log
           npm run seal:invariants 2>&1 | tee /tmp/truss-ci-logs/seal-invariants-utc.log
           npm run test:core 2>&1 | tee /tmp/truss-ci-logs/test-core-utc.log
