@@ -34,18 +34,35 @@ function resolveDbConnConfig(databaseOverride = null) {
   };
 }
 
-function findPgClientBinaries() {
-  for (const dir of ['/opt/homebrew/opt/postgresql@16/bin', '/usr/local/opt/postgresql@16/bin', '/Library/PostgreSQL/16/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']) {
+function findPgClientBinaries(targetMajor = 16) {
+  const dirs = [
+    `/usr/lib/postgresql/${targetMajor}/bin`, `/opt/homebrew/opt/postgresql@${targetMajor}/bin`,
+    `/usr/local/opt/postgresql@${targetMajor}/bin`, `/Library/PostgreSQL/${targetMajor}/bin`,
+    '/usr/lib/postgresql/16/bin', '/opt/homebrew/opt/postgresql@16/bin',
+    '/usr/local/opt/postgresql@16/bin', '/Library/PostgreSQL/16/bin',
+    '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin',
+  ];
+  for (const dir of dirs) {
     const pgDump = path.join(dir, 'pg_dump'), psql = path.join(dir, 'psql');
     if (fs.existsSync(pgDump) && fs.existsSync(psql)) return { pgDump, psql };
   }
   return { pgDump: execFileSync('which', ['pg_dump'], { encoding: 'utf8' }).trim(), psql: execFileSync('which', ['psql'], { encoding: 'utf8' }).trim() };
 }
 
+function sanitizeDumpForTargetServer(rawSql, serverVerNum) {
+  return Number(serverVerNum) < 170000 ? String(rawSql).replace(/^SET\s+transaction_timeout\s*=.*;\s*$/gm, '') : String(rawSql);
+}
+
 async function collectDbVerificationDigest(targetPool) {
   const tables = (await targetPool.query("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname")).rows.map((r) => r.relname);
   const colCnt = (await targetPool.query("SELECT COUNT(*)::int AS c FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped")).rows[0].c;
-  const conCnt = (await targetPool.query("SELECT COUNT(*)::int AS c FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid JOIN pg_namespace n ON n.oid = con.connamespace WHERE n.nspname = 'public' AND rel.relkind = 'r'")).rows[0].c;
+  const conCnt = (await targetPool.query(
+    `SELECT (
+       (SELECT COUNT(*)::int FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid JOIN pg_namespace n ON n.oid = con.connamespace WHERE n.nspname = 'public' AND rel.relkind = 'r' AND con.contype <> 'n')
+       +
+       (SELECT COUNT(*)::int FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped AND a.attnotnull)
+     )::int AS c`
+  )).rows[0].c;
   const idxCnt = (await targetPool.query("SELECT COUNT(*)::int AS c FROM pg_index i JOIN pg_class tbl ON tbl.oid = i.indrelid JOIN pg_namespace n ON n.oid = tbl.relnamespace WHERE n.nspname = 'public' AND tbl.relkind = 'r'")).rows[0].c;
   const migs = (await targetPool.query('SELECT version, checksum FROM schema_migrations ORDER BY version ASC')).rows;
   const rowCounts = {};
@@ -183,13 +200,16 @@ describe('EVRE 4 — PAKET 1 (E4-P1): Production Readiness, Horizontal Scale & p
   it('4) Gercek pg_dump -> Izole Gecici PG16 Geri Yukleme Esligi (21 tablo, 241 sutun, 309 kisit, 75 indeks, 000..014 & 0 satir/tutar farki)', async () => {
     await pool.query('DELETE FROM bildirim_olaylari WHERE bildirim_id > $1', [maxNotifIdBefore]);
     await cleanupTestSuite();
-    const { pgDump, psql } = findPgClientBinaries(), srcConn = resolveDbConnConfig();
+    const serverVerNum = Number((await pool.query('SHOW server_version_num')).rows[0]?.server_version_num || 160000);
+    const { pgDump, psql } = findPgClientBinaries(Math.floor(serverVerNum / 10000) || 16), srcConn = resolveDbConnConfig();
     const tmpDb = `truss_dr_verify_${process.pid}`, dumpPath = path.join(os.tmpdir(), `${tmpDb}.sql`);
     let drPool = null;
     try {
       await pool.query(`DROP DATABASE IF EXISTS "${tmpDb}" WITH (FORCE)`);
       const srcDigest = await collectDbVerificationDigest(pool);
       execFileSync(pgDump, ['--no-owner', '--no-privileges', '--file', dumpPath, ...(srcConn.connectionString ? [srcConn.connectionString] : [srcConn.dbName])], { env: { ...process.env, ...srcConn.envPg }, stdio: 'pipe' });
+      if (serverVerNum < 170000) fs.writeFileSync(dumpPath, sanitizeDumpForTargetServer(fs.readFileSync(dumpPath, 'utf8'), serverVerNum), 'utf8');
+      assert.equal(/transaction_timeout/.test(sanitizeDumpForTargetServer('SET lock_timeout = 0;\nSET transaction_timeout = 0;\nSELECT 1;\n', 160004)), false);
       await pool.query(`CREATE DATABASE "${tmpDb}" TEMPLATE template0 ENCODING 'UTF8'`);
       const dstConn = resolveDbConnConfig(tmpDb);
       execFileSync(psql, ['-v', 'ON_ERROR_STOP=1', '--quiet', '--file', dumpPath, ...(dstConn.connectionString ? [dstConn.connectionString] : [tmpDb])], { env: { ...process.env, ...dstConn.envPg }, stdio: 'pipe' });
@@ -211,10 +231,12 @@ describe('EVRE 4 — PAKET 1 (E4-P1): Production Readiness, Horizontal Scale & p
     const ledger = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'docs/audit/bug-ledger.json'), 'utf8'));
     assert.deepEqual([ledger.root_bugs.length, ledger.split_and_feature_items.length], [60, 4]);
     assert.ok(ledger.root_bugs.every((b) => b.status === 'CLOSED'));
+    const isShallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: ROOT_DIR, encoding: 'utf8' }).trim() === 'true';
+    if (isShallow) assert.equal(execFileSync('git', ['cat-file', '-t', 'HEAD'], { cwd: ROOT_DIR, encoding: 'utf8' }).trim(), 'commit');
     for (const s of ledger.split_and_feature_items) {
       assert.equal(s.evre2_status, 'CLOSED');
       assert.match(s.evre2_commit, /^[0-9a-f]{7,40}$/);
-      assert.equal(execFileSync('git', ['cat-file', '-t', s.evre2_commit], { cwd: ROOT_DIR, encoding: 'utf8' }).trim(), 'commit');
+      if (!isShallow) assert.equal(execFileSync('git', ['cat-file', '-t', s.evre2_commit], { cwd: ROOT_DIR, encoding: 'utf8' }).trim(), 'commit');
     }
     assert.match(fs.readFileSync(path.join(ROOT_DIR, 'docs/audit/07_UNIFIED_3LAYER_CROSS_MATRIX.md'), 'utf8'), /25 ADD \+ 15 OPUS \+ 28 BUG \+ 22 PRUNE \+ 16 FE-BUG \+ 20 PG-BUG = 126/);
   });

@@ -199,12 +199,12 @@ const listVehicleMeterHistory = async (db, actor, aracId, { limit = 100 } = {}) 
        SELECT so.okuma_id::bigint AS ref_id, so.okuma_tarihi::text AS okuma_tarihi, so.sayac_degeri, so.onceki_deger, so.kaynak, so.notlar, so.olusturma_tarihi, u.ad_soyad AS okuyan_ad
        FROM sayac_okumalari so LEFT JOIN users u ON u.user_id = so.okuyan_user_id WHERE so.arac_id = $1
        UNION ALL
-       SELECT y.yakit_id::bigint AS ref_id, y.tarih::text AS okuma_tarihi, y.km AS sayac_degeri, NULL::numeric AS onceki_deger, 'YAKIT'::varchar AS kaynak, y.notlar, y.tarih::timestamptz AS olusturma_tarihi, u.ad_soyad AS okuyan_ad
+       SELECT y.yakit_id::bigint AS ref_id, y.tarih::text AS okuma_tarihi, y.km AS sayac_degeri, NULL::numeric AS onceki_deger, 'YAKIT'::varchar AS kaynak, y.notlar, (y.tarih::timestamp AT TIME ZONE 'Europe/Istanbul') AS olusturma_tarihi, u.ad_soyad AS okuyan_ad
        FROM yakitlar y LEFT JOIN users u ON u.user_id = y.olusturan_user_id
        WHERE y.arac_id = $1 AND y.km IS NOT NULL AND y.km > 0
          AND NOT EXISTS (SELECT 1 FROM sayac_okumalari s2 WHERE s2.arac_id = $1 AND s2.kaynak = 'YAKIT' AND s2.okuma_tarihi = y.tarih AND s2.sayac_degeri = y.km)
        UNION ALL
-       SELECT b.bakim_id::bigint AS ref_id, b.tarih::text AS okuma_tarihi, b.km AS sayac_degeri, NULL::numeric AS onceki_deger, 'BAKIM'::varchar AS kaynak, b.bakim_tipi AS notlar, b.tarih::timestamptz AS olusturma_tarihi, u.ad_soyad AS okuyan_ad
+       SELECT b.bakim_id::bigint AS ref_id, b.tarih::text AS okuma_tarihi, b.km AS sayac_degeri, NULL::numeric AS onceki_deger, 'BAKIM'::varchar AS kaynak, b.bakim_tipi AS notlar, (b.tarih::timestamp AT TIME ZONE 'Europe/Istanbul') AS olusturma_tarihi, u.ad_soyad AS okuyan_ad
        FROM bakimlar b LEFT JOIN users u ON u.user_id = b.olusturan_user_id
        WHERE b.arac_id = $1 AND b.km IS NOT NULL AND b.km > 0
          AND NOT EXISTS (SELECT 1 FROM sayac_okumalari s2 WHERE s2.arac_id = $1 AND s2.kaynak IN ('BAKIM', 'IS_EMRI') AND s2.okuma_tarihi = b.tarih AND s2.sayac_degeri = b.km)

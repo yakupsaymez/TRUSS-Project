@@ -127,6 +127,7 @@ export async function verifyRootInvariants(options = {}) {
       const src = fs.readFileSync(full, 'utf8');
       if (/1\s*=\s*1/.test(src)) beSqlViolations.push(`${rel}: forbidden 1=1 tenant bypass clause`);
       if (/\bCURRENT_DATE\b/i.test(src)) beSqlViolations.push(`${rel}: forbidden CURRENT_DATE UTC drift`);
+      if (/::date\s+AT\s+TIME\s+ZONE/i.test(src)) beSqlViolations.push(`${rel}: forbidden ::date AT TIME ZONE session-TZ drift`);
     }
   }
   push('4. Tenant Wall (0 1=1) & TRT SQL Guard', beSqlViolations.length === 0, `${beSqlViolations.length} violations`, beSqlViolations);

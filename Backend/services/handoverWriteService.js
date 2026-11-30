@@ -65,7 +65,7 @@ const assignVehicleTx = async (client, actor, input) => {
   await client.query('UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE arac_id = $1 AND aktif = TRUE', [aracId]);
   const ins = await client.query(
     `INSERT INTO arac_sofor_atamalari (arac_id, sofor_user_id, aktif, atanma_tarihi)
-     VALUES ($1, $2, TRUE, COALESCE(($3::date AT TIME ZONE 'Europe/Istanbul'), NOW()))
+     VALUES ($1, $2, TRUE, COALESCE(($3::timestamp AT TIME ZONE 'Europe/Istanbul'), NOW()))
      RETURNING *`,
     [aracId, soforId, atanmaTarihi]
   );

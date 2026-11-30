@@ -1,6 +1,6 @@
 {
   "name": "truss",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "context:pack": "node scripts/context-pack.mjs",

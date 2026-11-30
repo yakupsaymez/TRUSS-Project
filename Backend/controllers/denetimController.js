@@ -39,11 +39,11 @@ const buildDenetimListQuery = (orgId, value = {}) => {
   }
   if (value.baslangicGun) {
     params.push(value.baslangicGun);
-    conditions.push(`dk.olusturma_tarihi >= ($${params.length}::date AT TIME ZONE 'Europe/Istanbul')`);
+    conditions.push(`dk.olusturma_tarihi >= ($${params.length}::timestamp AT TIME ZONE 'Europe/Istanbul')`);
   }
   if (value.bitisGun) {
     params.push(value.bitisGun);
-    conditions.push(`dk.olusturma_tarihi < (($${params.length}::date + INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul')`);
+    conditions.push(`dk.olusturma_tarihi < (($${params.length}::timestamp + INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul')`);
   }
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;

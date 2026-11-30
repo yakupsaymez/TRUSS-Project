@@ -105,6 +105,7 @@ describe('EVRE 2 — PAKET 9 (E2-P9 / E2-S7): KARAR-4 Migrasyon 014, 8 Atıl Sü
     assert.equal(parity.status, 'PASS', parity.violations.join('; '));
     assert.equal(parity.tables, 21);
     assert.equal(parity.columns, 241);
+    assert.equal(parity.constraints, 309);
     assert.equal(parity.droppedCols, 0);
     assert.equal(parity.violations.length, 0);
   });

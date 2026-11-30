@@ -57,7 +57,8 @@ async function snapshotSchemaCatalog(client, schemaName) {
     `SELECT rel.relname AS table_name, con.conname, con.contype::text AS contype, con.confdeltype::text AS confdeltype,
             frel.relname AS foreign_table, pg_get_constraintdef(con.oid, true) AS condef
      FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid JOIN pg_namespace n ON n.oid = con.connamespace
-     LEFT JOIN pg_class frel ON frel.oid = con.confrelid WHERE n.nspname = $1 AND rel.relkind = 'r' ORDER BY rel.relname, con.conname`,
+     LEFT JOIN pg_class frel ON frel.oid = con.confrelid
+     WHERE n.nspname = $1 AND rel.relkind = 'r' AND con.contype <> 'n' ORDER BY rel.relname, con.conname`,
     [schemaName]
   );
   const idxRes = await client.query(
@@ -66,10 +67,15 @@ async function snapshotSchemaCatalog(client, schemaName) {
      JOIN pg_namespace n ON n.oid = tbl.relnamespace WHERE n.nspname = $1 AND tbl.relkind = 'r' ORDER BY tbl.relname, idx.relname`,
     [schemaName]
   );
+  const explicitConstraints = Object.fromEntries(conRes.rows.map((r) => [`${r.table_name}.${r.conname}`, `${r.contype}|del=${r.confdeltype || ''}|${stripSchemaPrefix(r.condef, schemaName)}`]));
+  const notNullCols = colRes.rows.filter((r) => r.not_null === true).length;
   return {
     tables: tblRes.rows.map((r) => r.table_name),
     columns: Object.fromEntries(colRes.rows.map((r) => [`${r.table_name}.${r.column_name}`, `${stripSchemaPrefix(r.data_type, schemaName)}|nn=${r.not_null}|id=${r.identity_mode || ''}|def=${stripSchemaPrefix(r.col_default, schemaName)}`])),
-    constraints: Object.fromEntries(conRes.rows.map((r) => [`${r.table_name}.${r.conname}`, `${r.contype}|del=${r.confdeltype || ''}|${stripSchemaPrefix(r.condef, schemaName)}`])),
+    constraints: explicitConstraints,
+    explicitConstraintCount: Object.keys(explicitConstraints).length,
+    notNullCols,
+    constraintCount: Object.keys(explicitConstraints).length + notNullCols,
     indexes: Object.fromEntries(idxRes.rows.map((r) => [`${r.table_name}.${r.index_name}`, `uq=${r.indisunique}|valid=${r.indisvalid}|${stripSchemaPrefix(r.indexdef, schemaName)}`])),
     rawConstraints: conRes.rows,
     rawColumns: colRes.rows,
@@ -122,8 +128,8 @@ export async function verifyPgSchemaParity(options = {}) {
     for (const [name, snap] of [[ddlSchema, ddlSnap], [migSchema, migSnap], ['public', pubSnap]]) {
       if (snap.tables.length !== CANONICAL_TABLE_CEILING) violations.push(`table-ceiling (${name}): expected ${CANONICAL_TABLE_CEILING}, got ${snap.tables.length}`);
       if (Object.keys(snap.columns).length !== CANONICAL_COLUMN_COUNT) violations.push(`column-count (${name}): expected ${CANONICAL_COLUMN_COUNT}, got ${Object.keys(snap.columns).length}`);
+      if (snap.constraintCount !== CANONICAL_CONSTRAINT_COUNT) violations.push(`constraint-count (${name}): expected ${CANONICAL_CONSTRAINT_COUNT}, got ${snap.constraintCount}`);
     }
-    if (Object.keys(ddlSnap.constraints).length !== CANONICAL_CONSTRAINT_COUNT) violations.push(`constraint-count: expected ${CANONICAL_CONSTRAINT_COUNT}, got ${Object.keys(ddlSnap.constraints).length}`);
     if (Object.keys(ddlSnap.indexes).length !== CANONICAL_INDEX_COUNT) violations.push(`index-count: expected ${CANONICAL_INDEX_COUNT}, got ${Object.keys(ddlSnap.indexes).length}`);
 
     if (ddlSnap.tables.join(',') !== migSnap.tables.join(',')) violations.push(`tables mismatch: ddl=[${ddlSnap.tables.join(',')}] vs mig=[${migSnap.tables.join(',')}]`);
@@ -163,7 +169,9 @@ export async function verifyPgSchemaParity(options = {}) {
       status: violations.length === 0 ? 'PASS' : 'FAIL',
       tables: ddlSnap.tables.length,
       columns: Object.keys(ddlSnap.columns).length,
-      constraints: Object.keys(ddlSnap.constraints).length,
+      constraints: ddlSnap.constraintCount,
+      explicitConstraints: ddlSnap.explicitConstraintCount,
+      notNullCols: ddlSnap.notNullCols,
       indexes: Object.keys(ddlSnap.indexes).length,
       droppedCols: droppedRes.rowCount,
       illegalCascades: illegalCascades.length,

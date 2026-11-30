@@ -168,8 +168,8 @@ const buildIsEmirleriPlan = (actor, filters, columns) => {
   if (!arsivDahil) conds.push('a.arsivlendi_mi = FALSE');
   if (aracId) { params.push(aracId); conds.push(`ie.arac_id = $${params.length}`); }
   if (durum !== 'TUMU') { params.push(durum); conds.push(`ie.durum = $${params.length}`); }
-  if (start) { params.push(start); conds.push(`ie.olusturma_tarihi >= ($${params.length}::date AT TIME ZONE 'Europe/Istanbul')`); }
-  if (end) { params.push(end); conds.push(`ie.olusturma_tarihi < (($${params.length}::date + INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul')`); }
+  if (start) { params.push(start); conds.push(`ie.olusturma_tarihi >= ($${params.length}::timestamp AT TIME ZONE 'Europe/Istanbul')`); }
+  if (end) { params.push(end); conds.push(`ie.olusturma_tarihi < (($${params.length}::timestamp + INTERVAL '1 day') AT TIME ZONE 'Europe/Istanbul')`); }
   const whereSql = conds.join(' AND ');
 
   return {

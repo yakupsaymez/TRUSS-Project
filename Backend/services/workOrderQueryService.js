@@ -94,7 +94,7 @@ const listWorkOrders = async (actor, filters = {}) => {
          COUNT(*) FILTER (WHERE ie.durum = 'serviste')::int AS serviste,
          COUNT(*) FILTER (
            WHERE ie.durum = 'tamamlandi'
-             AND ie.kapanis_tarihi >= ($${access.params.length + 2}::date AT TIME ZONE 'Europe/Istanbul')
+             AND ie.kapanis_tarihi >= ($${access.params.length + 2}::timestamp AT TIME ZONE 'Europe/Istanbul')
          )::int AS tamamlandi_bu_ay
        FROM is_emirleri ie
        INNER JOIN araclar a ON a.arac_id = ie.arac_id

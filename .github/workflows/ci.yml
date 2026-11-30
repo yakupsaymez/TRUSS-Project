@@ -37,6 +37,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -61,6 +63,12 @@ jobs:
           OUTPUT="$(npm run --silent db:migrate)"
           echo "$OUTPUT"
           node -e "const line = process.argv[1].split('\n').reverse().find((l) => l.trim().startsWith('{')); const r = JSON.parse(line || '{}'); if (!r.ok || !Array.isArray(r.applied) || r.applied.length !== 0) { console.error('Expected 0 applied migrations on 2nd run:', process.argv[1]); process.exit(1); }" "$OUTPUT"
+
+      - name: Verify PostgreSQL dual-schema parity
+        run: npm run seal:schema
+
+      - name: Verify root constitution invariants
+        run: npm run seal:invariants
 
       - name: Run core backend test suite
         run: npm run test:core
