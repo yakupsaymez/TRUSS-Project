@@ -124,3 +124,12 @@ HEALTH_PORT=80 bash ops/deploy/deploy-with-rollback.sh v3.1.2
   npm run ops:tenant -- resume  --org-id 14 --reason "Ödeme tahsil edildi"
   ```
   - Askıdaki kurumda oturum (`POST /api/auth/login`, `/api/auth/logout`), tüm okuma/kasa/OWASP CSV dışa aktarma uçları (`GET`/`HEAD`/`OPTIONS`) ve yasal **KVKK bireysel hesap kapatma hakkı** (`DELETE /api/users/settings/account`) kesintisiz açıktır; diğer tüm yazma istekleri `403 TENANT_READ_ONLY_SUSPENDED` ile reddedilir (`5 sn` bellek önbelleği + acil durum `SUSPENDED_READ_ONLY_ORG_IDS` env anahtarı).
+
+---
+
+## 10. Zayıf Mobil `3G/4G` Saha Ağı İçin Sıfır-Şema `Idempotency-Key` Kalkanı (`DIŞ-KALKAN-7`)
+- **Sunucu Durum Makinesi (`Backend/middlewares/idempotencyGuard.js`):** Kimliği doğrulanmış mutasyonlarda (`POST`/`PUT`/`PATCH`/`DELETE`) `org_id:user_id:method:canonicalPath:key` kapsamıyla çalışır; `0` DB şema farkı ve `0` açık `pg` bağlantısı tutar (`tenantReadOnlyGuard` `403` duvarından **sonra** devreye girer).
+  - **Bellek & Süre Sınırları:** `MAX_IDEMPOTENCY_KEYS=25000` (FIFO tahliye), `IDEMPOTENCY_TTL_MS=900000` (`15 dk`), `IN_FLIGHT_STALE_MS=60000` (`60 sn` asılı kalma emniyeti) ve `MAX_CACHED_BODY_BYTES=65536` (`64 KB`).
+  - **Yanıt Garanti Kodu:** İlk başarılı `2xx` yanıtta `X-Idempotent-Replayed: false`, tekrar oynatmada DB'ye girmeden `X-Idempotent-Replayed: true` döner; uçuş sırasındaki eşzamanlı tekrara `409 IDEMPOTENCY_KEY_IN_PROGRESS` (`Retry-After: 1`), farklı gövdeye `422 IDEMPOTENCY_KEY_PAYLOAD_MISMATCH`, hatalı anahtar biçimine `400 INVALID_IDEMPOTENCY_KEY` üretir (`4xx`/`5xx` hatalar anahtarı kilitlemez).
+- **İstemci `3G/4G` Kurtarma (`Frontend/src/services/idempotencyClient.js` & `api.js`):** İptal edilmemiş (`AbortError`/`ERR_CANCELED` hariç) ağ kopması ve `502`/`503`/`504` hatalarında aynı `Idempotency-Key` `8 sn` korunur ve `220 ms` sonra `1` kez otomatik yeniden denenir; oturum kapanışında (`truss:session-cleared`) önbellek sıfırlanır.
+- **Çoklu Kopya (`CLUSTER_MODE=multi`) Topoloji Notu:** Bellek-içi `Idempotency-Key` deposu kopya-yereldir (`instance-local`); `REPLICA_COUNT>1` üretim kurulumlarında tekrar denemelerin aynı uygulama kopyasına düşmesi için Nginx `upstream` bloğunda `ip_hash;` (veya WAF yapışkan oturum) etkinleştirilmelidir.

@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken'); // JWT token doğrulamak için kütüphaney
 const pool = require('../db'); // Kullanıcıyı her istekte DB'den okumak için havuzu dahil eder.
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { tenantReadOnlyGuard } = require('./tenantReadOnlyGuard');
+const { idempotencyGuard } = require('./idempotencyGuard');
 
 const authMiddleware = async (req, res, next) => { // Korunan rotalar için async kimlik doğrulama ara katmanını tanımlar.
   try { // Async hatalar Express 4'te yakalanmadığı için tüm gövde try/catch içindedir.
@@ -48,6 +49,7 @@ const authMiddleware = async (req, res, next) => { // Korunan rotalar için asyn
     }
     req.user = { // Token payload'ını güncel DB değerleriyle birleştirir.
       ...decoded,
+      id: row.user_id,
       user_id: row.user_id,
       email: row.email,
       org_id: row.org_id,
@@ -55,7 +57,10 @@ const authMiddleware = async (req, res, next) => { // Korunan rotalar için asyn
       yetkiler: row.yetkiler || {},
     };
 
-    return tenantReadOnlyGuard(req, res, next); // Kimliği doğrulanmış yazma isteklerini salt-okunur kiracı kalkanından geçirir.
+    return tenantReadOnlyGuard(req, res, (guardErr) => {
+      if (guardErr) return next(guardErr);
+      return idempotencyGuard(req, res, next);
+    }); // Önce salt-okunur kiracı kalkanı (403), ardından şemasız Idempotency-Key kalkanı çalışır.
   } catch (error) {
     console.error('Kimlik doğrulama hatası:', error); // DB/sistem hatasını loglar.
     return res.status(500).json({ message: 'Kimlik doğrulama servisi hatası' }); // DB/sistem hatasında asla 401 dönmez.
