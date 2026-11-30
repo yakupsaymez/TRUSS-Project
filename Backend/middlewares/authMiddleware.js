@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken'); // JWT token doğrulamak için kütüphaneyi dahil eder.
 const pool = require('../db'); // Kullanıcıyı her istekte DB'den okumak için havuzu dahil eder.
 const { getJwtSecret } = require('../utils/jwtSecret');
+const { tenantReadOnlyGuard } = require('./tenantReadOnlyGuard');
 
 const authMiddleware = async (req, res, next) => { // Korunan rotalar için async kimlik doğrulama ara katmanını tanımlar.
   try { // Async hatalar Express 4'te yakalanmadığı için tüm gövde try/catch içindedir.
@@ -54,7 +55,7 @@ const authMiddleware = async (req, res, next) => { // Korunan rotalar için asyn
       yetkiler: row.yetkiler || {},
     };
 
-    return next(); // İstek akışını bir sonraki adıma geçirir.
+    return tenantReadOnlyGuard(req, res, next); // Kimliği doğrulanmış yazma isteklerini salt-okunur kiracı kalkanından geçirir.
   } catch (error) {
     console.error('Kimlik doğrulama hatası:', error); // DB/sistem hatasını loglar.
     return res.status(500).json({ message: 'Kimlik doğrulama servisi hatası' }); // DB/sistem hatasında asla 401 dönmez.

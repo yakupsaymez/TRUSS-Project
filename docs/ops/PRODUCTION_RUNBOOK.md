@@ -104,3 +104,23 @@ HEALTH_PORT=80 bash ops/deploy/deploy-with-rollback.sh v3.1.2
 3. **Sıfır-Şema Tekillik, 7-Kategori Matris ve Kiracı/KVKK Kalkanı (`EMAIL_PROVIDER=noop|smtp|resend|webhook`):**
    - `notificationScheduler` yalnız `INSERT INTO bildirim_olaylari ... ON CONFLICT DO NOTHING RETURNING ...` ile yeni oluşan satırları `notificationEmailDispatchService` katmanına aktarır; konteyner yeniden başlasa dahi mükerrer e-posta üretilmez (`0` DDL farkı).
    - Alıcılar yalnız aynı `org_id`, `aktif_mi = TRUE`, KVKK anonim olmayan (`NOT LIKE '%@anon.truss.local'`) ve `SettingsNotifMatrix` 7-kategori tercihi açık kullanıcılardan seçilir; `@truss.local` / `@example.com` test adresleri `EMAIL_ALLOW_TEST_DOMAINS=1` olmadan üretimde dış ağa çıkmaz (`EMAIL_MAX_PER_RUN=100`).
+
+---
+
+## 9. Atomik Kiracı Yaşam Döngüsü CLI ve Salt-Okunur Askıya Alma Kalkanı (`DIŞ-KALKAN-6`)
+- **`MODEL 3` İzolasyon İlkesi:** Uygulamada tüm kiracıları gören veya uzaktan askıya alan **hiçbir Süper-Admin UI ya da HTTP ucu yoktur**. Kiracı açılışı ve abonelik askıya alma/açma işlemleri yalnızca sunucu kabuğundan (`ops:tenant`) yürütülür.
+- **Atomik Kurum + İlk `SYSTEM_ADMIN` Açılışı (`organizations -> users -> denetim_kayitlari`):**
+  ```bash
+  # 1) DB'ye yazmadan doğrulama ve plan önizleme (ROLLBACK)
+  npm run ops:tenant -- create --org-name "Anadolu Lojistik A.Ş." --slug "anadolu-lojistik" --admin-name "Ayşe Demir" --admin-email "ayse@anadolulojistik.com.tr" --generate-password --dry-run
+
+  # 2) Atomik gerçek kurum açılışı (JSON özet ve tek seferlik kriptografik parola üretir)
+  npm run ops:tenant -- create --org-name "Anadolu Lojistik A.Ş." --slug "anadolu-lojistik" --admin-name "Ayşe Demir" --admin-email "ayse@anadolulojistik.com.tr" --generate-password --billing-email "finans@anadolulojistik.com.tr" --budget "75000"
+  ```
+- **Sıfır-Şema `SALT-OKUNUR` Askıya Alma / Yeniden Açma (`403 TENANT_READ_ONLY_SUSPENDED`):**
+  ```bash
+  npm run ops:tenant -- status  --org-id 14
+  npm run ops:tenant -- suspend --org-id 14 --reason "Fatura vadesi +15 gün aşıldı"
+  npm run ops:tenant -- resume  --org-id 14 --reason "Ödeme tahsil edildi"
+  ```
+  - Askıdaki kurumda oturum (`POST /api/auth/login`, `/api/auth/logout`), tüm okuma/kasa/OWASP CSV dışa aktarma uçları (`GET`/`HEAD`/`OPTIONS`) ve yasal **KVKK bireysel hesap kapatma hakkı** (`DELETE /api/users/settings/account`) kesintisiz açıktır; diğer tüm yazma istekleri `403 TENANT_READ_ONLY_SUSPENDED` ile reddedilir (`5 sn` bellek önbelleği + acil durum `SUSPENDED_READ_ONLY_ORG_IDS` env anahtarı).
