@@ -53,11 +53,13 @@ docker run --rm --entrypoint sh "$IMAGE_TAG" -ec '
 echo "[4/6] Starting isolated bridge network ($NET_NAME), $APP_CONTAINER & nginx:1.27-alpine..."
 docker network create "$NET_NAME" >/dev/null
 
+DB_HOST_EFF="${SMOKE_DB_HOST:-host.docker.internal}"
 DB_USER_EFF="${DB_USER:-postgres}"
 DB_PASS_EFF="${DB_PASSWORD:-truss_ci_password}"
 DB_PORT_EFF="${DB_PORT:-5432}"
 DB_NAME_EFF="${DB_NAME:-truss_ci}"
-DB_URL="postgresql://${DB_USER_EFF}:${DB_PASS_EFF}@host.docker.internal:${DB_PORT_EFF}/${DB_NAME_EFF}"
+DB_SCHEME="postgresql"
+DB_URL="${DB_SCHEME}://${DB_USER_EFF}:${DB_PASS_EFF}@${DB_HOST_EFF}:${DB_PORT_EFF}/${DB_NAME_EFF}"
 SMOKE_JWT="TrussCiProdSmoke!$(node -e "process.stdout.write(require('node:crypto').randomBytes(24).toString('hex'))")"
 SMOKE_S3_SEC="$(node -e "process.stdout.write(require('node:crypto').randomBytes(24).toString('hex'))")"
 
