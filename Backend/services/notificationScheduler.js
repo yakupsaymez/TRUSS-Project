@@ -2,33 +2,25 @@ const cron = require('node-cron');
 const pool = require('../db');
 const { bugunTR, gunEkleTR, isoHaftaTR } = require('../utils/dateUtils');
 const { fetchPredictiveCandidates, computePredictiveSummaryFromRow } = require('./predictiveService');
-const {
-  NOTIFY_DAY_THRESHOLD,
-  PREDICTIVE_NOTIFY_DAY_THRESHOLD,
-  evaluateEvrakAlerts,
-  evaluateParcaAlerts,
-} = require('./alertEvaluators');
+const { NOTIFY_DAY_THRESHOLD, PREDICTIVE_NOTIFY_DAY_THRESHOLD, evaluateEvrakAlerts, evaluateParcaAlerts } = require('./alertEvaluators');
 const { dispatchNotificationToUser } = require('./notificationService');
+const { dispatchScheduledNotificationEmails } = require('./notificationEmailDispatchService');
 const { cleanupExpiredUploadingDocs } = require('./docVaultCleanupService');
 const { notifyCronHeartbeat } = require('./opsTelemetryService');
-const {
-  loadNotificationRecipientDirectory,
-  resolveVehicleRecipientsFromDirectory,
-  resolveOrgFinanceRecipientsFromDirectory,
-  loadWeeklyOrgSpendMap,
-} = require('./notificationBatchHelpers');
+const { loadNotificationRecipientDirectory, resolveVehicleRecipientsFromDirectory, resolveOrgFinanceRecipientsFromDirectory, loadWeeklyOrgSpendMap } = require('./notificationBatchHelpers');
 
-const dispatchToMany = async (recipients, payload, options) => {
+const dispatchToMany = async (recipients, payload, options, insertedEvents = null) => {
   let count = 0;
   for (const user of recipients) {
-    const res = await dispatchNotificationToUser(user, payload, options);
+    const res = await dispatchNotificationToUser(user, payload, { ...options, skipEmail: true });
+    if (res.event && insertedEvents) insertedEvents.push(res.event);
     if (res.created || res.emailSent) count += 1;
   }
   return count;
 };
 
-const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool } = {}) => {
-  const dir = directory || (await loadNotificationRecipientDirectory());
+const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool, insertedEvents = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory(dbPool));
   const bugun = bugunTR(now);
   const sinirTarih = gunEkleTR(bugun, NOTIFY_DAY_THRESHOLD);
 
@@ -57,14 +49,14 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory =
         org_id: arac.org_id, arac_id: arac.arac_id, kategori: 'belge', seviye: alert.seviye,
         referans_anahtar: alert.referans_anahtar, baslik: alert.baslik, mesaj: alert.mesaj,
         link_url: '/app/takvim', meta_json: alert.meta,
-      }, { skipEmail });
+      }, { skipEmail, db: dbPool }, insertedEvents);
     }
   }
   return dispatched;
 };
 
-const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool } = {}) => {
-  const dir = directory || (await loadNotificationRecipientDirectory());
+const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool, insertedEvents = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory(dbPool));
   const bugun = bugunTR(now);
   const { rows } = await dbPool.query(`
     SELECT p.parca_id, p.parca_adi, p.son_degisim_km, p.degisim_araligi_km, p.son_degisim_tarihi,
@@ -92,14 +84,14 @@ const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory =
         org_id: item.org_id, arac_id: item.arac_id, kategori: 'parca', seviye: alert.seviye,
         referans_anahtar: alert.referans_anahtar, baslik: alert.baslik, mesaj: alert.mesaj,
         link_url: '/app/parcalar', meta_json: alert.meta,
-      }, { skipEmail });
+      }, { skipEmail, db: dbPool }, insertedEvents);
     }
   }
   return dispatched;
 };
 
-const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
-  const dir = directory || (await loadNotificationRecipientDirectory());
+const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool, insertedEvents = null } = {}) => {
+  const dir = directory || (await loadNotificationRecipientDirectory(dbPool));
   const araclar = await fetchPredictiveCandidates({ systemCronScope: true });
   let dispatched = 0;
 
@@ -128,7 +120,7 @@ const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date()
           kalan_km: prediction.kalanKm, kalan_gun: prediction.kalanGun, hedef_km: prediction.hedefKm,
           tahmini_tarih: prediction.tahminiTarih, birim: prediction.birim, plaka: item.plaka,
         },
-      }, { skipEmail });
+      }, { skipEmail, db: dbPool }, insertedEvents);
     } catch (error) {
       console.error('[Cron] Tahmini bakım bildirim hatası:', error.message);
     }
@@ -189,10 +181,12 @@ const runNotificationChecks = (options = {}) => trackTick(async () => {
   try {
     const lockRes = await withAdvisoryLock(lockKey, async () => {
       await cleanupExpiredUploadingDocs({ now }).catch(() => null);
-      const directory = await loadNotificationRecipientDirectory();
-      const belge = await notifyEvraklar({ skipEmail, now, directory, dbPool });
-      const parca = await notifyParcalar({ skipEmail, now, directory, dbPool });
-      const bakim = await notifyPredictiveMaintenance({ skipEmail, now, directory });
+      const directory = await loadNotificationRecipientDirectory(dbPool);
+      const insertedEvents = [];
+      const belge = await notifyEvraklar({ skipEmail, now, directory, dbPool, insertedEvents });
+      const parca = await notifyParcalar({ skipEmail, now, directory, dbPool, insertedEvents });
+      const bakim = await notifyPredictiveMaintenance({ skipEmail, now, directory, dbPool, insertedEvents });
+      if (!skipEmail && insertedEvents.length > 0) await dispatchScheduledNotificationEmails(dbPool, insertedEvents, { env: options.env });
       console.log('[Cron] Akıllı bildirim taraması tamamlandı.', { belge, parca, bakim });
       return { belge, parca, bakim };
     }, { dbPool, onLockAcquired, jobName: 'daily_notifications' });
@@ -214,11 +208,12 @@ const runWeeklySummaryCheck = (options = {}) => trackTick(async () => {
   try {
     const lockRes = await withAdvisoryLock(lockKey, async () => {
       const [directory, orgSpends] = await Promise.all([
-        loadNotificationRecipientDirectory(),
-        loadWeeklyOrgSpendMap({ haftaBaslangic, ayBaslangic, bugun }),
+        loadNotificationRecipientDirectory(dbPool),
+        loadWeeklyOrgSpendMap({ haftaBaslangic, ayBaslangic, bugun }, dbPool),
       ]);
 
       let dispatched = 0;
+      const insertedEvents = [];
       for (const org of orgSpends) {
         const recipients = resolveOrgFinanceRecipientsFromDirectory(directory, org.org_id);
         if (!recipients.length) continue;
@@ -236,8 +231,9 @@ const runWeeklySummaryCheck = (options = {}) => trackTick(async () => {
           mesaj: `Son 7 gün toplam harcama: ${haftaToplam.toLocaleString('tr-TR')} ₺. Aylık bütçe kullanımı: %${kullanimYuzdesi} (${ayToplam.toLocaleString('tr-TR')} / ${toplamButce.toLocaleString('tr-TR')} ₺).`,
           link_url: '/app',
           meta_json: { unvan: org.unvan || null, hafta: haftaAnahtar, hafta_toplam: haftaToplam, ay_toplam: ayToplam, toplam_butce: toplamButce, kullanim_yuzdesi: kullanimYuzdesi },
-        }, { skipEmail });
+        }, { skipEmail, db: dbPool }, insertedEvents);
       }
+      if (!skipEmail && insertedEvents.length > 0) await dispatchScheduledNotificationEmails(dbPool, insertedEvents, { env: options.env });
       return { organizations: orgSpends.length, dispatched };
     }, { dbPool, onLockAcquired, jobName: 'weekly_summary' });
     if (lockRes.skipped) return { organizations: 0, dispatched: 0, skipped: includeSkipReason ? lockRes.skipped : true };

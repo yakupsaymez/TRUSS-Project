@@ -1,0 +1,20 @@
+; ==============================================================================
+; TRUSS V3.1-OPS (OPS-P4A / DIS-KALKAN-5) — Kurumsal E-Posta Itibar Sablonu
+; Izole gonderim alt-alan adi: bildirim.truss-domain.com
+; Dogrulama: npm run ops:verify-email-dns
+; ==============================================================================
+$TTL 3600
+
+; 1) SPF — Yalniz yetkili gonderim aglari, sert red (-all; +all / ?all YASAK)
+bildirim.truss-domain.com.                    3600 IN TXT "v=spf1 include:spf.resend.com include:_spf.truss-domain.com -all"
+
+; 2) 2048-bit RSA DKIM Acik Anahtar Sablonu (truss2026 secicisi — yalniz acik p= degeri)
+truss2026._domainkey.bildirim.truss-domain.com. 3600 IN TXT "v=DKIM1; k=rsa; s=email; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7TRUSS2048BITRSAPUBLICKEYONLYPLACEHOLDER9X4Q2M8W1P5N3V6B0DKIMSELECTORTRUSS2026PUBLICKEYIDAQAB"
+
+; 3) Siki Hizalamali DMARC (p=quarantine; sp=reject; adkim=s; aspf=s; pct=100)
+_dmarc.bildirim.truss-domain.com.             3600 IN TXT "v=DMARC1; p=quarantine; sp=reject; adkim=s; aspf=s; pct=100; fo=1; rua=mailto:dmarc-rua@truss-domain.com"
+
+; 4) Ozel Return-Path (Envelope-From) & Bounce MX Izolasyonu
+bildirim.truss-domain.com.                    3600 IN MX  10 feedback-smtp.eu-central-1.amazonses.com.
+bounce.bildirim.truss-domain.com.             3600 IN MX  10 feedback-smtp.eu-central-1.amazonses.com.
+bounce.bildirim.truss-domain.com.             3600 IN TXT "v=spf1 include:amazonses.com -all"
