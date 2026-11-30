@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const fs = require('fs');
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const pool = require('./db');
@@ -41,6 +42,7 @@ function createApp({
   trustProxyRaw = process.env.TRUST_PROXY,
   corsOriginRaw = process.env.CORS_ORIGIN,
   healthTimeoutMs = 1500,
+  staticDistDir = path.resolve(__dirname, '../Frontend/dist'),
 } = {}) {
   const app = express();
   let shuttingDown = false;
@@ -118,7 +120,6 @@ function createApp({
     );
   });
 
-  app.get('/', (req, res) => res.send('TRUSS Backend Çalışıyor'));
   app.use('/api/users', userRoutes);
   app.use('/api/auth', userRoutes);
   app.use('/api/araclar', aracRoutes);
@@ -136,6 +137,31 @@ function createApp({
   app.use('/api/geri-bildirim', geriBildirimRoutes);
 
   app.use('/api', apiNotFoundHandler);
+
+  const resolvedDistDir = staticDistDir ? path.resolve(staticDistDir) : null;
+  const distIndexHtml = resolvedDistDir ? path.join(resolvedDistDir, 'index.html') : null;
+  if (nodeEnv === 'production' && distIndexHtml && fs.existsSync(distIndexHtml)) {
+    app.use(express.static(resolvedDistDir, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    }));
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api') || path.extname(req.path)) {
+        return next();
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(distIndexHtml);
+    });
+  } else {
+    app.get('/', (req, res) => res.send('TRUSS Backend Çalışıyor'));
+  }
+
   app.use(errorHandler);
 
   return app;

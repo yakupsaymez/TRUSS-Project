@@ -1,0 +1,59 @@
+# Git, CI, AI memory & developer tooling
+.git
+.github
+.ai
+.agent
+.githooks
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+docs
+ops
+scratch
+coverage
+.nyc_output
+.system_generated
+
+# Dependencies & pre-existing host build artifacts
+node_modules
+**/node_modules
+Backend/node_modules
+Frontend/node_modules
+Frontend/dist
+build
+out
+gen
+
+# Secrets, environment files & local vault (zero env/secret leakage into image)
+.env
+.env.*
+**/.env
+**/.env.*
+.local-vault
+**/.local-vault
+Backend/.local-vault
+
+# Backups, dumps, keys & logs (preserve canonical Backend/database.sql!)
+*.dump
+*.bak
+*.sql.gz
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tgz
+*.jsonl
+.last_good_image_tag
+
+# Test-only suites & E2E runners excluded from production runtime image
+Backend/tests
+scripts/live-e2e-*
+
+# Canonical DDL & migration/catalog scripts explicitly retained
+!Backend/database.sql
+!Backend/scripts/**
