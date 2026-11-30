@@ -3,6 +3,9 @@
   "version": "3.1.1",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
+    "build": "npm --prefix Frontend run build",
+    "sec:secrets": "node scripts/ops-secret-scan.mjs",
+    "sec:audit": "npm --prefix Backend audit --omit=dev --audit-level=high && npm --prefix Frontend audit --omit=dev --audit-level=high && ([ ! -f package-lock.json ] || npm audit --omit=dev --audit-level=high)",
     "context:pack": "node scripts/context-pack.mjs",
     "context:audit": "node scripts/context-audit.mjs",
     "forge:meter": "node scripts/forge-meter.mjs",

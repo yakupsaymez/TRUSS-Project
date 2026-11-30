@@ -5,9 +5,18 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/v') }}
+
 jobs:
-  verify:
+  core-and-seals:
+    name: core-and-seals
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -26,8 +35,10 @@ jobs:
 
     env:
       NODE_ENV: test
+      TZ: UTC
+      PGOPTIONS: '-c timezone=UTC'
       DB_HOST: 127.0.0.1
-      DB_PORT: 5432
+      DB_PORT: '5432'
       DB_USER: postgres
       DB_PASSWORD: truss_ci_password
       DB_NAME: truss_ci
@@ -49,20 +60,41 @@ jobs:
             Backend/package-lock.json
             Frontend/package-lock.json
 
-      - name: Install Backend dependencies
-        run: npm --prefix Backend ci
-
-      - name: Install Frontend dependencies
-        run: npm --prefix Frontend ci
-
-      - name: Bootstrap database schema (1st migrate)
-        run: npm run db:migrate
-
-      - name: Verify migration SHA-256 idempotency (2nd migrate)
+      - name: Install PostgreSQL client tools
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Install dependencies (U1 lockfile-aware)
+        run: |
+          npm --prefix Backend ci
+          npm --prefix Frontend ci
+          [ -f package-lock.json ] && npm ci || true
+
+      - name: Secret & vault leak scan
+        run: npm run sec:secrets
+
+      - name: Production dependency CVE shield
+        run: npm run sec:audit
+
+      - name: Run AI quality gate (design seals, line limits & chunk budget)
+        env:
+          NODE_ENV: production
+        run: node scripts/ai-gate.mjs
+
+      - name: Run strict AI context audit
+        run: npm run context:audit -- --strict
+
+      - name: Verify Frontend production build & bundle budget
+        run: npm run build
+
+      - name: Bootstrap database migrations & reference catalog
+        run: |
+          npm run db:migrate
           OUTPUT="$(npm run --silent db:migrate)"
           echo "$OUTPUT"
           node -e "const line = process.argv[1].split('\n').reverse().find((l) => l.trim().startsWith('{')); const r = JSON.parse(line || '{}'); if (!r.ok || !Array.isArray(r.applied) || r.applied.length !== 0) { console.error('Expected 0 applied migrations on 2nd run:', process.argv[1]); process.exit(1); }" "$OUTPUT"
+          npm --prefix Backend run seed:katalog
 
       - name: Verify PostgreSQL dual-schema parity
         run: npm run seal:schema
@@ -70,13 +102,139 @@ jobs:
       - name: Verify root constitution invariants
         run: npm run seal:invariants
 
-      - name: Run core backend test suite
+      - name: Run core backend & governance test suite (UTC)
         run: npm run test:core
 
-      - name: Run strict context audit
-        run: npm run context:audit -- --strict
+  live-browser-and-stress:
+    name: live-browser-and-stress
+    needs: core-and-seals
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
 
-      - name: Run AI quality gate
+    services:
+      postgres:
+        image: postgres:16-alpine
         env:
-          NODE_ENV: production
-        run: npm run gate
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: truss_ci_password
+          POSTGRES_DB: truss_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size=256mb
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      TZ: Europe/Istanbul
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USER: postgres
+      DB_PASSWORD: truss_ci_password
+      DB_NAME: truss_ci
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+      CORS_ORIGIN: http://127.0.0.1:5173
+      CHROME_BIN: ${{ github.workspace }}/scripts/ops-ci-chrome-wrapper.sh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Backend/package-lock.json
+            Frontend/package-lock.json
+
+      - name: Setup Google Chrome Stable
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Install PostgreSQL client & prepare Chrome ANGLE/SwiftShader wrapper
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+          chmod +x scripts/ops-ci-chrome-wrapper.sh scripts/ops-collect-blackbox.sh
+          mkdir -p /tmp/truss-ci-logs
+          echo "REAL_CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+          REAL_CHROME_BIN="${{ steps.chrome.outputs.chrome-path }}" ./scripts/ops-ci-chrome-wrapper.sh --version | tee /tmp/truss-ci-logs/chrome-version.log
+
+      - name: Install dependencies (U1 lockfile-aware)
+        run: |
+          npm --prefix Backend ci
+          npm --prefix Frontend ci
+          [ -f package-lock.json ] && npm ci || true
+
+      - name: Migrate, seed catalog, seed canonical demo & build Frontend
+        run: |
+          set -o pipefail
+          npm run db:migrate 2>&1 | tee /tmp/truss-ci-logs/migrate.log
+          npm --prefix Backend run seed:katalog 2>&1 | tee /tmp/truss-ci-logs/seed-katalog.log
+          npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-init.log
+          npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
+
+      - name: Run Live Headless Chrome CDP + WebGL 2.0 + F5 suite (61 checks)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run test:live 2>&1 | tee /tmp/truss-ci-logs/test-live.log
+
+      - name: Run Destructive Browser Stress & Concurrency suite (9/9 + 4/4 + 5/5)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run test:stress 2>&1 | tee /tmp/truss-ci-logs/test-stress.log
+
+      - name: Restore canonical demo baseline & PostgreSQL VACUUM (ANALYZE)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-restore.log
+          PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c "VACUUM (ANALYZE);"
+
+      - name: Verify root invariants (7/7) & production preflight simulation (15/15)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run seal:invariants 2>&1 | tee /tmp/truss-ci-logs/seal-invariants.log
+          SIM_JWT="$(node -e "process.stdout.write('TrussCiProdPreflight!' + require('crypto').randomBytes(24).toString('hex'))")"
+          SIM_S3_SEC="$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('hex'))")"
+          NODE_ENV=production \
+            JWT_SECRET="$SIM_JWT" \
+            CORS_ORIGIN="https://app.trussfleet.com" \
+            TRUST_PROXY="1" \
+            VAULT_DRIVER="s3" \
+            DOC_VAULT_DRIVER="s3" \
+            VAULT_S3_BUCKET="truss-ci-preflight-vault" \
+            S3_BUCKET="truss-ci-preflight-vault" \
+            S3_REGION="eu-central-1" \
+            S3_ENDPOINT="https://s3.eu-central-1.amazonaws.com" \
+            S3_ACCESS_KEY_ID="r2-ci-preflight-key-id" \
+            S3_SECRET_ACCESS_KEY="$SIM_S3_SEC" \
+            CLUSTER_MODE="single" \
+            REPLICA_COUNT="1" \
+            SHUTDOWN_TIMEOUT_MS="10000" \
+            npm run preflight:prod 2>&1 | tee /tmp/truss-ci-logs/preflight-prod.log
+
+      - name: Collect Blackbox diagnostics on failure
+        if: failure()
+        run: bash scripts/ops-collect-blackbox.sh
+
+      - name: Upload Blackbox diagnostics artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: truss-ci-blackbox-${{ github.run_id }}
+          path: /tmp/truss-blackbox
+          retention-days: 14
+          if-no-files-found: warn

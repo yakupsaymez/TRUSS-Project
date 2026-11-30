@@ -1,0 +1,113 @@
+name: TRUSS Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-publish:
+    name: verify-and-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: truss_ci_password
+          POSTGRES_DB: truss_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      TZ: UTC
+      PGOPTIONS: '-c timezone=UTC'
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USER: postgres
+      DB_PASSWORD: truss_ci_password
+      DB_NAME: truss_ci
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+      CORS_ORIGIN: http://localhost:5173
+
+    steps:
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Backend/package-lock.json
+            Frontend/package-lock.json
+
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: Install dependencies (U1 lockfile-aware)
+        run: |
+          npm --prefix Backend ci
+          npm --prefix Frontend ci
+          [ -f package-lock.json ] && npm ci || true
+
+      - name: Run mandatory pre-release security, seal & core gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run sec:secrets
+          npm run sec:audit
+          NODE_ENV=production node scripts/ai-gate.mjs
+          npm run db:migrate
+          npm --prefix Backend run seed:katalog
+          npm run seal:schema
+          npm run seal:invariants
+          npm run test:core
+
+      - name: Generate release notes & publish idempotent GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          CURRENT_TAG="${GITHUB_REF_NAME}"
+          PREV_TAG="$(git tag --list 'v*' --sort=-version:refname | grep -vxF "${CURRENT_TAG}" | head -n 1 || true)"
+          {
+            echo "## TRUSS ${CURRENT_TAG}"
+            echo ""
+            if [ -n "${PREV_TAG}" ]; then
+              echo "### Changes since \`${PREV_TAG}\`"
+              echo ""
+              git log --no-merges --pretty=format:'- %h %s (%an)' "${PREV_TAG}..${CURRENT_TAG}"
+            else
+              echo "### Recent Commits"
+              echo ""
+              git log -n 30 --no-merges --pretty=format:'- %h %s (%an)' "${CURRENT_TAG}"
+            fi
+            echo ""
+          } > /tmp/release-notes.md
+
+          gh release view "${CURRENT_TAG}" || gh release create "${CURRENT_TAG}" \
+            --verify-tag \
+            --title "TRUSS ${CURRENT_TAG}" \
+            --notes-file /tmp/release-notes.md

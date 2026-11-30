@@ -1,0 +1,144 @@
+name: TRUSS Nightly Audit
+
+on:
+  schedule:
+    - cron: '0 1 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nightly-full-audit:
+    name: nightly-full-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: truss_ci_password
+          POSTGRES_DB: truss_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size=256mb
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USER: postgres
+      DB_PASSWORD: truss_ci_password
+      DB_NAME: truss_ci
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
+      CORS_ORIGIN: http://127.0.0.1:5173
+      CHROME_BIN: ${{ github.workspace }}/scripts/ops-ci-chrome-wrapper.sh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Backend/package-lock.json
+            Frontend/package-lock.json
+
+      - name: Setup Google Chrome Stable
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Install PostgreSQL client & prepare Chrome ANGLE/SwiftShader wrapper
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+          chmod +x scripts/ops-ci-chrome-wrapper.sh scripts/ops-collect-blackbox.sh
+          mkdir -p /tmp/truss-ci-logs
+          echo "REAL_CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
+          REAL_CHROME_BIN="${{ steps.chrome.outputs.chrome-path }}" ./scripts/ops-ci-chrome-wrapper.sh --version | tee /tmp/truss-ci-logs/chrome-version.log
+
+      - name: Install dependencies (U1 lockfile-aware)
+        run: |
+          npm --prefix Backend ci
+          npm --prefix Frontend ci
+          [ -f package-lock.json ] && npm ci || true
+
+      - name: UTC Core, Secrets, CVE & Schema Seals
+        shell: bash
+        env:
+          TZ: UTC
+          PGOPTIONS: '-c timezone=UTC'
+        run: |
+          set -euo pipefail
+          npm run sec:secrets 2>&1 | tee /tmp/truss-ci-logs/sec-secrets.log
+          npm run sec:audit 2>&1 | tee /tmp/truss-ci-logs/sec-audit.log
+          npm run build 2>&1 | tee /tmp/truss-ci-logs/frontend-build.log
+          NODE_ENV=production node scripts/ai-gate.mjs 2>&1 | tee /tmp/truss-ci-logs/ai-gate.log
+          npm run context:audit -- --strict 2>&1 | tee /tmp/truss-ci-logs/context-audit.log
+          npm run db:migrate 2>&1 | tee /tmp/truss-ci-logs/migrate.log
+          npm --prefix Backend run seed:katalog 2>&1 | tee /tmp/truss-ci-logs/seed-katalog.log
+          npm run seal:schema 2>&1 | tee /tmp/truss-ci-logs/seal-schema.log
+          npm run seal:invariants 2>&1 | tee /tmp/truss-ci-logs/seal-invariants-utc.log
+          npm run test:core 2>&1 | tee /tmp/truss-ci-logs/test-core-utc.log
+
+      - name: Live Chrome WebGL 2.0 E2E, Destructive Stress, Canonical Reset & Prod Preflight
+        shell: bash
+        env:
+          TZ: Europe/Istanbul
+        run: |
+          set -euo pipefail
+          npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-init.log
+          npm run test:live 2>&1 | tee /tmp/truss-ci-logs/test-live.log
+          npm run test:stress 2>&1 | tee /tmp/truss-ci-logs/test-stress.log
+          npm run seed:demo 2>&1 | tee /tmp/truss-ci-logs/seed-demo-restore.log
+          PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c "VACUUM (ANALYZE);"
+          npm run seal:invariants 2>&1 | tee /tmp/truss-ci-logs/seal-invariants-final.log
+          SIM_JWT="$(node -e "process.stdout.write('TrussNightlyPreflight!' + require('crypto').randomBytes(24).toString('hex'))")"
+          SIM_S3_SEC="$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('hex'))")"
+          NODE_ENV=production \
+            JWT_SECRET="$SIM_JWT" \
+            CORS_ORIGIN="https://app.trussfleet.com" \
+            TRUST_PROXY="1" \
+            VAULT_DRIVER="s3" \
+            DOC_VAULT_DRIVER="s3" \
+            VAULT_S3_BUCKET="truss-nightly-preflight-vault" \
+            S3_BUCKET="truss-nightly-preflight-vault" \
+            S3_REGION="eu-central-1" \
+            S3_ENDPOINT="https://s3.eu-central-1.amazonaws.com" \
+            S3_ACCESS_KEY_ID="r2-nightly-preflight-key-id" \
+            S3_SECRET_ACCESS_KEY="$SIM_S3_SEC" \
+            CLUSTER_MODE="single" \
+            REPLICA_COUNT="1" \
+            SHUTDOWN_TIMEOUT_MS="10000" \
+            npm run preflight:prod 2>&1 | tee /tmp/truss-ci-logs/preflight-prod.log
+
+      - name: Collect Nightly Blackbox diagnostics on failure
+        if: failure()
+        run: bash scripts/ops-collect-blackbox.sh
+
+      - name: Upload Nightly Blackbox artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: truss-nightly-blackbox-${{ github.run_id }}
+          path: /tmp/truss-blackbox
+          retention-days: 14
+          if-no-files-found: warn
