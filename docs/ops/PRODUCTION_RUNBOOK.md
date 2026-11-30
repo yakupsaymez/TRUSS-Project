@@ -87,3 +87,20 @@ HEALTH_PORT=80 bash ops/deploy/deploy-with-rollback.sh v3.1.2
   npm run ops:pg-diag                                                               # Salt-okunur (seal:schema güvenli)
   ALLOW_PROD_EXTENSION_CREATE=1 node scripts/ops-pg-diagnostics.mjs --enable-extension  # Yalnız üretimde tek seferlik kurulum
   ```
+
+---
+
+## 8. Kurumsal E-Posta İtibarı (`SPF/DKIM/DMARC`) ve Dış Bildirim Kalkanı (`DIŞ-KALKAN-5`)
+1. **İzole Gönderim Alt-Alan Adı (`bildirim.truss-...`):** Ana kurumsal alan adı itibarını korumak için işlemsel bildirimler ayrı alt-alan adından (`ops/dns/email-reputation-records.example.zone`) gönderilir:
+   - **SPF:** `v=spf1 include:... -all` (`+all` ve `?all` kesin yasaktır).
+   - **DKIM:** `2048-bit RSA` (`truss2026._domainkey.bildirim`, `v=DKIM1; k=rsa; p=...`).
+   - **DMARC:** `_dmarc.bildirim` -> `v=DMARC1; p=quarantine; sp=reject; adkim=s; aspf=s; pct=100; rua=mailto:...` (sıkı `adkim=s` ve `aspf=s` hizalaması).
+   - **Kurumsal Başlıklar:** Tüm otomatik iletilerde `Auto-Submitted: auto-generated`, `X-Auto-Response-Suppress: All` ve `List-Unsubscribe` başlıkları standart üretilir.
+2. **Canlıya Çıkış DNS İtibar Doğrulaması (`ops:verify-email-dns`):**
+   ```bash
+   npm run ops:verify-email-dns                                                             # Çevrimdışı kanonik şablon kontrolü (exit 0)
+   node scripts/ops-verify-email-dns.mjs --domain bildirim.trussfleet.com --selector truss2026  # Canlı DNS TXT doğrulaması
+   ```
+3. **Sıfır-Şema Tekillik, 7-Kategori Matris ve Kiracı/KVKK Kalkanı (`EMAIL_PROVIDER=noop|smtp|resend|webhook`):**
+   - `notificationScheduler` yalnız `INSERT INTO bildirim_olaylari ... ON CONFLICT DO NOTHING RETURNING ...` ile yeni oluşan satırları `notificationEmailDispatchService` katmanına aktarır; konteyner yeniden başlasa dahi mükerrer e-posta üretilmez (`0` DDL farkı).
+   - Alıcılar yalnız aynı `org_id`, `aktif_mi = TRUE`, KVKK anonim olmayan (`NOT LIKE '%@anon.truss.local'`) ve `SettingsNotifMatrix` 7-kategori tercihi açık kullanıcılardan seçilir; `@truss.local` / `@example.com` test adresleri `EMAIL_ALLOW_TEST_DOMAINS=1` olmadan üretimde dış ağa çıkmaz (`EMAIL_MAX_PER_RUN=100`).

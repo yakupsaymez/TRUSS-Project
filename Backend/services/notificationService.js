@@ -160,7 +160,8 @@ const buildDefaultEmailHtml = (user, payload) => `
 `;
 
 const dispatchNotificationToUser = async (user, payload, options = {}) => {
-  if (!user?.user_id || user.aktif_mi === false || !payload?.kategori || !payload?.referans_anahtar) {
+  const rawEmail = String(user?.email || '').trim().toLowerCase();
+  if (!user?.user_id || user.aktif_mi === false || rawEmail.endsWith('@anon.truss.local') || !payload?.kategori || !payload?.referans_anahtar) {
     return { created: false, deduplicated: false, emailSent: false, skipped: true };
   }
 
@@ -169,12 +170,13 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
     return { created: false, deduplicated: false, emailSent: false, skipped: true, blockedByRbac: channels.blockedByRbac };
   }
 
+  const db = options.db || pool;
   const uygulamaGizli = !channels.uygulamaAcik;
   const metaJson = uygulamaGizli
     ? { ...(payload.meta_json || {}), uygulama_gizli: true }
     : (payload.meta_json || {});
 
-  const insertRes = await pool.query(
+  const insertRes = await db.query(
     `INSERT INTO bildirim_olaylari (
        org_id, user_id, arac_id, kategori, seviye,
        referans_anahtar, baslik, mesaj, link_url, okundu_mu, okunma_tarihi, meta_json
@@ -183,7 +185,7 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $10 THEN NOW() ELSE NULL END, $11::jsonb
      )
      ON CONFLICT (user_id, kategori, referans_anahtar) DO NOTHING
-     RETURNING bildirim_id`,
+     RETURNING bildirim_id, org_id, user_id, arac_id, kategori, seviye, referans_anahtar, baslik, mesaj, link_url, meta_json`,
     [
       payload.org_id ?? user.org_id ?? null,
       user.user_id,
@@ -202,7 +204,8 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
   if (insertRes.rowCount === 0) {
     return { created: false, deduplicated: true, emailSent: false };
   }
-  const bildirimId = insertRes.rows[0].bildirim_id;
+  const insertedRow = insertRes.rows[0];
+  const bildirimId = insertedRow.bildirim_id;
 
   let emailSent = false;
   if (channels.emailAcik && !options.skipEmail) {
@@ -212,7 +215,7 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
     if (emailResult?.sent === true) {
       emailSent = true;
       if (bildirimId) {
-        await pool.query('UPDATE bildirim_olaylari SET eposta_gonderildi = TRUE WHERE bildirim_id = $1', [bildirimId]);
+        await db.query('UPDATE bildirim_olaylari SET eposta_gonderildi = TRUE WHERE bildirim_id = $1', [bildirimId]);
       }
     }
   }
@@ -222,6 +225,7 @@ const dispatchNotificationToUser = async (user, payload, options = {}) => {
     deduplicated: false,
     bildirimId,
     emailSent,
+    event: insertedRow,
   };
 };
 
@@ -230,6 +234,7 @@ module.exports = {
   CANONICAL_NOTIFICATION_KEYS,
   normalizeNotificationMatrix,
   hasFinanceAccess,
+  resolvePrefKeyForEvent,
   resolveUserNotificationChannels,
   getVehicleRecipients,
   getOrgFinanceRecipients,
