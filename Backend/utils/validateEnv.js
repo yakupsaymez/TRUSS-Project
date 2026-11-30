@@ -20,22 +20,28 @@ function isValidIpOrCidr(token) {
  */
 function resolveDocVaultConfig(env = process.env) {
   const nodeEnv = String(env.NODE_ENV || 'development').trim() || 'development';
-  const driverRaw = typeof env.DOC_VAULT_DRIVER === 'string' ? env.DOC_VAULT_DRIVER.trim().toLowerCase() : '';
+  const hasVaultDriver = typeof env.VAULT_DRIVER === 'string' && env.VAULT_DRIVER.trim().length > 0;
+  const driverKey = hasVaultDriver ? 'VAULT_DRIVER' : 'DOC_VAULT_DRIVER';
+  const driverRaw = String((hasVaultDriver ? env.VAULT_DRIVER : env.DOC_VAULT_DRIVER) || '').trim().toLowerCase();
   const errors = [];
 
   if (driverRaw && driverRaw !== 's3' && driverRaw !== 'local') {
-    errors.push({ key: 'DOC_VAULT_DRIVER', reason: "DOC_VAULT_DRIVER yalnız 's3' veya 'local' olabilir." });
+    errors.push({ key: driverKey, reason: `${driverKey} yalnız 's3' veya 'local' olabilir.` });
   }
   if (nodeEnv === 'production' && driverRaw === 'local') {
-    errors.push({ key: 'DOC_VAULT_DRIVER', reason: "Production ortamında 'local' belge kasası sürücüsü yasaktır." });
+    errors.push({ key: driverKey, reason: "Production ortamında 'local' belge kasası sürücüsü yasaktır." });
+  }
+  const isMulti = String(env.CLUSTER_MODE || '').trim().toLowerCase() === 'multi' || Number(env.REPLICA_COUNT) > 1;
+  if (isMulti && driverRaw === 'local') {
+    errors.push({ key: driverKey, reason: 'Çoklu kopya modunda local kasa yasaktır (SHARED_VAULT_REQUIRED_FOR_MULTI_INSTANCE).' });
   }
 
   const s3 = {
-    endpoint: typeof env.S3_ENDPOINT === 'string' ? env.S3_ENDPOINT.trim() : '',
-    bucket: typeof env.S3_BUCKET === 'string' ? env.S3_BUCKET.trim() : '',
-    accessKeyId: typeof env.S3_ACCESS_KEY_ID === 'string' ? env.S3_ACCESS_KEY_ID.trim() : '',
-    secretAccessKey: typeof env.S3_SECRET_ACCESS_KEY === 'string' ? env.S3_SECRET_ACCESS_KEY.trim() : '',
-    region: typeof env.S3_REGION === 'string' && env.S3_REGION.trim() ? env.S3_REGION.trim() : 'auto',
+    endpoint: String(env.S3_ENDPOINT || env.VAULT_S3_ENDPOINT || '').trim(),
+    bucket: String(env.S3_BUCKET || env.VAULT_S3_BUCKET || '').trim(),
+    accessKeyId: String(env.S3_ACCESS_KEY_ID || env.VAULT_S3_ACCESS_KEY_ID || '').trim(),
+    secretAccessKey: String(env.S3_SECRET_ACCESS_KEY || env.VAULT_S3_SECRET_ACCESS_KEY || '').trim(),
+    region: String(env.S3_REGION || env.VAULT_S3_REGION || '').trim() || 'auto',
   };
 
   if (s3.endpoint) {

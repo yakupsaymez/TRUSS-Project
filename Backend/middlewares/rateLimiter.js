@@ -1,5 +1,9 @@
 const limiterRegistry = new Set();
+const MAX_TRACKED_KEYS = 25_000;
+const DEFAULT_MAX_ENTRIES = 5_000;
 const getClientIp = (req) => req?.ip || req?.socket?.remoteAddress || 'unknown';
+const isMultiInstanceEnv = (env = process.env) =>
+  String(env?.CLUSTER_MODE || '').trim().toLowerCase() === 'multi' || Number(env?.REPLICA_COUNT) > 1;
 
 /**
  * E-posta girdisini tip-güvenli biçimde normalize eder; string-dışı değerlerde TypeError fırlatmaz.
@@ -29,18 +33,27 @@ function sendRateLimited(res, { limit, resetSeconds, retryAfterSeconds, message 
 function createRateLimiter({
   windowMs,
   max,
-  maxEntries = 5000,
+  maxEntries = DEFAULT_MAX_ENTRIES,
   keyFn = (req) => getClientIp(req),
   messageFn = (sec) => `Çok fazla istek yapıldı. Lütfen ${sec} saniye sonra tekrar deneyin.`,
   nowFn = Date.now,
   cleanupIntervalMs = 60_000,
 }) {
+  const effectiveMaxEntries = Math.min(
+    MAX_TRACKED_KEYS,
+    Math.max(1, Number.isFinite(Number(maxEntries)) && Number(maxEntries) > 0 ? Math.trunc(Number(maxEntries)) : DEFAULT_MAX_ENTRIES)
+  );
   const store = new Map();
   let cleanupTimer = null;
+  let evictedKeys = 0;
+  let sweptKeys = 0;
 
   const sweepExpired = (now) => {
     for (const [k, entry] of store.entries()) {
-      if (entry.resetAt <= now) store.delete(k);
+      if (entry.resetAt <= now) {
+        store.delete(k);
+        sweptKeys += 1;
+      }
     }
   };
 
@@ -78,12 +91,13 @@ function createRateLimiter({
       entry = undefined;
     }
     if (!entry) {
-      if (store.size >= maxEntries) {
+      if (store.size >= effectiveMaxEntries) {
         sweepExpired(now);
-        while (store.size >= maxEntries) {
+        while (store.size >= effectiveMaxEntries) {
           const oldestKey = store.keys().next().value;
           if (oldestKey === undefined) break;
           store.delete(oldestKey);
+          evictedKeys += 1;
         }
       }
       entry = { count: 0, resetAt: now + windowMs };
@@ -115,6 +129,14 @@ function createRateLimiter({
     }
   };
   const size = () => store.size;
+  const stats = (env = process.env) => ({
+    trackedKeys: store.size,
+    maxEntries: effectiveMaxEntries,
+    maxTrackedKeysCeiling: MAX_TRACKED_KEYS,
+    evictedKeys,
+    sweptKeys,
+    scope: isMultiInstanceEnv(env) ? 'instance-local' : 'single-node',
+  });
 
   const middleware = (req, res, next) => {
     const result = consume(keyFn(req));
@@ -130,7 +152,7 @@ function createRateLimiter({
     return next();
   };
 
-  Object.assign(middleware, { peek, consume, resetKey, reset, stop, size });
+  Object.assign(middleware, { peek, consume, resetKey, reset, stop, size, stats, maxEntries: effectiveMaxEntries });
   limiterRegistry.add(middleware);
   return middleware;
 }
@@ -202,8 +224,14 @@ const anomalyScanRateLimiter = createRateLimiter({
 
 const resetAllRateLimiters = () => { for (const limiter of limiterRegistry) limiter.reset(); };
 const stopAllRateLimiterCleanups = () => { for (const limiter of limiterRegistry) limiter.stop(); };
+const getRateLimiterStats = (env = process.env) => ({
+  maxTrackedKeysCeiling: MAX_TRACKED_KEYS,
+  scope: isMultiInstanceEnv(env) ? 'instance-local' : 'single-node',
+  limiters: Array.from(limiterRegistry, (l) => l.stats(env)),
+});
 
 module.exports = {
+  MAX_TRACKED_KEYS,
   createRateLimiter,
   createCompositeRateLimiter,
   normalizeEmailKey,
@@ -212,4 +240,5 @@ module.exports = {
   anomalyScanRateLimiter,
   resetAllRateLimiters,
   stopAllRateLimiterCleanups,
+  getRateLimiterStats,
 };

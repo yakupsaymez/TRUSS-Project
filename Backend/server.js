@@ -4,7 +4,8 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const pool = require('./db');
 const { getJwtSecret } = require('./utils/jwtSecret');
-const { validateEnv, parseTrustProxy } = require('./utils/validateEnv');
+const { validateEnv } = require('./utils/validateEnv');
+const { assertProdReadiness, normalizeServerTrustProxy } = require('./utils/prodReadinessGuard');
 const { createGracefulShutdown } = require('./utils/gracefulShutdown');
 const { stopAllRateLimiterCleanups } = require('./middlewares/rateLimiter');
 const {
@@ -49,9 +50,16 @@ function createApp({
   app.isShuttingDown = () => shuttingDown;
   app.disable('x-powered-by');
 
-  const parsedProxy = parseTrustProxy(trustProxyRaw, { nodeEnv });
+  const parsedProxy = normalizeServerTrustProxy(trustProxyRaw, {
+    nodeEnv,
+    onWarn: (msg) => { if (nodeEnv !== 'test') console.warn(msg); },
+  });
   if (parsedProxy.ok && parsedProxy.value !== false) app.set('trust proxy', parsedProxy.value);
 
+  app.use((req, res, next) => {
+    if (shuttingDown && !res.headersSent) res.setHeader('Connection', 'close');
+    next();
+  });
   app.use(requestIdMiddleware);
   app.use(createSecurityHeadersMiddleware({ nodeEnv }));
   const corsOrigins = corsOriginRaw
@@ -135,8 +143,9 @@ function createApp({
 
 const app = createApp();
 
-function startServer() {
-  const cfg = validateEnv(process.env);
+function startServer(env = process.env) {
+  const cfg = validateEnv(env);
+  const readiness = assertProdReadiness(env);
   const httpServer = app.listen(cfg.port, () => {
     console.log(`Sunucu http://localhost:${cfg.port} adresinde calisiyor.`);
   });
@@ -149,12 +158,13 @@ function startServer() {
     stopRateLimiters: stopAllRateLimiterCleanups,
     httpServer,
     pool,
+    timeoutMs: readiness.shutdownTimeoutMs,
   });
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 
-  return { httpServer, shutdown, cfg };
+  return { httpServer, shutdown, cfg, readiness };
 }
 
 if (require.main === module) {

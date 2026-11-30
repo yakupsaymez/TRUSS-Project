@@ -11,7 +11,13 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_BUILD_DIR = path.join(ROOT_DIR, 'Frontend', 'dist');
 
 const require = createRequire(import.meta.url);
-const { parseTrustProxy, resolveDocVaultConfig } = require('../Backend/utils/validateEnv.js');
+const { parseTrustProxy } = require('../Backend/utils/validateEnv.js');
+const {
+  validateProdJwtSecret,
+  validateProdCorsOrigins,
+  resolveUnifiedVaultConfig,
+  resolveShutdownTimeoutMs,
+} = require('../Backend/utils/prodReadinessGuard.js');
 const { Pool } = require('../Backend/node_modules/pg');
 
 const CANONICAL_TABLES = [
@@ -27,7 +33,6 @@ const BRAND_ENV_KEYS = [
   'VITE_SUPPORT_EMAIL', 'VITE_SUPPORT_PHONE', 'VITE_SUPPORT_HOURS', 'VITE_COMPANY_LEGAL_NAME', 'VITE_COMPANY_ADDRESS',
   'SUPPORT_EMAIL', 'SUPPORT_PHONE', 'SUPPORT_HOURS', 'COMPANY_LEGAL_NAME', 'COMPANY_ADDRESS',
 ];
-const WEAK_JWT_RE = /(secret|change|changeme|example|placeholder|default|test|123456|password|qwerty)/i;
 
 function walkJsFiles(dirPath, acc = []) {
   if (!fs.existsSync(dirPath)) return acc;
@@ -82,31 +87,24 @@ function checkEnvAndCrypto(env) {
   const nodeEnv = String(env.NODE_ENV || '').trim();
   add('env.node_env', nodeEnv === 'production', nodeEnv === 'production' ? 'NODE_ENV=production' : 'NODE_ENV production olmalidir.');
 
-  const jwt = typeof env.JWT_SECRET === 'string' ? env.JWT_SECRET.trim() : '';
-  const jwtStrong = jwt.length >= 32 && !WEAK_JWT_RE.test(jwt) && new Set(jwt).size >= 8;
-  add('env.jwt_secret', jwtStrong, jwtStrong ? 'JWT_SECRET uzunluk ve entropi gecerli.' : 'JWT_SECRET >= 32 karakter, yuksek entropili ve yer tutucusuz olmalidir.');
+  const jwtRes = validateProdJwtSecret(env.JWT_SECRET, { nodeEnv: 'production' });
+  add('env.jwt_secret', jwtRes.ok, jwtRes.ok ? 'JWT_SECRET uzunluk ve entropi (>=10 benzersiz karakter) gecerli.' : jwtRes.message);
 
-  const corsRaw = typeof env.CORS_ORIGIN === 'string' ? env.CORS_ORIGIN.trim() : '';
-  const origins = corsRaw ? corsRaw.split(',').map((s) => s.trim()).filter(Boolean) : [];
-  let corsOk = origins.length > 0;
-  for (const origin of origins) {
-    if (origin === '*') { corsOk = false; break; }
-    try {
-      const u = new URL(origin);
-      const h = u.hostname.toLowerCase();
-      if (u.protocol !== 'https:' || h === 'localhost' || h === '127.0.0.1' || h === '::1') corsOk = false;
-    } catch { corsOk = false; }
-  }
-  add('env.cors_origin', corsOk, corsOk ? `CORS_ORIGIN (${origins.length} https origin) gecerli.` : 'CORS_ORIGIN bos, *, http:// veya localhost/127.0.0.1 iceremez.');
+  const corsRes = validateProdCorsOrigins(env.CORS_ORIGIN, { nodeEnv: 'production', requireHttps: true });
+  add('env.cors_origin', corsRes.ok, corsRes.ok ? `CORS_ORIGIN (${corsRes.origins.length} https origin) gecerli.` : 'CORS_ORIGIN bos, *, http:// veya localhost/127.0.0.1 iceremez.');
 
   const trust = parseTrustProxy(env.TRUST_PROXY, { nodeEnv: 'production' });
   add('env.trust_proxy', trust.ok, trust.ok ? `TRUST_PROXY=${String(trust.value)}` : trust.reason);
 
-  const driverRaw = typeof env.DOC_VAULT_DRIVER === 'string' ? env.DOC_VAULT_DRIVER.trim().toLowerCase() : '';
-  const vault = resolveDocVaultConfig({ ...env, NODE_ENV: 'production' });
-  const s3RegionOk = typeof env.S3_REGION === 'string' && env.S3_REGION.trim().length > 0;
-  const vaultOk = driverRaw === 's3' && vault.driver === 's3' && vault.errors.length === 0 && s3RegionOk;
-  add('env.doc_vault', vaultOk, vaultOk ? 'DOC_VAULT_DRIVER=s3 ve tum S3 anahtarlari tanimli.' : 'Production icin DOC_VAULT_DRIVER=s3 ve S3_ENDPOINT/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY/REGION zorunludur.');
+  const driverRaw = String(env.VAULT_DRIVER || env.DOC_VAULT_DRIVER || '').trim().toLowerCase();
+  const vault = resolveUnifiedVaultConfig({ ...env, NODE_ENV: 'production' });
+  const vaultOk = driverRaw === 's3' && vault.driver === 's3' && vault.errors.length === 0;
+  add('env.doc_vault', vaultOk, vaultOk ? 'Kasa surucusu s3 ve tum S3 anahtarlari tanimli.' : 'Production icin VAULT_DRIVER/DOC_VAULT_DRIVER=s3 ve S3_ENDPOINT/BUCKET/ACCESS_KEY_ID/SECRET_ACCESS_KEY/REGION zorunludur.');
+
+  const splitErr = vault.errors.find((e) => e.code === 'SHARED_VAULT_REQUIRED_FOR_MULTI_INSTANCE' || e.code === 'INVALID_CLUSTER_MODE' || e.code === 'INVALID_REPLICA_COUNT');
+  const shutdownMs = resolveShutdownTimeoutMs(env.SHUTDOWN_TIMEOUT_MS);
+  const scaleOk = !splitErr && shutdownMs >= 1000;
+  add('env.cluster_scale', scaleOk, scaleOk ? `Topoloji=${vault.topology.clusterMode} (replica=${vault.topology.replicaCount}, shutdown=${shutdownMs}ms)` : (splitErr?.message || 'Gecersiz olcekleme/kapanis ayari.'));
   return checks;
 }
 

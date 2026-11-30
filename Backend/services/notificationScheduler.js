@@ -26,12 +26,12 @@ const dispatchToMany = async (recipients, payload, options) => {
   return count;
 };
 
-const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
+const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool } = {}) => {
   const dir = directory || (await loadNotificationRecipientDirectory());
   const bugun = bugunTR(now);
   const sinirTarih = gunEkleTR(bugun, NOTIFY_DAY_THRESHOLD);
 
-  const { rows } = await pool.query(
+  const { rows } = await dbPool.query(
     `SELECT a.arac_id, a.org_id, a.plaka,
             a.muayene_tarihi, a.kasko_tarihi, a.sigorta_tarihi
      FROM araclar a
@@ -62,10 +62,10 @@ const notifyEvraklar = async ({ skipEmail = false, now = new Date(), directory =
   return dispatched;
 };
 
-const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory = null } = {}) => {
+const notifyParcalar = async ({ skipEmail = false, now = new Date(), directory = null, dbPool = pool } = {}) => {
   const dir = directory || (await loadNotificationRecipientDirectory());
   const bugun = bugunTR(now);
-  const { rows } = await pool.query(`
+  const { rows } = await dbPool.query(`
     SELECT p.parca_id, p.parca_adi, p.son_degisim_km, p.degisim_araligi_km, p.son_degisim_tarihi,
            a.arac_id, a.org_id, a.plaka, a.sayac_tipi,
            GREATEST(
@@ -143,20 +143,32 @@ const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date()
   return dispatched;
 };
 
+const CRON_ADVISORY_LOCK_KEY = '6076574518398402661';
 const CRON_LOCKS = {
   daily: [1414681939, 101],
   weekly: [1414681939, 102],
 };
+const inFlightTicks = new Set();
+const trackTick = (work) => {
+  const p = Promise.resolve().then(work);
+  inFlightTicks.add(p);
+  return p.finally(() => inFlightTicks.delete(p));
+};
 
-const withAdvisoryLock = async ([k1, k2], fn) => {
+const withAdvisoryLock = async (lockKey, fn, { dbPool = pool, onLockAcquired = null } = {}) => {
   let lockClient = null;
   let locked = false;
   let broken = false;
+  const isPair = Array.isArray(lockKey);
+  const lockArgs = isPair ? lockKey : [String(lockKey ?? CRON_ADVISORY_LOCK_KEY)];
+  const trySql = isPair ? 'SELECT pg_try_advisory_lock($1, $2) AS ok' : 'SELECT pg_try_advisory_lock($1::bigint) AS ok';
+  const unlockSql = isPair ? 'SELECT pg_advisory_unlock($1, $2)' : 'SELECT pg_advisory_unlock($1::bigint)';
   try {
-    lockClient = await pool.connect();
-    const res = await lockClient.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [k1, k2]);
+    lockClient = await dbPool.connect();
+    const res = await lockClient.query(trySql, lockArgs);
     locked = res.rows[0]?.ok === true;
-    if (!locked) return { skipped: true };
+    if (!locked) return { skipped: 'LOCK_HELD' };
+    if (onLockAcquired) await onLockAcquired();
     return { skipped: false, result: await fn() };
   } catch (err) {
     broken = true;
@@ -164,42 +176,42 @@ const withAdvisoryLock = async ([k1, k2], fn) => {
   } finally {
     if (lockClient) {
       if (locked) {
-        await lockClient.query('SELECT pg_advisory_unlock($1, $2)', [k1, k2]).catch(() => { broken = true; });
+        await lockClient.query(unlockSql, lockArgs).catch(() => { broken = true; });
       }
       lockClient.release(broken);
     }
   }
 };
 
-const runNotificationChecks = async (options = {}) => {
-  const { skipEmail = false, now = new Date() } = options;
+const runNotificationChecks = (options = {}) => trackTick(async () => {
+  const { skipEmail = false, now = new Date(), dbPool = pool, lockKey = CRON_LOCKS.daily, onLockAcquired = null, includeSkipReason = false } = options;
   try {
-    const lockRes = await withAdvisoryLock(CRON_LOCKS.daily, async () => {
+    const lockRes = await withAdvisoryLock(lockKey, async () => {
       await cleanupExpiredUploadingDocs({ now }).catch(() => null);
       const directory = await loadNotificationRecipientDirectory();
-      const belge = await notifyEvraklar({ skipEmail, now, directory });
-      const parca = await notifyParcalar({ skipEmail, now, directory });
+      const belge = await notifyEvraklar({ skipEmail, now, directory, dbPool });
+      const parca = await notifyParcalar({ skipEmail, now, directory, dbPool });
       const bakim = await notifyPredictiveMaintenance({ skipEmail, now, directory });
       console.log('[Cron] Akıllı bildirim taraması tamamlandı.', { belge, parca, bakim });
       return { belge, parca, bakim };
-    });
-    if (lockRes.skipped) return { belge: 0, parca: 0, bakim: 0, skipped: true };
+    }, { dbPool, onLockAcquired });
+    if (lockRes.skipped) return { belge: 0, parca: 0, bakim: 0, skipped: includeSkipReason ? lockRes.skipped : true };
     return lockRes.result;
   } catch (error) {
     console.error('[Cron] Bildirim taraması sırasında hata:', error.message);
     return { belge: 0, parca: 0, bakim: 0, error: error.message };
   }
-};
+});
 
-const runWeeklySummaryCheck = async (options = {}) => {
-  const { skipEmail = false, now = new Date() } = options;
+const runWeeklySummaryCheck = (options = {}) => trackTick(async () => {
+  const { skipEmail = false, now = new Date(), dbPool = pool, lockKey = CRON_LOCKS.weekly, onLockAcquired = null, includeSkipReason = false } = options;
   const bugun = bugunTR(now);
   const haftaBaslangic = gunEkleTR(bugun, -7);
   const ayBaslangic = `${bugun.slice(0, 7)}-01`;
   const haftaAnahtar = isoHaftaTR(now);
 
   try {
-    const lockRes = await withAdvisoryLock(CRON_LOCKS.weekly, async () => {
+    const lockRes = await withAdvisoryLock(lockKey, async () => {
       const [directory, orgSpends] = await Promise.all([
         loadNotificationRecipientDirectory(),
         loadWeeklyOrgSpendMap({ haftaBaslangic, ayBaslangic, bugun }),
@@ -217,34 +229,23 @@ const runWeeklySummaryCheck = async (options = {}) => {
         const seviye = ayToplam > toplamButce ? 'kritik' : (kullanimYuzdesi >= 80 ? 'uyari' : 'bilgi');
 
         dispatched += await dispatchToMany(recipients, {
-          org_id: org.org_id,
-          arac_id: null,
-          kategori: 'maliyet_ozeti',
-          seviye,
+          org_id: org.org_id, arac_id: null, kategori: 'maliyet_ozeti', seviye,
           referans_anahtar: `maliyet_ozeti:org:${org.org_id}:${haftaAnahtar}`,
           baslik: `${org.unvan ? `${org.unvan} — ` : ''}Haftalık Filo Maliyet Özeti (${haftaAnahtar})`,
           mesaj: `Son 7 gün toplam harcama: ${haftaToplam.toLocaleString('tr-TR')} ₺. Aylık bütçe kullanımı: %${kullanimYuzdesi} (${ayToplam.toLocaleString('tr-TR')} / ${toplamButce.toLocaleString('tr-TR')} ₺).`,
           link_url: '/app',
-          meta_json: {
-            unvan: org.unvan || null,
-            hafta: haftaAnahtar,
-            hafta_toplam: haftaToplam,
-            ay_toplam: ayToplam,
-            toplam_butce: toplamButce,
-            kullanim_yuzdesi: kullanimYuzdesi,
-          },
+          meta_json: { unvan: org.unvan || null, hafta: haftaAnahtar, hafta_toplam: haftaToplam, ay_toplam: ayToplam, toplam_butce: toplamButce, kullanim_yuzdesi: kullanimYuzdesi },
         }, { skipEmail });
       }
-
       return { organizations: orgSpends.length, dispatched };
-    });
-    if (lockRes.skipped) return { organizations: 0, dispatched: 0, skipped: true };
+    }, { dbPool, onLockAcquired });
+    if (lockRes.skipped) return { organizations: 0, dispatched: 0, skipped: includeSkipReason ? lockRes.skipped : true };
     return lockRes.result;
   } catch (error) {
     console.error('[Cron] Haftalık maliyet özeti hatası:', error.message);
     return { organizations: 0, dispatched: 0, error: error.message };
   }
-};
+});
 
 let scheduledTasks = [];
 
@@ -258,18 +259,14 @@ const startNotificationCron = () => {
 };
 
 const stopNotificationScheduler = () => {
-  for (const task of scheduledTasks) {
-    task?.stop?.();
-    task?.destroy?.();
-  }
+  for (const task of scheduledTasks) { task?.stop?.(); task?.destroy?.(); }
   scheduledTasks = [];
+  return inFlightTicks.size > 0 ? Promise.allSettled([...inFlightTicks]).then(() => {}) : undefined;
 };
 
+const getInFlightCronTickCount = () => inFlightTicks.size;
+
 module.exports = {
-  CRON_LOCKS,
-  withAdvisoryLock,
-  startNotificationCron,
-  stopNotificationScheduler,
-  runNotificationChecks,
-  runWeeklySummaryCheck,
+  CRON_ADVISORY_LOCK_KEY, CRON_LOCKS, withAdvisoryLock, startNotificationCron,
+  stopNotificationScheduler, getInFlightCronTickCount, runNotificationChecks, runWeeklySummaryCheck,
 };
