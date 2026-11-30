@@ -16,6 +16,7 @@ const {
 const { createSecurityHeadersMiddleware } = require('./middlewares/securityHeaders');
 const { requestIdMiddleware } = require('./middlewares/requestIdMiddleware');
 const { createTenantReadOnlyGuard } = require('./middlewares/tenantReadOnlyGuard');
+const { idempotencyGuard } = require('./middlewares/idempotencyGuard');
 const { apiNotFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 const userRoutes = require('./routes/userRoutes');
 const aracRoutes = require('./routes/aracRoutes');
@@ -71,7 +72,8 @@ function createApp({
   app.use(cors({
     origin: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5173'],
     credentials: true,
-    exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition', 'X-Total-Count'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Request-Id', 'Idempotency-Key'],
+    exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition', 'X-Total-Count', 'X-Idempotent-Replayed'],
   }));
 
   const defaultJsonParser = express.json({ limit: '100kb' });
@@ -122,6 +124,7 @@ function createApp({
   });
 
   app.use('/api', createTenantReadOnlyGuard({ dbPool }));
+  app.use('/api', idempotencyGuard);
   app.use('/api/users', userRoutes);
   app.use('/api/auth', userRoutes);
   app.use('/api/araclar', aracRoutes);

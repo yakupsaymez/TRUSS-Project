@@ -1,5 +1,6 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import idempotencyCoordinator, { isTransientMutationError } from './idempotencyClient.js';
 
 const rawBase = ((typeof import.meta.env !== 'undefined' && import.meta.env.VITE_API_URL) || '').trim();
 const API_BASE_URL = rawBase
@@ -24,11 +25,22 @@ function captureRequestId(headers, data) {
     }
 }
 
-// 1. İSTEK (REQUEST) MÜFETTİŞİ: Giden her isteğe Bearer token ekler.
+const waitRetry = (ms, signal) => new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener?.('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+});
+
+// 1. İSTEK (REQUEST) MÜFETTİŞİ: Giden her isteğe Bearer token ve uygun mutasyonlara Idempotency-Key ekler.
 api.interceptors.request.use((config) => {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
+    }
+    const idemKey = idempotencyCoordinator.acquireKey(config);
+    if (idemKey) {
+        if (typeof config.headers?.set === 'function') config.headers.set('Idempotency-Key', idemKey);
+        else config.headers['Idempotency-Key'] = idemKey;
     }
     return config;
 });
@@ -48,6 +60,7 @@ const AUTH_ENDPOINTS = [
 let isRedirecting = false;
 
 function clearSessionAndRedirect(reason) {
+    idempotencyCoordinator.reset();
     try {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
@@ -80,14 +93,24 @@ function clearSessionAndRedirect(reason) {
     }
 }
 
-// 2. CEVAP (RESPONSE) MÜFETTİŞİ: Gelen cevapları denetler.
+// 2. CEVAP (RESPONSE) MÜFETTİŞİ: Gelen cevapları denetler ve 3G/4G geçici ağ kopmalarını kurtarır.
 api.interceptors.response.use(
     (response) => {
         captureRequestId(response?.headers, response?.data);
+        idempotencyCoordinator.settleSuccess(response?.config);
         return response;
     },
-    (error) => {
+    async (error) => {
         captureRequestId(error.response?.headers, error.response?.data);
+        const cfg = error?.config;
+        idempotencyCoordinator.settleError(cfg, error);
+
+        if (cfg?._idempotencyKey && !cfg._idempotentRetried && !cfg.signal?.aborted && isTransientMutationError(error)) {
+            cfg._idempotentRetried = true;
+            await waitRetry(idempotencyCoordinator.retryDelayMs, cfg.signal);
+            if (!cfg.signal?.aborted) return api.request(cfg);
+        }
+
         const status = error.response?.status;
         const data = error.response?.data;
         const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => error.config?.url?.includes(path));
@@ -112,5 +135,10 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('truss:session-cleared', () => idempotencyCoordinator.reset());
+    window.addEventListener('truss:auth-invalidated', () => idempotencyCoordinator.reset());
+}
 
 export default api;
