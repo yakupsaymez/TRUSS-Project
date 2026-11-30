@@ -92,13 +92,14 @@ describe('EVRE 5 / V3.1-OPS — PAKET 1 (OPS-P1): Kurumsal Yönetişim, Sır/CVE
     assert.match(rootPkg.scripts['sec:audit'], /npm --prefix Frontend audit --omit=dev --audit-level=high/);
 
     for (const token of [
-      'concurrency:', 'core-and-seals:', 'live-browser-and-stress:', 'needs: core-and-seals',
+      'concurrency:', 'core-and-seals:', 'live-browser-and-stress:', 'docker/setup-buildx-action@v3',
       'npm run sec:secrets', 'npm run sec:audit', 'npm run test:live', 'npm run test:stress',
       'npm run seed:demo', 'VACUUM (ANALYZE)', 'npm run preflight:prod', 'if: failure()',
       'ops-collect-blackbox.sh', 'truss-ci-blackbox-',
     ]) {
       assert.ok(ciYml.includes(token), `ci.yml icinde eksik kontrat: ${token}`);
     }
+    assert.equal(/^\s*needs:\s*core-and-seals\b/m.test(ciYml), false, 'ci.yml icinde core-and-seals ve live-browser-and-stress paralel baslamali');
 
     for (const token of [
       'schedule:', 'workflow_dispatch:', 'concurrency:', 'npm run sec:secrets', 'npm run sec:audit',

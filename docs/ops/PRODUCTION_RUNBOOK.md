@@ -1,11 +1,11 @@
 # TRUSS — V3.1-OPS Üretim İşletim Kılavuzu (`PRODUCTION_RUNBOOK.md`)
 
-## 1. Üretim Konteyner Topolojisi (`OPS-P2`)
+## 1. Üretim Konteyner Topolojisi (`OPS-P2` & `OPS-P3`)
 - **İmaj (`Dockerfile`):** 3 aşamalı `node:22-alpine` (`frontend-build` -> `backend-deps` -> `runtime`), `UID 1000` (`USER node` non-root), `/sbin/tini` (`PID 1` `SIGTERM -> gracefulShutdown.js`).
 - **Kanonik Dizinler (`U1`):** `/app/Backend/server.js`, `/app/Backend/{controllers,services,routes,middlewares,utils,scripts}`, `/app/Backend/database.sql`, `/app/Frontend/dist` (`Backend/src/` yoktur).
 - **Ağ İzolasyonu (`docker-compose.prod.yml`):**
   - `truss_internal`: `postgres` (`postgres:16-alpine`, `5432` dış dünyaya **asla** açılmaz), `truss-migrate`, `truss-app`, `pg-backup`.
-  - `truss_edge`: `nginx` (`nginx:1.27-alpine`) -> `truss-app:3000`.
+  - `truss_edge`: `nginx` (`nginx:1.27-alpine`) -> `truss-app:3000` + `files.truss-*` çerezsiz izole belge kasası.
 
 ---
 
@@ -31,38 +31,59 @@
    npm run preflight:prod -- --env-file /etc/truss/prod.env
    ```
 
-### 3.2 `GHCR` Yayınlama (`release.yml`) ve Dağıtım (`deploy.yml`)
-1. `v*` etiketi itildiğinde `.github/workflows/release.yml`:
-   - `verify-release-gates` işinde güvenlik (`sec:secrets`, `sec:audit`), çift tasarım mührü, şema paritesi ve `test:core` kapılarını doğrular.
-   - `publish-ghcr-image` işinde imajı derler, `UID 1000` ve canlı `/api/health === 200` duman testini geçmeden `ghcr.io` kaydına **itmez**; geçince `:vX.Y.Z` ve `:sha-XXXXXXX` etiketleriyle mühürler.
-2. `.github/workflows/deploy.yml` (`workflow_dispatch`, `cancel-in-progress: false`):
-   - Önce `staging` ortamına dağıtır; `target_env=staging-then-production` seçildiyse GitHub `production` **Required Reviewers** onay kapısından geçerek üretime çıkar.
+### 3.2 `GHCR` Yayınlama (`release.yml`), Paralel CI (`ci.yml`) ve Dağıtım (`deploy.yml`)
+1. Her PR'da `core-and-seals` ve `live-browser-and-stress` (Buildx GHA önbellekli) `t=0` anında paralel başlar.
+2. `v*` etiketi itildiğinde `.github/workflows/release.yml` güvenlik, tasarım mührü, şema paritesi, `UID 1000` ve canlı `/api/health === 200` kapılarını doğrulamadan `ghcr.io` kaydına imaj **itmez**.
+3. `.github/workflows/deploy.yml` (`workflow_dispatch`, `cancel-in-progress: false`): Önce `staging` ortamına dağıtır; `staging-then-production` seçildiyse GitHub `production` **Required Reviewers** onay kapısından geçer.
 
 ### 3.3 Sağlık Kontrollü Dağıtım ve Otomatik Geri Alma (`deploy-with-rollback.sh`)
 ```bash
 HEALTH_PORT=80 bash ops/deploy/deploy-with-rollback.sh v3.1.2
 ```
-- **Akış:** Mevcut sağlıklı etiketi (`.last_good_image_tag`, yoksa `v3.1.1`) kaydeder -> yeni imajı çeker -> `truss-migrate` (`migrate.js` + `seedKatalog.js` `ON CONFLICT DO UPDATE`, `0 TRUNCATE`) koşturur -> `truss-app` günceller -> `/api/health === 200` bekler.
-- **Otomatik Geri Alma (`DİKİŞ-1`):** `000..014` şema kilidi sayesinde tüm `v3.1+` imajlar arasında `0` DDL farkı vardır. Migrasyon veya `/api/health` başarısız olursa betik `/tmp/truss-deploy-blackbox` altına tanılama loglarını yazar, `truss-app` servisini önceki mühürlü imaja geri alır, `/api/health === 200` doğrular ve CI'ı uyarmak için `ROLLED_BACK_TO=<tag>` (`exit 1`) döner.
+- **Otomatik Geri Alma (`DİKİŞ-1`):** `000..014` şema kilidi sayesinde tüm `v3.1+` imajlar arasında `0` DDL farkı vardır. `/api/health` başarısız olursa betik `/tmp/truss-deploy-blackbox` loglarını toplar, önceki mühürlü imaja geri döner ve `ROLLED_BACK_TO=<tag>` (`exit 1`) üretir.
 
 ---
 
-## 4. Günlük `pg_dump` Yedekleme ve Felaket Kurtarma (`pg-backup.sh`)
-- **Anlık Doğrulanmış Yedek:**
+## 4. Felaket Kurtarma: Günlük `pg_dump` ve Saniye Bazlı `pgBackRest` PITR (`DIŞ-KALKAN-1`)
+- **Günlük Doğrulanmış Yedek (`pg-backup.sh`):**
   ```bash
   docker compose -f docker-compose.prod.yml exec -T pg-backup /bin/sh /ops/backup/pg-backup.sh --once
   ```
-  Her yedek `--format=custom --no-owner --no-acl` ile alınır, `pg_restore --list` ile doğrulanır, `.sha256` özeti üretilir, `BACKUP_KEEP_DAYS=14` üstü temizlenir ve `BACKUP_S3_URI` tanımlıysa S3 kasasına aktarılır.
-- **İzole Geri Yükleme Testi / Kurtarma:**
-  ```bash
-  sha256sum -c /backups/truss_truss_prod_<TS>.dump.sha256
-  pg_restore --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB" /backups/truss_truss_prod_<TS>.dump
-  ```
+- **Sürekli WAL Arşivleme & `RPO <= 1 sn` PITR (`ops/backup/pgbackrest.conf.example`):**
+  1. Şablonu `/etc/pgbackrest/pgbackrest.conf` (`chmod 600`) konumuna kopyalayın; S3/R2/MinIO hedefinde `aes-256-cbc` şifreleme, `archive-async=y` ve `repo1-retention-full=14` etkinleştirin.
+  2. Belge kasası (`VAULT_S3_BUCKET`) ve PITR kovasında **S3 Object Versioning + Object Lock (Compliance/Governance)** kurallarını zorunlu olarak açın.
+  3. Saniye hassasiyetli kurtarma komutu:
+     ```bash
+     pgbackrest --stanza=truss-prod --delta --type=time "--target=2026-11-30 14:30:00+03" --target-action=promote restore
+     ```
 
 ---
 
-## 5. Faz 3 — Canlıya Çıkış Dış Kalkan Kontrol Listesi (`DIŞ-KALKAN-1..4`)
-- [ ] **`DIŞ-KALKAN-1` (Sürekli PITR & S3 Sürümleme):** PostgreSQL `wal_level=replica` + `max_wal_senders=5` aktiftir; WAL arşivleyici (`pgBackRest`/`WAL-G`) ve S3/R2 belge kasası **Bucket Versioning + Object Lock** kuralları bulut hesabında açılmalıdır.
-- [ ] **`DIŞ-KALKAN-2` (KVKK Madde 9 Veri Yerleşimi):** PostgreSQL sunucusu ve S3 kasası için **Yol A** (Türkiye içi veri merkezi) veya **Yol B** (AB bölgesi + KVKK Md. 9 standart sözleşme/açık rıza metni) hukuki onayı tamamlanmalıdır.
-- [ ] **`DIŞ-KALKAN-3` (WAF Origin Lock & İzole Belge Alan Adı):** Cloudflare/ALB WAF arkasında sunucu güvenlik duvarı yalnız WAF IP aralıklarına kilitlenmeli (Origin Lock), tek-sıçrama `X-Forwarded-For` doğrulanmalı ve imzalı belge indirmeleri `files.truss-...` ayrı alt alan adına izole edilmelidir.
-- [ ] **`DIŞ-KALKAN-4` (Gözlemlenebilirlik & Telemetri):** Harici 1-dk `/api/health` Uptime izleyicisi, GlitchTip/Sentry hata toplama kancası ve PostgreSQL `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` yavaş sorgu izlemesi devreye alınmalıdır.
+## 5. `KVKK Madde 9` Yurt Dışı Veri Aktarımı Uyum Rejimi (`DIŞ-KALKAN-2`)
+| Mimari Seçenek | Altyapı Yerleşimi | Hukuki Yükümlülük |
+| :--- | :--- | :--- |
+| **Yol A (Önerilen — Yurt İçi Egemen)** | Türkiye sınırları içi TIER-III+ sunucu + yerel/TR MinIO S3 + öz-barındırmalı GlitchTip. | Yurt dışına kişisel veri aktarımı **yoktur** (`0` sınır ötesi akış); standart VERBİS ve aydınlatma yükümlülüğü yeterlidir. |
+| **Yol B (Küresel Bulut / AB Bölgesi)** | AB bölgesi bulut PG16 / Cloudflare R2 / harici telemetri. | `KVKK Md. 9/4-c` uyarınca Kurul onaylı **Türkçe Standart Sözleşme** imzalanmalı ve imza tarihinden itibaren **5 iş günü** içinde **Kişisel Verileri Koruma Kurumu'na** bildirilmelidir. |
+
+---
+
+## 6. Kenar Zırhı: `Origin IP Lock`, İzole Kasa & WAF Turnstile (`DIŞ-KALKAN-3`)
+1. **UFW Origin Lock (`ops/security/ufw-origin-lock.sh`):**
+   ```bash
+   bash ops/security/ufw-origin-lock.sh --dry-run          # Yerel/önizleme (varsayılan, exit 0)
+   sudo SSH_PORT=22 bash ops/security/ufw-origin-lock.sh --apply  # Yalnız Linux root sunucuda
+   ```
+   `SSH_PORT` açık tutulur; `80/tcp`, `3000/tcp`, `5432/tcp` dış erişime kapatılır; `443/tcp` yalnız WAF IPv4/IPv6 CIDR listesine açılır. WAF arkasında `ops/nginx/nginx.conf` içindeki `real_ip_header CF-Connecting-IP;` + `set_real_ip_from` bloğu aktifleştirilir.
+2. **İzole Belge Kasası (`VAULT_PUBLIC_ORIGIN`):** İmzalı belge indirmeleri `files.truss-*` alt alan adından (`proxy_hide_header Set-Cookie;`, `X-Content-Type-Options "nosniff"`, `Content-Disposition "attachment"`) sunulur; oturum çerezi sızmaz.
+3. **Kenar Turnstile (`HOMEPAGE_SEAL` Koruması):** `/api/iletisim` ve `/api/geri-bildirim/vitrin` uçlarına bot koruması, `Frontend/src/showcase/**` vitrin koduna dokunmadan (`HOMEPAGE_SEAL 29/29` sabit) doğrudan Cloudflare WAF **Managed Challenge / Turnstile** kuralıyla uygulanır.
+
+---
+
+## 7. PII-Maskeli `5xx` Telemetri, Cron Nabzı ve `ops:pg-diag` (`DIŞ-KALKAN-4`)
+- **Sıfır-SDK `5xx` Hata İzleme (`Backend/services/opsTelemetryService.js`):** Yalnız `statusCode >= 500` hataları yakalanır (`4xx` `AppError` yanıtları dış izleyiciye gönderilmez); e-posta, JWT, `Bearer`, DB URI, plaka, şifre/sır ve GPS koordinatları (`enlem`/`boylam`/`lat`/`lng`) maskelenerek `ERROR_TRACKER_DSN` (GlitchTip/Sentry v7 envelope) veya `ERROR_WEBHOOK_URL` hedefinde dakikada en fazla `30` olay hız tavanıyla iletilir.
+- **Danışma Kilitli Cron Nabzı:** `CRON_HEARTBEAT_URL` tanımlandığında, yalnız `pg_try_advisory_lock` kilidini kazanan aktif kopya çalışma süresini ölçüp başarıda `CRON_HEARTBEAT_URL`, hatada `/fail` (`CRON_HEARTBEAT_FAIL_URL`) ucuna sinyal gönderir.
+- **`pg_stat_statements` Tanılama CLI (`scripts/ops-pg-diagnostics.mjs`):**
+  ```bash
+  npm run ops:pg-diag                                                               # Salt-okunur (seal:schema güvenli)
+  ALLOW_PROD_EXTENSION_CREATE=1 node scripts/ops-pg-diagnostics.mjs --enable-extension  # Yalnız üretimde tek seferlik kurulum
+  ```

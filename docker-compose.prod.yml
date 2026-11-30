@@ -94,6 +94,11 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       NOTIFY_DRY_RUN: "${NOTIFY_DRY_RUN:-false}"
+      VAULT_PUBLIC_ORIGIN: ${VAULT_PUBLIC_ORIGIN:-}
+      ERROR_TRACKER_DSN: ${ERROR_TRACKER_DSN:-}
+      ERROR_WEBHOOK_URL: ${ERROR_WEBHOOK_URL:-}
+      CRON_HEARTBEAT_URL: ${CRON_HEARTBEAT_URL:-}
+      CRON_HEARTBEAT_FAIL_URL: ${CRON_HEARTBEAT_FAIL_URL:-}
     networks:
       - truss_internal
       - truss_edge

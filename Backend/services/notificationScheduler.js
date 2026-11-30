@@ -10,6 +10,7 @@ const {
 } = require('./alertEvaluators');
 const { dispatchNotificationToUser } = require('./notificationService');
 const { cleanupExpiredUploadingDocs } = require('./docVaultCleanupService');
+const { notifyCronHeartbeat } = require('./opsTelemetryService');
 const {
   loadNotificationRecipientDirectory,
   resolveVehicleRecipientsFromDirectory,
@@ -119,21 +120,13 @@ const notifyPredictiveMaintenance = async ({ skipEmail = false, now = new Date()
         : `${item.plaka} plakalı araçta tahmini bakım ${prediction.kalanGun} gün içinde (${prediction.tahminiTarihTR}). Kalan: ${Math.max(0, prediction.kalanKm).toLocaleString('tr-TR')} ${prediction.birim}.`;
 
       dispatched += await dispatchToMany(recipients, {
-        org_id: item.org_id,
-        arac_id: item.arac_id,
-        kategori: 'bakim',
-        seviye,
+        org_id: item.org_id, arac_id: item.arac_id, kategori: 'bakim', seviye,
         referans_anahtar: `bakim:${item.arac_id}:${Number(item.son_bakim_km) || 0}:${prediction.hedefKm}:${durum}`,
         baslik: `${item.plaka} — Tahmini Bakım ${prediction.kalanKm <= 0 ? 'Aşıldı' : 'Yaklaştı'}`,
-        mesaj,
-        link_url: '/app/hareketler',
+        mesaj, link_url: '/app/hareketler',
         meta_json: {
-          kalan_km: prediction.kalanKm,
-          kalan_gun: prediction.kalanGun,
-          hedef_km: prediction.hedefKm,
-          tahmini_tarih: prediction.tahminiTarih,
-          birim: prediction.birim,
-          plaka: item.plaka,
+          kalan_km: prediction.kalanKm, kalan_gun: prediction.kalanGun, hedef_km: prediction.hedefKm,
+          tahmini_tarih: prediction.tahminiTarih, birim: prediction.birim, plaka: item.plaka,
         },
       }, { skipEmail });
     } catch (error) {
@@ -155,7 +148,7 @@ const trackTick = (work) => {
   return p.finally(() => inFlightTicks.delete(p));
 };
 
-const withAdvisoryLock = async (lockKey, fn, { dbPool = pool, onLockAcquired = null } = {}) => {
+const withAdvisoryLock = async (lockKey, fn, { dbPool = pool, onLockAcquired = null, jobName = null } = {}) => {
   let lockClient = null;
   let locked = false;
   let broken = false;
@@ -169,7 +162,15 @@ const withAdvisoryLock = async (lockKey, fn, { dbPool = pool, onLockAcquired = n
     locked = res.rows[0]?.ok === true;
     if (!locked) return { skipped: 'LOCK_HELD' };
     if (onLockAcquired) await onLockAcquired();
-    return { skipped: false, result: await fn() };
+    const startedAt = Date.now();
+    try {
+      const result = await fn();
+      if (jobName) void notifyCronHeartbeat({ job: jobName, status: 'ok', durationMs: Date.now() - startedAt, summary: result });
+      return { skipped: false, result };
+    } catch (runErr) {
+      if (jobName) void notifyCronHeartbeat({ job: jobName, status: 'fail', durationMs: Date.now() - startedAt, error: runErr?.message });
+      throw runErr;
+    }
   } catch (err) {
     broken = true;
     throw err;
@@ -194,7 +195,7 @@ const runNotificationChecks = (options = {}) => trackTick(async () => {
       const bakim = await notifyPredictiveMaintenance({ skipEmail, now, directory });
       console.log('[Cron] Akıllı bildirim taraması tamamlandı.', { belge, parca, bakim });
       return { belge, parca, bakim };
-    }, { dbPool, onLockAcquired });
+    }, { dbPool, onLockAcquired, jobName: 'daily_notifications' });
     if (lockRes.skipped) return { belge: 0, parca: 0, bakim: 0, skipped: includeSkipReason ? lockRes.skipped : true };
     return lockRes.result;
   } catch (error) {
@@ -238,7 +239,7 @@ const runWeeklySummaryCheck = (options = {}) => trackTick(async () => {
         }, { skipEmail });
       }
       return { organizations: orgSpends.length, dispatched };
-    }, { dbPool, onLockAcquired });
+    }, { dbPool, onLockAcquired, jobName: 'weekly_summary' });
     if (lockRes.skipped) return { organizations: 0, dispatched: 0, skipped: includeSkipReason ? lockRes.skipped : true };
     return lockRes.result;
   } catch (error) {
