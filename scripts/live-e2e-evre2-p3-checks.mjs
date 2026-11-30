@@ -7,8 +7,7 @@ import { DEMO_PASSWORD } from './seed-data/demoBlueprint.mjs';
 const submitLoginCreds = (tab, email, password = DEMO_PASSWORD) =>
   tab.evalJs(`(() => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    const em = document.querySelector('form.login__form input[type="email"]');
-    const pw = document.querySelector('form.login__form input[type="password"]');
+    const em = document.querySelector('form.login__form input[type="email"]'), pw = document.querySelector('form.login__form input[type="password"]');
     set.call(em, ${JSON.stringify(email)}); em.dispatchEvent(new Event('input', { bubbles: true }));
     set.call(pw, ${JSON.stringify(password)}); pw.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector('form.login__form button[type="submit"]').click();
@@ -24,8 +23,7 @@ const setNativeInput = (sel, val) => `(() => {
   if (!el) return false;
   const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : (el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype);
   Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(val)});
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
+  el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
   return true;
 })()`;
 
@@ -69,18 +67,15 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.evalJs(setNativeInput('[data-testid="input-part-cost"]', '4800'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-part-form"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="drawer-part-form"]') && document.querySelector('.dx-table')?.textContent.includes('E2P3 Turbo Hortumu')`);
-
     await mgrTab.evalJs(clickRowAction('E2P3 Turbo Hortumu', '[data-testid="btn-edit-part"]'));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="drawer-part-form"]'))`);
     await mgrTab.evalJs(setNativeInput('[data-testid="input-part-interval"]', '25000'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-part-form"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="drawer-part-form"]') && document.querySelector('.dx-table')?.textContent.includes('25.000')`);
-
     await mgrTab.evalJs(clickRowAction('E2P3 Turbo Hortumu', '[data-testid="btn-reset-part"]'));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="modal-part-reset"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-confirm-part-reset"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="modal-part-reset"]')`);
-
     await mgrTab.send('Page.reload', { ignoreCache: true });
     await mgrTab.waitFor(`window.location.pathname === '/app/parcalar' && document.querySelector('.db-shell')?.dataset.liveReady === '1'`);
     await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-seg button')].find((b) => b.textContent.includes('TÜMÜ')).click(); return true; })()`);
@@ -88,7 +83,6 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     const pgPartReset = (await pool.query("SELECT parca_id, son_degisim_km, degisim_araligi_km FROM parca_takip WHERE arac_id = $1 AND parca_adi = 'E2P3 Turbo Hortumu'", [kmVeh.arac_id])).rows[0];
     assert.equal(Number(pgPartReset.son_degisim_km), kmBase);
     assert.equal(Number(pgPartReset.degisim_araligi_km), 25000);
-
     // 2 & 5) ADD-09 + Kronoloji 422 (03 HAREKET Bakım CRUD + PDF fatura + sifirla_parcalar + F5)
     await clickRailTab(mgrTab, '03', '/app/hareketler');
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="btn-open-maint-create"]'))`);
@@ -96,12 +90,10 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="drawer-maint-entry"]'))`);
     await mgrTab.evalJs(setNativeInput('[data-testid="select-maint-vehicle"]', String(kmVeh.arac_id)));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="chk-maint-reset-part"][data-part-name="E2P3 Turbo Hortumu"]'))`);
-
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-meter"]', String(kmBase - 200)));
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-amount"]', '9400'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-maint-entry"]').click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('[data-testid="maint-entry-error"]')?.textContent.includes('422') && document.querySelector('[data-testid="maint-entry-error"]')?.textContent.includes('SAYAC_KRONOLOJI_IHLALI')`);
-
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-meter"]', String(kmMaint)));
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-type"]', 'E2P3 Ağır Bakım'));
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-service"]', 'İzmir E2P3 Servisi'));
@@ -112,26 +104,18 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.send('DOM.setFileInputFiles', { objectId: pdfInp.objectId, files: [tmpPdfPath] });
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-maint-entry"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="drawer-maint-entry"]') && document.querySelector('.dx-table')?.textContent.includes('BKM-E2P3-LIVE')`);
-
     await mgrTab.send('Page.reload', { ignoreCache: true });
     await mgrTab.waitFor(`window.location.pathname === '/app/hareketler' && document.querySelector('.db-shell')?.dataset.liveReady === '1' && document.querySelector('.dx-table')?.textContent.includes('BKM-E2P3-LIVE')`);
     assert.equal(Number((await pool.query('SELECT son_degisim_km FROM parca_takip WHERE parca_id = $1', [pgPartReset.parca_id])).rows[0].son_degisim_km), kmMaint);
-
     await mgrTab.evalJs(clickRowAction('BKM-E2P3-LIVE', '[data-testid="btn-edit-maint-row"]'));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="btn-maint-invoice-access"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-maint-invoice-access"]').click(); return true; })()`);
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="maint-invoice-signed-url"]'))`);
-    const pdfOk = await mgrTab.evalJs(`(async () => {
-      const u = document.querySelector('[data-testid="maint-invoice-signed-url"]').textContent.replace(/^200\\s*·\\s*ERİŞİM\\s*/i, '').trim();
-      const r = await fetch(u);
-      return { status: r.status, ct: r.headers.get('content-type') };
-    })()`);
-    assert.equal(pdfOk.status, 200);
-    assert.match(String(pdfOk.ct || ''), /application\/pdf/i);
+    const pdfOk = await mgrTab.evalJs(`(async () => { const u = document.querySelector('[data-testid="maint-invoice-signed-url"]').textContent.replace(/^200\\s*·\\s*ERİŞİM\\s*/i, '').trim(); const r = await fetch(u); return { status: r.status, ct: r.headers.get('content-type') }; })()`);
+    assert.equal(pdfOk.status, 200); assert.match(String(pdfOk.ct || ''), /application\/pdf/i);
     await mgrTab.evalJs(setNativeInput('[data-testid="input-maint-service"]', 'İzmir E2P3 Güncel Servis'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-maint-entry"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="drawer-maint-entry"]') && document.querySelector('.dx-table')?.textContent.includes('İzmir E2P3 Güncel Servis')`);
-
     await mgrTab.evalJs(clickRowAction('BKM-E2P3-LIVE', '[data-testid="btn-delete-maint-row"]'));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="modal-maint-delete"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-confirm-maint-delete"]').click(); return true; })()`);
@@ -148,8 +132,9 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.evalJs(clickRowAction('E2P3 Turbo Hortumu', '.c-act button'));
     await mgrTab.waitFor(`window.location.pathname === '/app/is-emirleri' && Boolean(document.querySelector('form.dx-woform'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('form.dx-woform button[type="submit"]').click(); return true; })()`);
-    await mgrTab.waitFor(`!document.querySelector('form.dx-woform') && Boolean(document.querySelector('[data-testid="btn-open-wo-edit"]'))`);
-
+    await mgrTab.waitFor(`!document.querySelector('form.dx-woform') && document.querySelector('.dx-wolist')?.textContent.includes('E2P3 Turbo Hortumu')`);
+    await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-wolist .dx-wo')].find((b) => b.textContent.includes('E2P3 Turbo Hortumu'))?.click(); return true; })()`);
+    await mgrTab.waitFor(`document.querySelector('.dx-2col__r')?.textContent.includes('E2P3 Turbo Hortumu') && Boolean(document.querySelector('[data-testid="btn-open-wo-edit"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-open-wo-edit"]').click(); return true; })()`);
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="drawer-wo-edit"]'))`);
     await mgrTab.evalJs(setNativeInput('[data-testid="input-wo-edit-service"]', 'E2P3 Atölye Alfa'));
@@ -159,7 +144,6 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.evalJs(setNativeInput('[data-testid="input-wo-edit-item-price"]', '850'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-submit-wo-edit"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="drawer-wo-edit"]') && document.querySelector('[data-testid="wo-detail-servis"]')?.textContent === 'E2P3 Atölye Alfa' && document.querySelector('[data-testid="wo-items-table"]')?.textContent.includes('Turbo Kelepçe Seti')`);
-
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-open-wo-cancel"]').click(); return true; })()`);
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="modal-wo-cancel"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-confirm-wo-cancel"]').click(); return true; })()`);
@@ -167,31 +151,28 @@ export async function runEvre2P3Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.evalJs(setNativeInput('[data-testid="input-wo-cancel-reason"]', 'E2P3 test iptal nedeni doğrulandı'));
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-confirm-wo-cancel"]').click(); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="modal-wo-cancel"]')`);
-
     await mgrTab.send('Page.reload', { ignoreCache: true });
     await mgrTab.waitFor(`window.location.pathname === '/app/is-emirleri' && document.querySelector('.db-shell')?.dataset.liveReady === '1'`);
     await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-seg button')].find((b) => b.textContent.includes('İPTAL')).click(); return true; })()`);
     await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-wolist .dx-wo')].find((b) => b.textContent.includes('E2P3 Turbo Hortumu')).click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('[data-testid="wo-cancel-reason-banner"]')?.textContent.includes('E2P3 test iptal nedeni doğrulandı')`);
-
     await clickRailTab(mgrTab, '04', '/app/parcalar');
     await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-seg button')].find((b) => b.textContent.includes('TÜMÜ')).click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('.dx-table')?.textContent.includes('E2P3 Turbo Hortumu')`);
     assert.equal(await mgrTab.evalJs(`Boolean([...document.querySelectorAll('.dx-table tbody tr')].find((r) => r.textContent.includes('E2P3 Turbo Hortumu'))?.querySelector('button[data-locked-wo]'))`), false);
-
     await mgrTab.evalJs(clickRowAction('E2P3 Turbo Hortumu', '[data-testid="btn-delete-part"]'));
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="modal-part-delete"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-confirm-part-delete"]').click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('[data-testid="part-action-error"]')?.textContent.includes('PART_HAS_WORK_ORDER_HISTORY')`);
     await mgrTab.evalJs(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
     await mgrTab.waitFor(`!document.querySelector('[data-testid="modal-part-delete"]')`);
-
     // 4) ADD-11 (İş Emri TAMAMLA + Atomik Bakım & Parça Sıfırlama + F5)
     await mgrTab.evalJs(clickRowAction('E2P3 Turbo Hortumu', '.c-act button'));
     await mgrTab.waitFor(`window.location.pathname === '/app/is-emirleri' && Boolean(document.querySelector('form.dx-woform'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('form.dx-woform button[type="submit"]').click(); return true; })()`);
-    await mgrTab.waitFor(`!document.querySelector('form.dx-woform') && Boolean(document.querySelector('[data-testid="btn-open-wo-complete"]'))`);
-
+    await mgrTab.waitFor(`!document.querySelector('form.dx-woform') && document.querySelector('.dx-wolist')?.textContent.includes('E2P3 Turbo Hortumu')`);
+    await mgrTab.evalJs(`(() => { [...document.querySelectorAll('.dx-wolist .dx-wo')].find((b) => b.textContent.includes('E2P3 Turbo Hortumu'))?.click(); return true; })()`);
+    await mgrTab.waitFor(`document.querySelector('.dx-2col__r')?.textContent.includes('E2P3 Turbo Hortumu') && Boolean(document.querySelector('[data-testid="btn-open-wo-complete"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-open-wo-complete"]').click(); return true; })()`);
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="chk-wo-reset-part"][data-part-name="E2P3 Turbo Hortumu"]'))`);
     assert.equal(await mgrTab.evalJs(`document.querySelector('[data-testid="chk-wo-reset-part"][data-part-name="E2P3 Turbo Hortumu"]').checked`), true);
