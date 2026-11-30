@@ -15,6 +15,7 @@ const {
 } = require('./services/notificationScheduler');
 const { createSecurityHeadersMiddleware } = require('./middlewares/securityHeaders');
 const { requestIdMiddleware } = require('./middlewares/requestIdMiddleware');
+const { createTenantReadOnlyGuard } = require('./middlewares/tenantReadOnlyGuard');
 const { apiNotFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 const userRoutes = require('./routes/userRoutes');
 const aracRoutes = require('./routes/aracRoutes');
@@ -120,6 +121,7 @@ function createApp({
     );
   });
 
+  app.use('/api', createTenantReadOnlyGuard({ dbPool }));
   app.use('/api/users', userRoutes);
   app.use('/api/auth', userRoutes);
   app.use('/api/araclar', aracRoutes);

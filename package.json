@@ -27,6 +27,7 @@
     "test:stress": "node scripts/live-e2e-evre3-runner.mjs",
     "preflight:prod": "node scripts/preflight-prod.mjs",
     "ops:pg-diag": "node scripts/ops-pg-diagnostics.mjs",
-    "ops:verify-email-dns": "node scripts/ops-verify-email-dns.mjs"
+    "ops:verify-email-dns": "node scripts/ops-verify-email-dns.mjs",
+    "ops:tenant": "node scripts/ops-tenant-lifecycle.mjs"
   }
 }
