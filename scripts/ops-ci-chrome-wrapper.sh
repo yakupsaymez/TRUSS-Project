@@ -52,7 +52,9 @@ fi
 exec "$CHROME_EXEC" \
   --use-gl=angle \
   --use-angle=swiftshader \
+  --enable-unsafe-swiftshader \
   --ignore-gpu-blocklist \
-  --disable-dev-shm-usage \
   --no-sandbox \
+  --disable-setuid-sandbox \
+  --disable-dev-shm-usage \
   "$@"

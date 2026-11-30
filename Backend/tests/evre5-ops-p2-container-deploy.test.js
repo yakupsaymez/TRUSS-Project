@@ -19,7 +19,7 @@ const RED_LIST_FILES = [
   'Backend/tests/evre1a-models.test.js', 'Frontend/src/dashboard/adapters/liveAdapter.js',
   'Backend/scripts/migrations.js', 'Backend/services/bakimWriteService.js',
 ];
-const OPS_P2_BOUNDED_FILES = ['ops/backup/pg-backup.sh', 'ops/deploy/deploy-with-rollback.sh', 'Backend/tests/evre5-ops-p2-container-deploy.test.js'];
+const OPS_P2_BOUNDED_FILES = ['ops/backup/pg-backup.sh', 'ops/deploy/deploy-with-rollback.sh', 'scripts/ops-ci-container-smoke.sh', 'Backend/tests/evre5-ops-p2-container-deploy.test.js'];
 const countLines = (raw) => (!raw ? 0 : raw.endsWith('\n') ? raw.split('\n').length - 1 : raw.split('\n').length);
 
 describe('EVRE 5 / V3.1-OPS — PAKET 2 (OPS-P2): Node 22 Non-Root Konteyner, GHCR, Nginx/PG16 Yığını & Otomatik Geri Alma', () => {
@@ -193,12 +193,18 @@ describe('EVRE 5 / V3.1-OPS — PAKET 2 (OPS-P2): Node 22 Non-Root Konteyner, GH
     }
   });
 
-  it('4) release.yml (GHCR), deploy.yml (staging -> production), Runbook, 0-diff kırmızı liste ve <= 225L/+x kilidi', () => {
+  it('4) release.yml (GHCR), deploy.yml, ci.yml konteyner duman kapısı, Runbook, 0-diff kırmızı liste ve <= 225L/+x kilidi', () => {
+    const ciYml = fs.readFileSync(path.join(ROOT_DIR, '.github/workflows/ci.yml'), 'utf8');
     const releaseYml = fs.readFileSync(path.join(ROOT_DIR, '.github/workflows/release.yml'), 'utf8');
     const deployYml = fs.readFileSync(path.join(ROOT_DIR, '.github/workflows/deploy.yml'), 'utf8');
+    const smokeSh = fs.readFileSync(path.join(ROOT_DIR, 'scripts/ops-ci-container-smoke.sh'), 'utf8');
     const runbook = fs.readFileSync(path.join(ROOT_DIR, 'docs/ops/PRODUCTION_RUNBOOK.md'), 'utf8');
-    assert.ok(countLines(runbook) <= 180);
-
+    assert.ok(countLines(runbook) <= 180 && countLines(smokeSh) <= 160);
+    execFileSync('bash', ['-n', path.join(ROOT_DIR, 'scripts/ops-ci-container-smoke.sh')], { cwd: ROOT_DIR });
+    assert.ok(ciYml.includes('ops-ci-container-smoke.sh') && ciYml.includes('fetch-tags: true') && ciYml.includes('FORCE_JAVASCRIPT_ACTIONS_TO_NODE24'));
+    for (const token of ['docker compose -f docker-compose.prod.yml', 'truss-ci-smoke:pr', 'truss-ci-smoke-net', 'nginx:1.27-alpine', '429', 'docker stop -t 15']) {
+      assert.ok(smokeSh.includes(token), `ops-ci-container-smoke.sh eksik kontrat: ${token}`);
+    }
     for (const token of ['verify-release-gates:', 'publish-ghcr-image:', 'needs: verify-release-gates', 'packages: write', 'ghcr.io', 'docker/setup-buildx-action@v3', 'docker/login-action@v3', '/api/health']) {
       assert.ok(releaseYml.includes(token), `release.yml eksik kontrat: ${token}`);
     }
@@ -208,12 +214,11 @@ describe('EVRE 5 / V3.1-OPS — PAKET 2 (OPS-P2): Node 22 Non-Root Konteyner, GH
     for (const token of ['DAY-2 OPS #1', 'DAY-2 OPS #2', 'DAY-2 OPS #3', 'DIŞ-KALKAN-1', 'DIŞ-KALKAN-2', 'DIŞ-KALKAN-3', 'DIŞ-KALKAN-4']) {
       assert.ok(runbook.includes(token), `PRODUCTION_RUNBOOK.md eksik bölüm: ${token}`);
     }
-
     assert.equal(execFileSync('git', ['diff', '--', ...RED_LIST_FILES], { cwd: ROOT_DIR, encoding: 'utf8' }), '');
     assert.equal(execFileSync('git', ['diff', '--cached', '--', ...RED_LIST_FILES], { cwd: ROOT_DIR, encoding: 'utf8' }), '');
     for (const rel of OPS_P2_BOUNDED_FILES) {
       const full = path.join(ROOT_DIR, rel);
-      assert.ok(countLines(fs.readFileSync(full, 'utf8')) <= 225, `${rel} > 225 satır`);
+      assert.ok(fs.existsSync(full) && countLines(fs.readFileSync(full, 'utf8')) <= 225, `${rel} > 225 satır`);
       if (rel.endsWith('.sh')) assert.ok((fs.statSync(full).mode & 0o111) !== 0, `${rel} +x değil`);
     }
   });

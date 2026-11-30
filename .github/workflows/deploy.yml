@@ -20,6 +20,9 @@ permissions:
   contents: read
   packages: read
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
 concurrency:
   group: production-deploy
   cancel-in-progress: false
@@ -34,6 +37,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Validate release tag format & rollback script syntax
         shell: bash
@@ -104,6 +110,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Execute production deployment with automatic /api/health rollback shield
         shell: bash
