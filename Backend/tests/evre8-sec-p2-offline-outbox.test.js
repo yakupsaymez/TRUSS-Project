@@ -12,7 +12,7 @@ const { resetIdempotencyStore } = require('../middlewares/idempotencyGuard');
 const { resetAllRateLimiters, stopAllRateLimiterCleanups } = require('../middlewares/rateLimiter');
 const {
   pool, startTestServer, requestJson, createTestOrg, createTestUser,
-  loginUser, takeExternalSnapshot, cleanupTestSuite,
+  loginUser, takeExternalSnapshot, purgeOrgsByIds,
 } = require('./helpers/pgTestHarness');
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -74,10 +74,10 @@ function createMockIndexedDB() {
 
 describe('EVRE 8 — PAKET 2 (SEC-P2): Şantiye/Maden IndexedDB Çevrimdışı Saha Kuyruğu', () => {
   let srv, beforeSnap, outbox, compressMod, mockIdb, tmpVaultDir, prevVaultDir;
+  const trackedOrgIds = [];
 
   before(async () => {
     await runMigrations(pool);
-    await cleanupTestSuite();
     resetIdempotencyStore();
     beforeSnap = await takeExternalSnapshot();
     prevVaultDir = process.env.DOC_VAULT_LOCAL_DIR;
@@ -98,7 +98,7 @@ describe('EVRE 8 — PAKET 2 (SEC-P2): Şantiye/Maden IndexedDB Çevrimdışı S
     if (prevVaultDir === undefined) delete process.env.DOC_VAULT_LOCAL_DIR; else process.env.DOC_VAULT_LOCAL_DIR = prevVaultDir;
     if (tmpVaultDir && fs.existsSync(tmpVaultDir)) fs.rmSync(tmpVaultDir, { recursive: true, force: true });
     if (srv) await srv.close();
-    await cleanupTestSuite();
+    await purgeOrgsByIds(trackedOrgIds);
     const afterSnap = await takeExternalSnapshot();
     await pool.end();
     assert.deepEqual(afterSnap, beforeSnap);
@@ -111,7 +111,7 @@ describe('EVRE 8 — PAKET 2 (SEC-P2): Şantiye/Maden IndexedDB Çevrimdışı S
     for (const st of [400, 401, 403, 409, 422, 429, 500, 502, 503]) assert.equal(outbox.isOfflineQueueableError({ response: { status: st } }, { onLine: false }), false);
     assert.equal(outbox.isOfflineQueueableError({ name: 'AbortError' }, { onLine: false }), false);
 
-    const org = await createTestOrg('secp2Fifo');
+    const org = await createTestOrg('secp2Fifo'); trackedOrgIds.push(org.org_id);
     const [adm, drv] = [await createTestUser({ orgId: org.org_id, role: 'SYSTEM_ADMIN', tag: 'secp2Adm' }), await createTestUser({ orgId: org.org_id, role: 'DRIVER', tag: 'secp2Drv', yetkiler: { yakit: true } })];
     const [tokAdm, tokDrv] = [(await loginUser(srv.baseUrl, adm.email)).body.token, (await loginUser(srv.baseUrl, drv.email)).body.token];
     const aracId = (await requestJson(srv.baseUrl, '/api/araclar/ekle', { method: 'POST', token: tokAdm, body: { plaka: '34 SECP 301', marka: 'Volvo', model: 'FMX 500', yil: 2025, sayac_tipi: 'KM', guncel_km: 20000 } })).body.arac.arac_id;
@@ -141,7 +141,7 @@ describe('EVRE 8 — PAKET 2 (SEC-P2): Şantiye/Maden IndexedDB Çevrimdışı S
 
   it('2) Kalıcı Idempotency-Key tekrar koruması: yanıt yolda kopsa bile X-Idempotent-Replayed ve tek satır', async () => {
     await outbox.purgeFieldOutbox();
-    const org = await createTestOrg('secp2Idem');
+    const org = await createTestOrg('secp2Idem'); trackedOrgIds.push(org.org_id);
     const adm = await createTestUser({ orgId: org.org_id, role: 'SYSTEM_ADMIN', tag: 'secp2IdemA' });
     const tokAdm = (await loginUser(srv.baseUrl, adm.email)).body.token;
     const aracId = (await requestJson(srv.baseUrl, '/api/araclar/ekle', { method: 'POST', token: tokAdm, body: { plaka: '34 SECP 302', marka: 'MAN', model: 'TGS', yil: 2024, sayac_tipi: 'KM', guncel_km: 15000 } })).body.arac.arac_id;
@@ -160,7 +160,7 @@ describe('EVRE 8 — PAKET 2 (SEC-P2): Şantiye/Maden IndexedDB Çevrimdışı S
 
   it('3) Aynı araç 422 çakışma izolasyonu ve 403 TENANT_READ_ONLY_SUSPENDED veri koruma kalkanı', async () => {
     await outbox.purgeFieldOutbox();
-    const org = await createTestOrg('secp2Conf');
+    const org = await createTestOrg('secp2Conf'); trackedOrgIds.push(org.org_id);
     const adm = await createTestUser({ orgId: org.org_id, role: 'SYSTEM_ADMIN', tag: 'secp2ConfA' });
     const tokAdm = (await loginUser(srv.baseUrl, adm.email)).body.token;
     const v1 = (await requestJson(srv.baseUrl, '/api/araclar/ekle', { method: 'POST', token: tokAdm, body: { plaka: '34 SECP 303', marka: 'Ford', model: 'Cargo', yil: 2024, sayac_tipi: 'KM', guncel_km: 30000 } })).body.arac.arac_id;

@@ -1,5 +1,5 @@
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const EXCLUDED_PATHS = ['/auth/login', '/users/login', '/auth/register', '/users/register', '/auth/logout', '/users/logout', '/auth/refresh', '/users/refresh', '/iletisim', '/geri-bildirim/vitrin', '/belgeler/local-nesne'];
+const EXCLUDED_PATHS = ['/auth/login', '/users/login', '/auth/register', '/users/register', '/auth/logout', '/users/logout', '/auth/refresh', '/users/refresh', '/step-up/', '/iletisim', '/geri-bildirim/vitrin', '/belgeler/local-nesne'];
 
 function fallbackUuid() {
   const b = new Uint8Array(16);
