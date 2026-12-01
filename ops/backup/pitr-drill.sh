@@ -74,7 +74,7 @@ run_docker_pitr_drill() {
 
   local ready=0
   for _ in $(seq 1 30); do
-    if docker exec -u postgres "$ctr_name" pg_isready -U postgres -d truss_pitr >/dev/null 2>&1; then
+    if [[ "$(docker exec -u postgres "$ctr_name" psql -h 127.0.0.1 -U postgres -d truss_pitr -Atqc "SHOW archive_mode;" 2>/dev/null | tr -d '[:space:]' || true)" == "on" ]]; then
       ready=1
       break
     fi
