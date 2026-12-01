@@ -1,34 +1,24 @@
 const pool = require('../db');
-const { tarihStr, bugunTR } = require('../utils/dateUtils');
+const { bugunTR } = require('../utils/dateUtils');
 const { araclariKilitle } = require('../utils/odometerGuard');
 const { syncVehicleMeterTx } = require('./meterSyncService');
 const { hasFinanceAccess } = require('./docVaultService');
-const { parseFuelCsv, createCsvError } = require('../utils/csvFuelParser');
-const { round2, loadAccessibleVehicles, loadUnifiedOdometerPoints, checkChronologyPoint, applyLockedVehicles } = require('../utils/csvImportDbHelpers');
+const { createCsvError } = require('../utils/csvTrHelpers');
+const { loadUnifiedOdometerPoints, checkChronologyPoint, applyLockedVehicles } = require('../utils/csvImportDbHelpers');
 const { toPosNum, evalTankOverflowRule, evalConsecutiveFillRule, evalHighConsumptionRule } = require('./fuelAnomalyRules');
 const { evaluateBatchFuelAnomalies } = require('./fuelAnomalyService');
-
-const buildSig = (aracId, tarih, litre, tutar, km) =>
-  `${aracId}|${tarih}|${Number(litre).toFixed(2)}|${Number(tutar).toFixed(2)}|${km !== null && km !== undefined && Number(km) >= 0 ? Number(km).toFixed(1) : '-1'}`;
+const { parseUttsFuelStatement } = require('./uttsFuelStatementParser');
+const {
+  normalizeDedupeMode, to2DecString, loadAccessibleVehiclesByTrPlate,
+  collectLockableVehicleIds, loadExistingFuelFingerprintsTx, partitionDedupeCandidates,
+  stripInternalFuelRows, summarizeFuelImport,
+} = require('./fuelImportDedupeShield');
 
 const cmpImportOrder = (a, b) => {
   if (a.tarih !== b.tarih) return a.tarih < b.tarih ? -1 : 1;
-  const aNull = a.km === null ? 1 : 0;
-  const bNull = b.km === null ? 1 : 0;
+  const aNull = a.km === null ? 1 : 0, bNull = b.km === null ? 1 : 0;
   if (aNull !== bNull) return aNull - bNull;
   return a.km !== null && a.km !== b.km ? a.km - b.km : a.satir_no - b.satir_no;
-};
-
-const loadExistingSignatures = async (db, aracIds, minTarih, maxTarih) => {
-  const sigs = new Set();
-  if (aracIds.length === 0) return sigs;
-  const res = await db.query(
-    `SELECT arac_id, tarih, ROUND(litre, 2)::text AS litre_r, ROUND(tutar, 2)::text AS tutar_r, COALESCE(km, -1)::numeric(12,1) AS km_key
-     FROM yakitlar WHERE arac_id = ANY($1::int[]) AND tarih >= $2::date AND tarih <= $3::date`,
-    [aracIds, minTarih, maxTarih]
-  );
-  for (const r of res.rows) sigs.add(buildSig(r.arac_id, tarihStr(r.tarih), r.litre_r, r.tutar_r, r.km_key));
-  return sigs;
 };
 
 const findPrevFuelPoint = (fuelPoints, tarih, km) => {
@@ -46,6 +36,7 @@ const formatRow = (row, durum, extra = {}, canFinance = true) => ({
   tutar: canFinance ? row.tutar : null, km: row.km, sayac: row.km,
   yakit_tipi: extra.yakit_tipi !== undefined ? extra.yakit_tipi : row.yakit_tipi,
   istasyon: row.istasyon, fatura_no: canFinance ? row.fatura_no : null, durum,
+  onizleme_durumu: extra.onizleme_durumu ?? (durum === 'gecerli' ? 'READY' : 'ERROR'),
   neden_kodu: extra.neden_kodu ?? row.neden_kodu ?? null,
   neden_mesaj: extra.neden_mesaj ?? row.neden_mesaj ?? null,
   formul_notrlendi: row.formul_notrlendi || [],
@@ -53,8 +44,7 @@ const formatRow = (row, durum, extra = {}, canFinance = true) => ({
 });
 
 const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) => {
-  const results = [];
-  const plateMatched = [];
+  const results = [], plateMatched = [];
   for (const row of parsedRows) {
     if (row.neden_kodu) { results.push(formatRow(row, 'hatali', {}, canFinance)); continue; }
     const vehicle = byPlate.get(row.plaka);
@@ -63,7 +53,7 @@ const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) =>
       continue;
     }
     if (vehicle.arsivlendi_mi) {
-      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'ARAC_ARSIVLI', neden_mesaj: 'Arşivlenmiş araca yakıt kaydı aktarılamaz.' }, canFinance));
+      results.push(formatRow(row, 'hatali', { arac_id: vehicle.arac_id, neden_kodu: 'VEHICLE_ARCHIVED', neden_mesaj: 'Arşivlenmiş araca yakıt kaydı aktarılamaz.' }, canFinance));
       continue;
     }
     if (vehicle.sayac_tipi !== 'SMH' && row.km !== null && !Number.isInteger(row.km)) {
@@ -74,49 +64,40 @@ const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) =>
     plateMatched.push({ row: { ...row, yakit_tipi: yakitTipi }, vehicle });
   }
 
-  const uniqueCandidates = [];
+  let uniqueCandidates = [];
   if (plateMatched.length > 0) {
     const aracIds = [...new Set(plateMatched.map((m) => m.vehicle.arac_id))];
+    const orgIds = [...new Set(plateMatched.map((m) => m.vehicle.org_id).filter(Boolean))];
     const tarihler = plateMatched.map((m) => m.row.tarih).sort();
-    const seen = await loadExistingSignatures(db, aracIds, tarihler[0], tarihler[tarihler.length - 1]);
-    for (const item of plateMatched) {
-      const sig = buildSig(item.vehicle.arac_id, item.row.tarih, item.row.litre, item.row.tutar, item.row.km);
-      if (seen.has(sig)) {
-        results.push(formatRow(item.row, 'mukerrer', { arac_id: item.vehicle.arac_id, neden_kodu: 'MUKERRER_KAYIT', neden_mesaj: 'Aynı araç, tarih, litre, tutar ve sayaç değerine sahip kayıt zaten mevcut.' }, canFinance));
-      } else {
-        seen.add(sig);
-        uniqueCandidates.push(item);
-      }
+    const existingSet = await loadExistingFuelFingerprintsTx(db, orgIds, aracIds, tarihler[0], tarihler[tarihler.length - 1]);
+    const part = partitionDedupeCandidates(plateMatched, existingSet);
+    uniqueCandidates = part.uniqueCandidates;
+    for (const dup of part.duplicateItems) {
+      results.push(formatRow(dup.item.row, 'mukerrer', {
+        arac_id: dup.item.vehicle.arac_id, onizleme_durumu: dup.neden_kodu,
+        neden_kodu: dup.neden_kodu, neden_mesaj: dup.neden_mesaj,
+      }, canFinance));
     }
   }
 
   const accepted = [];
   if (uniqueCandidates.length > 0) {
     const { allPoints, fuelPoints } = await loadUnifiedOdometerPoints(db, [...new Set(uniqueCandidates.map((c) => c.vehicle.arac_id))]);
-    const todayTR = bugunTR();
-    const byArac = new Map();
+    const todayTR = bugunTR(), byArac = new Map();
     for (const item of uniqueCandidates) {
       const list = byArac.get(item.vehicle.arac_id) || [];
-      list.push(item);
-      byArac.set(item.vehicle.arac_id, list);
+      list.push(item); byArac.set(item.vehicle.arac_id, list);
     }
-
     for (const [aracId, items] of byArac.entries()) {
       items.sort((a, b) => cmpImportOrder(a.row, b.row));
-      const pts = allPoints.get(aracId) || [];
-      const fPts = fuelPoints.get(aracId) || [];
-
+      const pts = allPoints.get(aracId) || [], fPts = fuelPoints.get(aracId) || [];
       for (const { row, vehicle } of items) {
         const sayacTipi = vehicle.sayac_tipi === 'SMH' ? 'SMH' : 'KM';
         if (row.km !== null) {
           const chk = checkChronologyPoint(pts, vehicle, row.tarih, row.km, todayTR);
-          if (!chk.ok) {
-            results.push(formatRow(row, 'hatali', { arac_id: aracId, neden_kodu: chk.neden_kodu, neden_mesaj: chk.neden_mesaj }, canFinance));
-            continue;
-          }
+          if (!chk.ok) { results.push(formatRow(row, 'hatali', { arac_id: aracId, neden_kodu: chk.neden_kodu, neden_mesaj: chk.neden_mesaj }, canFinance)); continue; }
           pts.push({ tarih: row.tarih, km: row.km });
         }
-
         const prevFuel = row.km !== null && row.km > 0 ? findPrevFuelPoint(fPts, row.tarih, row.km) : null;
         const uyarilar = [
           row.formul_notrlendi?.length ? { tip: 'formul_notrlendi', seviye: 'uyari', aciklama: `OWASP formül öneki nötrlendi (${row.formul_notrlendi.join(', ')}).` } : null,
@@ -127,6 +108,8 @@ const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) =>
 
         if (row.km !== null && row.km > 0) fPts.push({ tarih: row.tarih, km: row.km });
         const validRow = formatRow(row, 'gecerli', { arac_id: aracId, uyarilar }, canFinance);
+        validRow._rawLitre2Dec = row.litre2Dec || to2DecString(row.litre);
+        validRow._rawTutar2Dec = row.tutar2Dec || to2DecString(row.tutar);
         validRow._rawTutar = row.tutar;
         validRow._rawFaturaNo = row.fatura_no;
         accepted.push(validRow);
@@ -134,63 +117,81 @@ const evaluateImportRows = async (db, parsedRows, byPlate, canFinance = true) =>
       }
     }
   }
-
   accepted.sort(cmpImportOrder);
   results.sort((a, b) => a.satir_no - b.satir_no);
   return { accepted, results };
 };
 
-const summarizeRows = (results, accepted, canFinance = true) => ({
-  toplam: results.length,
-  mukerrer: results.filter((r) => r.durum === 'mukerrer').length,
-  hatali: results.filter((r) => r.durum === 'hatali').length,
-  toplam_litre: round2(accepted.reduce((s, r) => s + Number(r.litre || 0), 0)),
-  toplam_tutar: canFinance ? round2(accepted.reduce((s, r) => s + Number(r._rawTutar ?? r.tutar ?? 0), 0)) : null,
-});
-
-const stripInternal = (rows) => rows.map(({ _rawTutar, _rawFaturaNo, ...rest }) => { void _rawTutar; void _rawFaturaNo; return rest; });
-
-const previewFuelCsv = async (user, csvText) => {
+const previewFuelCsv = async (user, csvText, options = {}) => {
   const canFinance = hasFinanceAccess(user);
-  const parsedRows = parseFuelCsv(csvText);
-  const byPlate = await loadAccessibleVehicles(pool, user);
-  const { accepted, results } = await evaluateImportRows(pool, parsedRows, byPlate, canFinance);
-  return { ozet: { ...summarizeRows(results, accepted, canFinance), gecerli: accepted.length }, satirlar: stripInternal(results) };
+  const dedupeMode = normalizeDedupeMode(options.dedupeMode);
+  const { sourceProfile, detectedProfile, rows: parsedRows } = parseUttsFuelStatement(csvText, options);
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const byPlate = await loadAccessibleVehiclesByTrPlate(client, user);
+    const lockIds = collectLockableVehicleIds(parsedRows, byPlate);
+    const lockMap = lockIds.length > 0 ? new Map((await araclariKilitle(client, lockIds)).map((l) => [l.arac_id, l])) : new Map();
+    applyLockedVehicles(byPlate, lockMap);
+    const { accepted, results } = await evaluateImportRows(client, parsedRows, byPlate, canFinance);
+    await client.query('COMMIT');
+    const cleanRows = stripInternalFuelRows(results);
+    const duplicateRows = cleanRows.filter((r) => r.durum === 'mukerrer');
+    return {
+      sourceProfile, detectedProfile, dedupeMode, skippedDuplicates: duplicateRows.length, duplicateRows,
+      ozet: { ...summarizeFuelImport(results, accepted, canFinance, detectedProfile, duplicateRows.length), gecerli: accepted.length },
+      satirlar: cleanRows,
+    };
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    if (client) client.release();
+  }
 };
 
-const importFuelCsv = async (user, csvText) => {
+const importFuelCsv = async (user, csvText, options = {}) => {
   const canFinance = hasFinanceAccess(user);
-  const parsedRows = parseFuelCsv(csvText);
+  const dedupeMode = normalizeDedupeMode(options.dedupeMode);
+  const { sourceProfile, detectedProfile, rows: parsedRows } = parseUttsFuelStatement(csvText, options);
   let client, accepted = [], results = [], insertedIds = [], insertedAracIds = [], resolvedOrgId = user?.org_id || null;
 
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const byPlate = await loadAccessibleVehicles(client, user);
-    if (!resolvedOrgId) {
-      for (const v of byPlate.values()) { if (v?.org_id) { resolvedOrgId = v.org_id; break; } }
-    }
-    const lockIds = [...new Set(parsedRows.filter((r) => !r.neden_kodu && byPlate.has(r.plaka)).map((r) => byPlate.get(r.plaka).arac_id))];
+    const byPlate = await loadAccessibleVehiclesByTrPlate(client, user);
+    if (!resolvedOrgId) { for (const v of byPlate.values()) { if (v?.org_id) { resolvedOrgId = v.org_id; break; } } }
+    const lockIds = collectLockableVehicleIds(parsedRows, byPlate);
     const lockMap = lockIds.length > 0 ? new Map((await araclariKilitle(client, lockIds)).map((l) => [l.arac_id, l])) : new Map();
     applyLockedVehicles(byPlate, lockMap);
 
     ({ accepted, results } = await evaluateImportRows(client, parsedRows, byPlate, canFinance));
+    const throwValidation422 = (code, msg) => {
+      const clean = stripInternalFuelRows(results), dups = clean.filter((r) => r.durum === 'mukerrer');
+      throw createCsvError(422, code, msg, {
+        detectedProfile, skippedDuplicates: dups.length, duplicateRows: dups,
+        ozet: { ...summarizeFuelImport(results, [], canFinance, detectedProfile, dups.length), eklenen: 0, insertedCount: 0 },
+        satirlar: clean,
+      });
+    };
+    if (dedupeMode === 'reject' && results.some((r) => r.durum === 'mukerrer')) {
+      const dup = results.find((r) => r.durum === 'mukerrer');
+      throwValidation422(dup.neden_kodu, dup.neden_mesaj);
+    }
     if (accepted.length === 0 && results.some((r) => r.durum === 'hatali')) {
       const firstErr = results.find((r) => r.durum === 'hatali');
-      throw createCsvError(422, firstErr.neden_kodu || 'CSV_VALIDATION_FAILED', firstErr.neden_mesaj || 'Aktarılacak geçerli satır bulunamadı.', {
-        ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: 0 },
-        satirlar: stripInternal(results),
-      });
+      throwValidation422(firstErr.neden_kodu || 'CSV_VALIDATION_FAILED', firstErr.neden_mesaj || 'Aktarılacak geçerli satır bulunamadı.');
     }
 
     if (accepted.length > 0) {
       const ins = await client.query(
         `INSERT INTO yakitlar (arac_id, yakit_tipi, tarih, litre, tutar, km, notlar, fatura_no, olusturan_user_id)
          SELECT * FROM UNNEST($1::int[], $2::varchar[], $3::date[], $4::numeric[], $5::numeric[], $6::numeric[], $7::text[], $8::varchar[], $9::int[])
-         RETURNING yakit_id, arac_id, tarih, km`,
+         RETURNING yakit_id, arac_id`,
         [
           accepted.map((r) => r.arac_id), accepted.map((r) => r.yakit_tipi), accepted.map((r) => r.tarih),
-          accepted.map((r) => r.litre), accepted.map((r) => r._rawTutar), accepted.map((r) => r.km),
+          accepted.map((r) => r._rawLitre2Dec), accepted.map((r) => r._rawTutar2Dec), accepted.map((r) => r.km),
           accepted.map((r) => (r.istasyon ? `İstasyon: ${r.istasyon}`.slice(0, 2000) : null)),
           accepted.map((r) => r._rawFaturaNo), accepted.map(() => user.user_id || null),
         ]
@@ -223,14 +224,17 @@ const importFuelCsv = async (user, csvText) => {
 
   let yeniAnomali = 0;
   if (insertedIds.length > 0) {
-    try {
-      const res = await evaluateBatchFuelAnomalies({ aracIds: insertedAracIds, targetYakitIds: insertedIds, minTarih: accepted[0].tarih });
-      yeniAnomali = res.yeni_anomali || 0;
-    } catch (anomErr) {
-      console.error('Toplu yakıt anomali değerlendirme hatası:', anomErr);
-    }
+    try { yeniAnomali = (await evaluateBatchFuelAnomalies({ aracIds: insertedAracIds, targetYakitIds: insertedIds, minTarih: accepted[0].tarih })).yeni_anomali || 0; }
+    catch (anomErr) { console.error('Toplu yakıt anomali değerlendirme hatası:', anomErr); }
   }
-  return { org_id: resolvedOrgId, ozet: { ...summarizeRows(results, accepted, canFinance), eklenen: accepted.length, yeni_anomali: yeniAnomali }, satirlar: stripInternal(results) };
+  const cleanRows = stripInternalFuelRows(results);
+  const duplicateRows = cleanRows.filter((r) => r.durum === 'mukerrer');
+  return {
+    org_id: resolvedOrgId, sourceProfile, detectedProfile, dedupeMode,
+    insertedCount: accepted.length, skippedDuplicates: duplicateRows.length, duplicateRows,
+    ozet: { ...summarizeFuelImport(results, accepted, canFinance, detectedProfile, duplicateRows.length), eklenen: accepted.length, insertedCount: accepted.length, yeni_anomali: yeniAnomali },
+    satirlar: cleanRows,
+  };
 };
 
 module.exports = { previewFuelCsv, importFuelCsv };

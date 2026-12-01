@@ -13,9 +13,17 @@ const ROW_LABEL = {
   hatali: 'HATALI',
 };
 
+const PROFILE_LABELS = {
+  UTTS_GIB: 'UTTS (GİB / TTB)',
+  OPET_OTOBIL: 'OPET OTOBİL',
+  PO_AUTOMATIC: 'PETROL OFİSİ AUTOMATIC',
+  SHELL_TTS: 'SHELL TTS',
+  TRUSS_CANONICAL: 'TRUSS STANDART CSV',
+};
+
 /**
- * KARAR-3 Sunucu Önizleme Tablosu (.fig / dx-table--dense).
- * Hem YAKIT (7 sütun) hem BAKIM (toplu) sunucu doğrulama yanıtını çizer.
+ * KARAR-3 & B2B-P1 Sunucu Önizleme Tablosu (.fig / dx-table--dense).
+ * Hem YAKIT (UTTS / 4 Dağıtıcı / 7 Sütun) hem BAKIM (toplu) sunucu doğrulama yanıtını çizer.
  */
 export default function LedgerImportPreview({ mode, preview, errorOut }) {
   if (errorOut && !preview) {
@@ -32,8 +40,8 @@ export default function LedgerImportPreview({ mode, preview, errorOut }) {
   if (!preview) {
     return (
       <p className="dx-hint">
-        <b>Adım 1 (Sunucu Önizleme):</b> <code>YAKIT</code> veya <code>BAKIM</code> modunu seçip Türkçe/standart başlıklı CSV yükleyin.
-        Hücre <code>=</code> <code>+</code> <code>-</code> <code>@</code> <code>TAB</code> <code>CR</code> ile başlıyorsa OWASP kalkanıyla nötrlenir; karşı tür satırlar <code>TUR_UYUSMAZLIGI</code> ile yakalanır ve asla sessizce yutulmaz.
+        <b>Adım 1 (Sunucu Önizleme):</b> <code>YAKIT</code> modunda <code>UTTS</code>, <code>Opet Otobil</code>, <code>Petrol Ofisi AutoMatic</code>, <code>Shell TTS</code> veya standart CSV yükleyin.
+        Hücre <code>=</code> <code>+</code> <code>-</code> <code>@</code> <code>TAB</code> <code>CR</code> ile başlıyorsa OWASP kalkanıyla nötrlenir; mükerrer ikmaller (<code>ALREADY_IMPORTED</code> / <code>DUPLICATE_IN_BATCH</code>) güvenle atlanır.
       </p>
     );
   }
@@ -41,15 +49,22 @@ export default function LedgerImportPreview({ mode, preview, errorOut }) {
   const ozet = preview.ozet || {};
   const rows = Array.isArray(preview.satirlar) ? preview.satirlar : [];
   const gecerliCount = ozet.gecerli ?? ozet.eklenen ?? 0;
+  const skippedCount = preview.skippedDuplicates ?? ozet.skippedDuplicates ?? ozet.mukerrer ?? 0;
+  const detectedProfile = mode === 'YAKIT' ? (preview.detectedProfile || ozet.detectedProfile || null) : null;
 
   return (
     <div className="dx-stack" data-testid="ledger-preview-panel">
       <p className="dx-imp__sum">
+        {detectedProfile && (
+          <span data-testid="ledger-detected-profile" data-profile={detectedProfile}>
+            PROFİL <Tag tone="ok">{PROFILE_LABELS[detectedProfile] || detectedProfile}</Tag>
+          </span>
+        )}
         <span>
           GEÇERLİ <b>{gecerliCount}</b>
         </span>
-        <span>
-          MÜKERRER <b className="is-amb">{ozet.mukerrer ?? 0}</b>
+        <span data-testid="ledger-skipped-duplicates">
+          ATLANACAK MÜKERRER <b className="is-amb">{skippedCount}</b>
         </span>
         <span>
           HATALI <b className="is-sig">{ozet.hatali ?? 0}</b>
@@ -73,7 +88,7 @@ export default function LedgerImportPreview({ mode, preview, errorOut }) {
               <th>#</th>
               <th>Plaka</th>
               <th>Tarih</th>
-              <th>{mode === 'BAKIM' ? 'Bakım / Servis' : 'İstasyon'}</th>
+              <th>{mode === 'BAKIM' ? 'Bakım / Servis' : 'İstasyon · UTTS'}</th>
               <th className="c-num">{mode === 'BAKIM' ? 'Sayaç' : 'Litre · Sayaç'}</th>
               <th className="c-num">Tutar</th>
               <th>Fatura / Fiş</th>
@@ -89,7 +104,7 @@ export default function LedgerImportPreview({ mode, preview, errorOut }) {
                 : r.istasyon || r.yakit_tipi || '—';
               const qtyMeter = mode === 'BAKIM'
                 ? (r.sayac != null ? nf(r.sayac) : '—')
-                : `${r.litre != null ? `${nf(r.litre, 1)} L` : '—'}${r.km != null ? ` · ${nf(r.km)}` : ''}`;
+                : `${r.litre != null ? `${nf(r.litre, 2)} L` : '—'}${r.km != null ? ` · ${nf(r.km)}` : ''}`;
               return (
                 <tr key={`${r.satir_no}-${r.plaka_ham || r.plaka}`} className={r.durum === 'hatali' ? 'is-sig' : ''}>
                   <td className="c-mono">L{String(r.satir_no).padStart(2, '0')}</td>

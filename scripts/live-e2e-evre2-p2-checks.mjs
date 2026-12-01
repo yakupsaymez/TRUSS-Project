@@ -37,7 +37,7 @@ export async function runEvre2P2Checks({ browser, feOrigin, pool, resetAllRateLi
   const tmpPdfPath = path.join(os.tmpdir(), `e2p2-yakit-fisi-${Date.now()}.pdf`);
   fs.writeFileSync(tmpPdfPath, '%PDF-1.4\ne2p2-live-fuel-receipt\n%%EOF\n');
 
-  const kmVeh = (await pool.query("SELECT arac_id, guncel_km FROM araclar WHERE plaka = '35 TRS 404'")).rows[0];
+  const kmVeh = (await pool.query("SELECT arac_id, org_id, guncel_km FROM araclar WHERE plaka = '35 TRS 404'")).rows[0];
   const smhVeh = (await pool.query("SELECT arac_id, guncel_calisma_saati FROM araclar WHERE plaka = '55 TRS 602'")).rows[0];
   const anomSnap = (await pool.query('SELECT anomali_id, durum, inceleyen_user_id, inceleme_notu, inceleme_tarihi FROM yakit_anomalileri')).rows;
   const existingFuelMaxId = Number((await pool.query('SELECT COALESCE(MAX(yakit_id), 0)::int AS m FROM yakitlar')).rows[0].m);
@@ -146,7 +146,7 @@ export async function runEvre2P2Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="btn-scan-anomalies-90d"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-scan-anomalies-90d"]').click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('[data-testid="anomaly-scan-banner"]')?.textContent.includes('ANOMALI_TARAMASI')`);
-    const openBefore = Number((await pool.query("SELECT COUNT(*)::int AS c FROM yakit_anomalileri WHERE org_id = 1 AND durum = 'acik'")).rows[0].c);
+    const openBefore = Number((await pool.query("SELECT COUNT(*)::int AS c FROM yakit_anomalileri WHERE org_id = $1 AND durum = 'acik'", [kmVeh.org_id])).rows[0].c);
     await mgrTab.waitFor(`Number(document.querySelector('.dx-susp__h b')?.textContent || '-1') === ${openBefore}`);
     assert.ok(openBefore >= 1);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-review-anomaly"]').click(); return true; })()`);
