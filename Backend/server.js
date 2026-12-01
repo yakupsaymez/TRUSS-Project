@@ -32,6 +32,7 @@ const isEmriRoutes = require('./routes/isEmriRoutes');
 const belgeRoutes = require('./routes/belgeRoutes');
 const zimmetRoutes = require('./routes/zimmetRoutes');
 const geriBildirimRoutes = require('./routes/geriBildirimRoutes');
+const telematicsRoutes = require('./routes/telematicsRoutes');
 
 getJwtSecret();
 
@@ -77,12 +78,20 @@ function createApp({
   }));
 
   const defaultJsonParser = express.json({ limit: '100kb' });
+  const telematicsIngestJsonParser = express.json({ limit: '1mb' });
   app.use((req, res, next) => {
     if (
       req.originalUrl
-      && (/^\/api\/(?:yakitlar|bakimlar)\/toplu(?:-|$|\?)/.test(req.originalUrl) || req.originalUrl.startsWith('/api/belgeler/local-nesne'))
+      && (
+        /^\/api\/(?:yakitlar|bakimlar)\/toplu(?:-|$|\?)/.test(req.originalUrl)
+        || req.originalUrl.startsWith('/api/belgeler/local-nesne')
+        || /^\/api\/telematik\/webhook(?:\/|$|\?)/.test(req.originalUrl)
+      )
     ) {
       return next();
+    }
+    if (req.originalUrl && /^\/api\/telematik\/ingest(?:\/|$|\?)/.test(req.originalUrl)) {
+      return telematicsIngestJsonParser(req, res, next);
     }
     return defaultJsonParser(req, res, next);
   });
@@ -140,6 +149,7 @@ function createApp({
   app.use('/api/belgeler', belgeRoutes);
   app.use('/api/zimmetler', zimmetRoutes);
   app.use('/api/geri-bildirim', geriBildirimRoutes);
+  app.use('/api/telematik', telematicsRoutes);
 
   app.use('/api', apiNotFoundHandler);
 
