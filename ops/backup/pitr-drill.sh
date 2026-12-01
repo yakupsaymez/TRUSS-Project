@@ -10,6 +10,13 @@ PG_DRILL_IMAGE="${PG_DRILL_IMAGE:-postgres:16-alpine}"
 SCHEMA_SQL="$ROOT_DIR/Backend/database.sql"
 PGBACKREST_CONF="$ROOT_DIR/ops/backup/pgbackrest.conf.example"
 PROD_COMPOSE="$ROOT_DIR/docker-compose.prod.yml"
+DRILL_TMP_DIR=""
+DRILL_CTR_NAME=""
+
+cleanup_drill() {
+  [[ -n "${DRILL_CTR_NAME:-}" ]] && docker rm -f "$DRILL_CTR_NAME" >/dev/null 2>&1 || true
+  [[ -n "${DRILL_TMP_DIR:-}" ]] && rm -rf "$DRILL_TMP_DIR" >/dev/null 2>&1 || true
+}
 
 log() {
   printf '[pitr-drill %s] %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"
@@ -42,15 +49,10 @@ run_docker_pitr_drill() {
   command -v docker >/dev/null 2>&1 || { echo "[pitr-drill] FAIL: docker CLI not found" >&2; exit 1; }
   docker info >/dev/null 2>&1 || { echo "[pitr-drill] FAIL: docker daemon is not reachable" >&2; exit 1; }
 
-  local tmp_dir ctr_name
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/truss-pitr-drill.XXXXXX")"
-  ctr_name="truss-pitr-pg16-$$"
-
-  cleanup() {
-    docker rm -f "$ctr_name" >/dev/null 2>&1 || true
-    rm -rf "$tmp_dir" >/dev/null 2>&1 || true
-  }
-  trap cleanup EXIT INT TERM
+  DRILL_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/truss-pitr-drill.XXXXXX")"
+  DRILL_CTR_NAME="truss-pitr-pg16-$$"
+  local ctr_name="$DRILL_CTR_NAME"
+  trap cleanup_drill EXIT INT TERM
 
   log "1/4 Booting isolated $PG_DRILL_IMAGE with continuous WAL archiving..."
   docker run -d --name "$ctr_name" \
