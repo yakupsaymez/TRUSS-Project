@@ -10,6 +10,10 @@ const WHITELISTED_SESSION_POST_PATHS = new Set([
   '/api/users/logout',
   '/api/auth/refresh',
   '/api/users/refresh',
+  '/api/auth/step-up/challenge',
+  '/api/users/step-up/challenge',
+  '/api/auth/step-up/verify',
+  '/api/users/step-up/verify',
 ]);
 
 const WHITELISTED_KVKK_DELETE_PATHS = new Set([

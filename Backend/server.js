@@ -72,7 +72,7 @@ function createApp({
   app.use(cors({
     origin: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5173'],
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Request-Id', 'Idempotency-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Request-Id', 'Idempotency-Key', 'X-Step-Up-Token'],
     exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition', 'X-Total-Count', 'X-Idempotent-Replayed'],
   }));
 

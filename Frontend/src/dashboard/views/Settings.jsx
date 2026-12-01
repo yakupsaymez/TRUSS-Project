@@ -157,7 +157,12 @@ export default function Settings() {
           </form>
         </Panel>
         <div className="dx-stack">
-          <Panel code="SET.02" title="Parola & Oturum Güvenliği" sub="PUT /api/users/settings/password · token_version++">
+          <Panel
+            code="SET.02"
+            title="Parola & Oturum Güvenliği"
+            sub="PUT /api/users/settings/password · token_version++"
+            actions={isSystemAdmin ? <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => window.dispatchEvent(new CustomEvent('truss:step-up-open', { detail: { scope: 'manual.elevate' } }))} data-testid="stepup-open-trigger">2FA OTURUM YÜKSELT</button> : null}
+          >
             <form className="dx-woform" onSubmit={savePassword} noValidate>
               <Field label="mevcut_sifre"><input type="password" value={pwd.mevcut_sifre} autoComplete="current-password" onChange={(e) => setPwd((x) => ({ ...x, mevcut_sifre: e.target.value }))} /></Field>
               <Field label="yeni_sifre (en az 6 krk)"><input type="password" value={pwd.yeni_sifre} autoComplete="new-password" onChange={(e) => setPwd((x) => ({ ...x, yeni_sifre: e.target.value }))} /></Field>

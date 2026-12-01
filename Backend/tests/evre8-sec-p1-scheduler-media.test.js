@@ -17,7 +17,7 @@ const { resetTelemetryRateLimit } = require('../services/opsTelemetryService');
 const { resetAllRateLimiters, stopAllRateLimiterCleanups } = require('../middlewares/rateLimiter');
 const {
   pool, startTestServer, requestJson, createTestOrg, createTestUser,
-  loginUser, takeExternalSnapshot, cleanupTestSuite,
+  loginUser, takeExternalSnapshot, purgeOrgsByIds,
 } = require('./helpers/pgTestHarness');
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -49,11 +49,11 @@ const startCollector = () => new Promise((resolve) => {
 
 describe('EVRE 8 — PAKET 1 (SEC-P1): notificationScheduler Dekompozisyonu & Mobil 3G Saha Fotoğraf Kalkanı', () => {
   let srv, beforeSnap, maxNotifIdBefore = 0, tmpVaultDir, prevVaultDir;
+  const trackedOrgIds = [];
 
   before(async () => {
     await runMigrations(pool);
-    await cleanupTestSuite();
-    maxNotifIdBefore = Number((await pool.query('SELECT COALESCE(MAX(bildirim_id), 0)::int AS m FROM bildirim_olaylari')).rows[0].m);
+    maxNotifIdBefore = Number((await pool.query('SELECT COALESCE(MAX(bildirim_id), 0)::int AS m FROM bildirim_olaylari WHERE org_id IN (1, 2) OR org_id IS NULL')).rows[0].m);
     beforeSnap = await takeExternalSnapshot();
     prevVaultDir = process.env.DOC_VAULT_LOCAL_DIR;
     tmpVaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'truss-secp1-vault-'));
@@ -62,15 +62,12 @@ describe('EVRE 8 — PAKET 1 (SEC-P1): notificationScheduler Dekompozisyonu & Mo
   });
 
   after(async () => {
-    resetTelemetryRateLimit();
-    resetAllRateLimiters();
-    stopAllRateLimiterCleanups();
-    if (prevVaultDir === undefined) delete process.env.DOC_VAULT_LOCAL_DIR;
-    else process.env.DOC_VAULT_LOCAL_DIR = prevVaultDir;
+    resetTelemetryRateLimit(); resetAllRateLimiters(); stopAllRateLimiterCleanups();
+    if (prevVaultDir === undefined) delete process.env.DOC_VAULT_LOCAL_DIR; else process.env.DOC_VAULT_LOCAL_DIR = prevVaultDir;
     if (tmpVaultDir && fs.existsSync(tmpVaultDir)) fs.rmSync(tmpVaultDir, { recursive: true, force: true });
     if (srv) await srv.close();
-    await pool.query('DELETE FROM bildirim_olaylari WHERE bildirim_id > $1', [maxNotifIdBefore]);
-    await cleanupTestSuite();
+    await pool.query('DELETE FROM bildirim_olaylari WHERE bildirim_id > $1 AND (org_id IN (1, 2) OR org_id IS NULL)', [maxNotifIdBefore]);
+    await purgeOrgsByIds(trackedOrgIds);
     const afterSnap = await takeExternalSnapshot();
     await pool.end();
     assert.deepEqual(afterSnap, beforeSnap);
@@ -108,6 +105,7 @@ describe('EVRE 8 — PAKET 1 (SEC-P1): notificationScheduler Dekompozisyonu & Mo
     const [poolA, poolB] = [new Pool(connCfg), new Pool(connCfg)];
     try {
       const [orgA, orgB] = [await createTestOrg('secp1A'), await createTestOrg('secp1B')];
+      trackedOrgIds.push(orgA.org_id, orgB.org_id);
       const pwHash = await bcrypt.hash('SecP1Test!99', 4), sfx = Date.now(), mtx = JSON.stringify(DEFAULT_NOTIFICATION_MATRIX);
       const mgrA = (await pool.query(`INSERT INTO users (ad_soyad, email, sifre, org_id, role, aktif_mi, email_bildirim_aktif, bildirim_tercihleri) VALUES ('SecP1 MgrA', $1, $2, $3, 'FLEET_MANAGER', TRUE, TRUE, $4::jsonb) RETURNING *`, [`mgr.a.${sfx}@orga-kurumsal.com.tr`, pwHash, orgA.org_id, mtx])).rows[0];
       const mgrB = (await pool.query(`INSERT INTO users (ad_soyad, email, sifre, org_id, role, aktif_mi, email_bildirim_aktif, bildirim_tercihleri) VALUES ('SecP1 MgrB', $1, $2, $3, 'SYSTEM_ADMIN', TRUE, TRUE, $4::jsonb) RETURNING *`, [`mgr.b.${sfx}@orgb-kurumsal.com.tr`, pwHash, orgB.org_id, mtx])).rows[0];
@@ -184,6 +182,7 @@ describe('EVRE 8 — PAKET 1 (SEC-P1): notificationScheduler Dekompozisyonu & Mo
     assert.equal(closedBmp, true);
 
     const org = await createTestOrg('secp1Up');
+    trackedOrgIds.push(org.org_id);
     const admin = await createTestUser({ orgId: org.org_id, role: 'SYSTEM_ADMIN', tag: 'secp1Adm' });
     const drv = await createTestUser({ orgId: org.org_id, role: 'DRIVER', tag: 'secp1Drv', yetkiler: { yakit: true } });
     const [tokAdm, tokDrv] = [(await loginUser(srv.baseUrl, admin.email)).body.token, (await loginUser(srv.baseUrl, drv.email)).body.token];

@@ -38,6 +38,7 @@ const clearStorage = () => {
     localStorage.removeItem('truss_outbox_count');
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem('X-Step-Up-Token');
     globalThis.indexedDB?.deleteDatabase?.('truss_field_outbox_v1');
   } catch {
     /* storage unavailable */
@@ -53,7 +54,7 @@ const useAuthStore = create((set, get) => ({
   setSession: (token, user) => {
     const prev = get().user;
     if (prev && (prev.org_id !== user?.org_id || prev.user_id !== user?.user_id)) {
-      try { localStorage.removeItem('truss_outbox_count'); globalThis.indexedDB?.deleteDatabase?.('truss_field_outbox_v1'); } catch { /* ignore */ }
+      try { localStorage.removeItem('truss_outbox_count'); sessionStorage.removeItem('X-Step-Up-Token'); globalThis.indexedDB?.deleteDatabase?.('truss_field_outbox_v1'); } catch { /* ignore */ }
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('truss:session-cleared', { detail: { reason: 'tenant-switch' } }));
     }
     localStorage.setItem(TOKEN_KEY, token);

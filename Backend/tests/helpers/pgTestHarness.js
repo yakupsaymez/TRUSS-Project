@@ -81,7 +81,7 @@ async function takeExternalSnapshot() {
   const hasMeterReadings = Boolean((await pool.query(`SELECT to_regclass('public.sayac_okumalari') AS t`)).rows[0]?.t);
   return {
     organizations: await q(`SELECT COUNT(*)::int AS c FROM organizations WHERE unvan NOT LIKE '${TEST_ORG_PREFIX}%'`),
-    users: await q(`SELECT COUNT(*)::int AS c FROM users WHERE email NOT LIKE '%${TEST_EMAIL_SUFFIX}'`),
+    users: await q(`SELECT COUNT(*)::int AS c FROM users WHERE email NOT LIKE '%${TEST_EMAIL_SUFFIX}' AND (org_id IS NULL OR org_id NOT IN (${testOrgSub}))`),
     araclar_1_2: await q(`SELECT COUNT(*)::int AS c FROM araclar WHERE org_id IN (1, 2)`),
     araclar_ext: await q(`SELECT COUNT(*)::int AS c FROM araclar WHERE arac_id NOT IN (${testAracSub})`),
     yakitlar_ext: await q(`SELECT COUNT(*)::int AS c FROM yakitlar WHERE arac_id NOT IN (${testAracSub})`),
@@ -91,7 +91,7 @@ async function takeExternalSnapshot() {
     belge_kasasi_ext: hasBelge ? await q(`SELECT COUNT(*)::int AS c FROM belge_kasasi WHERE arac_id NOT IN (${testAracSub})`) : 0,
     zimmet_muayeneleri_ext: hasHandover ? await q(`SELECT COUNT(*)::int AS c FROM zimmet_muayeneleri WHERE arac_id NOT IN (${testAracSub})`) : 0,
     sayac_okumalari_ext: hasMeterReadings ? await q(`SELECT COUNT(*)::int AS c FROM sayac_okumalari WHERE arac_id NOT IN (${testAracSub})`) : 0,
-    denetim_ext: await q(`SELECT COUNT(*)::int AS c FROM denetim_kayitlari WHERE COALESCE(kullanici_eposta, '') NOT LIKE '%${TEST_EMAIL_SUFFIX}'`),
+    denetim_ext: await q(`SELECT COUNT(*)::int AS c FROM denetim_kayitlari WHERE COALESCE(kullanici_eposta, '') NOT LIKE '%${TEST_EMAIL_SUFFIX}' AND (org_id IS NULL OR org_id NOT IN (${testOrgSub}))`),
   };
 }
 
@@ -148,6 +148,40 @@ async function cleanupTestSuite() {
   }
 }
 
+async function purgeOrgsByIds(rawOrgIds = []) {
+  const orgIds = [...new Set(rawOrgIds.map(Number).filter((n) => Number.isInteger(n) && n > 2))];
+  if (!orgIds.length) return;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const userIds = (await client.query('SELECT user_id FROM users WHERE org_id = ANY($1::int[])', [orgIds])).rows.map((r) => r.user_id);
+    const aracIds = (await client.query('SELECT arac_id FROM araclar WHERE org_id = ANY($1::int[])', [orgIds])).rows.map((r) => r.arac_id);
+    for (const [sql, params] of [
+      ['DELETE FROM zimmet_muayeneleri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [aracIds, orgIds]],
+      ['DELETE FROM arac_sofor_atamalari WHERE arac_id = ANY($1::int[]) OR sofor_user_id = ANY($2::int[])', [aracIds, userIds]],
+      ['DELETE FROM belge_kasasi WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [aracIds, orgIds]],
+      ['DELETE FROM yakit_anomalileri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [aracIds, orgIds]],
+      ['DELETE FROM sayac_okumalari WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[]) OR okuyan_user_id = ANY($3::int[])', [aracIds, orgIds, userIds]],
+      ['DELETE FROM yakitlar WHERE arac_id = ANY($1::int[])', [aracIds]],
+      ['DELETE FROM bakimlar WHERE arac_id = ANY($1::int[])', [aracIds]],
+      ['DELETE FROM is_emirleri WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [aracIds, orgIds]],
+      ['DELETE FROM parca_takip WHERE arac_id = ANY($1::int[])', [aracIds]],
+      ['DELETE FROM bildirim_olaylari WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[]) OR arac_id = ANY($3::int[])', [userIds, orgIds, aracIds]],
+      ["DELETE FROM denetim_kayitlari WHERE org_id = ANY($1::int[]) OR user_id = ANY($2::int[]) OR (varlik_tipi = 'organizations' AND varlik_id = ANY($1::int[]))", [orgIds, userIds]],
+      ['DELETE FROM geri_bildirimler WHERE org_id = ANY($1::int[]) OR user_id = ANY($2::int[])', [orgIds, userIds]],
+      ['DELETE FROM araclar WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [aracIds, orgIds]],
+      ['DELETE FROM users WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[])', [userIds, orgIds]],
+      ['DELETE FROM organizations WHERE org_id = ANY($1::int[])', [orgIds]],
+    ]) await client.query(sql, params);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => null);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   pool,
   startTestServer,
@@ -157,5 +191,6 @@ module.exports = {
   loginUser,
   takeExternalSnapshot,
   cleanupTestSuite,
+  purgeOrgsByIds,
   resetAllRateLimiters,
 };

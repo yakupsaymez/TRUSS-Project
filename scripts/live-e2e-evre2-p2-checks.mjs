@@ -146,8 +146,8 @@ export async function runEvre2P2Checks({ browser, feOrigin, pool, resetAllRateLi
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="btn-scan-anomalies-90d"]'))`);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-scan-anomalies-90d"]').click(); return true; })()`);
     await mgrTab.waitFor(`document.querySelector('[data-testid="anomaly-scan-banner"]')?.textContent.includes('ANOMALI_TARAMASI')`);
-
-    const openBefore = await mgrTab.evalJs(`Number(document.querySelector('.dx-susp__h b')?.textContent || '0')`);
+    const openBefore = Number((await pool.query("SELECT COUNT(*)::int AS c FROM yakit_anomalileri WHERE org_id = 1 AND durum = 'acik'")).rows[0].c);
+    await mgrTab.waitFor(`Number(document.querySelector('.dx-susp__h b')?.textContent || '-1') === ${openBefore}`);
     assert.ok(openBefore >= 1);
     await mgrTab.evalJs(`(() => { document.querySelector('[data-testid="btn-review-anomaly"]').click(); return true; })()`);
     await mgrTab.waitFor(`Boolean(document.querySelector('[data-testid="drawer-anomaly-review"]'))`);
