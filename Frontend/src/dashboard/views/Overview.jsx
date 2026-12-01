@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Money, Delta, Locked } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
@@ -13,6 +13,7 @@ import Spark from '../charts/Spark.jsx';
 import ReadinessPulse from '../charts/ReadinessPulse.jsx';
 
 const LazyDriverFieldCockpit = lazy(() => import('./overview/DriverFieldCockpit.jsx'));
+const LazyCustodyLookupDrawer = lazy(() => import('../components/drawers/CustodyLookupDrawer.jsx'));
 
 /** /app — Genel Bakış & Analitik (DRIVER rolünde ADD-24 Saha Kokpiti). */
 export default function Overview() {
@@ -28,8 +29,24 @@ export default function Overview() {
 }
 
 function ManagerOverview() {
-  const { role, finance, openTickets } = useDash();
+  const { role, finance, openTickets, toast } = useDash();
+  const [custodyOpen, setCustodyOpen] = useState(false);
+  const [isgCsvBusy, setIsgCsvBusy] = useState(false);
   const S = useStore((s) => s);
+  const canOpsIsg = role.rol === 'SYSTEM_ADMIN' || (role.rol === 'FLEET_MANAGER' && !(role.yetkiler?.envanter === false && role.yetkiler?.zimmet === false));
+
+  const handleExportIsgMatrix = async () => {
+    if (isgCsvBusy || !canOpsIsg) return;
+    setIsgCsvBusy(true);
+    try {
+      const { downloadFleetIsgCsv } = await import('../components/drawers/custodyIsgClient.js');
+      toast(await downloadFleetIsgCsv());
+    } catch (err) {
+      toast({ status: err?.status || 500, code: err?.code || 'ISG_CSV_ERROR', message: err?.message || 'Filo İSG matrisi indirilemedi.' });
+    } finally {
+      setIsgCsvBusy(false);
+    }
+  };
   const assets = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
   const live = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
   const docs = useMemo(() => complianceDocs(S.belgeler, live, S.drivers, S.today), [S.belgeler, live, S.drivers, S.today]);
@@ -125,13 +142,34 @@ function ManagerOverview() {
         <FuelCorridor assets={live} today={S.today} />
       </Panel>
       <div className="dx-grid2">
-        <Panel code="INS.03A" title="Yasal Uyumluluk Ufku" sub="Muayene · Trafik Sigortası · Kasko · Sürücü Belgeleri · UTC+3">
+        <Panel
+          code="INS.03A"
+          title="Yasal Uyumluluk Ufku"
+          sub="Muayene · Trafik Sigortası · Kasko · Sürücü Belgeleri · UTC+3"
+          actions={
+            canOpsIsg ? (
+              <div className="dx-ph__a">
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={isgCsvBusy} onClick={handleExportIsgMatrix} data-testid="reports-isg-csv-btn">
+                  {isgCsvBusy ? 'İNDİRİLİYOR…' : 'FİLO İSG MATRİSİ (.CSV)'}
+                </button>
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setCustodyOpen(true)} data-testid="reports-custody-lookup-btn">
+                  CEZA / HGS ZİMMET SORGULA
+                </button>
+              </div>
+            ) : null
+          }
+        >
           <ComplianceHorizon docs={docs} workOrders={S.is_emirleri} today={S.today} />
         </Panel>
         <Panel code="INS.03B" title="Parça Aşınma Mikrometresi" sub="parca_takip · araç üzerindeki ömür · kalan_km / kalan_smh">
           <WearMicrometer parts={parts} limit={10} />
         </Panel>
       </div>
+      {custodyOpen && canOpsIsg && (
+        <Suspense fallback={null}>
+          <LazyCustodyLookupDrawer open={custodyOpen} onClose={() => setCustodyOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ const {
 } = require('./arac/aracHandlers');
 const { deleteArac, archiveArac, restoreArac } = require('./arac/aracArchiveHandlers');
 const { createAracSayacOkuma, getAracSayacGecmisi } = require('../controllers/aracSayacController');
+const { getVehicleIsgDossier } = require('../controllers/isgCustodyController');
 
 const router = express.Router();
 const requireEnvanterMgr = [authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('envanter')];
@@ -19,7 +20,8 @@ router.post('/ekle', ...requireEnvanterMgr, createArac);
 // ARAÇLARI LİSTELE (RBAC Filtreli: SYSTEM_ADMIN, FLEET_MANAGER, DRIVER)
 router.get('/', authMiddleware, listAraclar);
 
-// ARAÇ SAYAÇ OKUMASI & SAYAÇ TARİHÇESİ (SYSTEM_ADMIN, FLEET_MANAGER ve aktif zimmetli DRIVER)
+// ARAÇ SAYAÇ OKUMASI, SAYAÇ TARİHÇESİ & ŞANTİYE İSG UYGUNLUK DOSYASI
+router.get('/:id/isg-dosyasi', authMiddleware, getVehicleIsgDossier);
 router.post('/:id/sayac', authMiddleware, createAracSayacOkuma);
 router.get('/:id/sayac-gecmisi', authMiddleware, getAracSayacGecmisi);
 
