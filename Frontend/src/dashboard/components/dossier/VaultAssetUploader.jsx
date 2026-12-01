@@ -26,13 +26,15 @@ export default function VaultAssetUploader({ aracNumId, plaka, onUploaded }) {
     if (!file || busy) return;
     setBusy(true);
     try {
-      const rawName = String(file.name || 'belge.pdf').trim();
+      const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
+      const readyFile = await compressFieldImage(file);
+      const rawName = String(readyFile.name || file.name || 'belge.pdf').trim();
       const taggedName = rawName.startsWith('[') ? rawName.slice(0, 180) : `[${docTag}] ${rawName}`.slice(0, 180);
       const r = await uploadAndBindVaultDocument({
         aracNumId,
         varlikTipi: 'arac',
         varlikId: aracNumId,
-        file,
+        file: readyFile,
         orijinalAd: taggedName,
       });
       toast(r);

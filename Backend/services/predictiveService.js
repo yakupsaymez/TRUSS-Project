@@ -67,7 +67,8 @@ const fetchPredictiveCandidates = async (options = {}) => {
     ORDER BY a.arac_id ASC
   `;
 
-  const result = await pool.query(query, accessFilter.params || []);
+  const db = options.db || pool;
+  const result = await db.query(query, accessFilter.params || []);
   return result.rows;
 };
 

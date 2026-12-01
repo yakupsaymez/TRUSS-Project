@@ -109,11 +109,13 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
     if (!file || busy) return;
     setBusy(true);
     try {
+      const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
+      const readyFile = await compressFieldImage(file);
       const r = await uploadAndBindVaultDocument({
         aracNumId: a.arac_id,
         varlikTipi,
         varlikId: effectiveVarlikId,
-        file,
+        file: readyFile,
       });
       toast(r);
       if (r.ok) {
