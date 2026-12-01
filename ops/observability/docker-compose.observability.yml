@@ -1,0 +1,151 @@
+# TRUSS V3.4-OPS (EVRE 7 / GL-P1) — Ankara Self-Hosted Observability Node (2 vCPU / 4 GB RAM)
+# KVKK Md. 9 Yol-A: Loopback-only ports (127.0.0.1); total mem_limit = 3264m
+
+name: truss-ankara-obs
+
+services:
+  obs-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${OBS_DB_USER:?OBS_DB_USER is required}
+      POSTGRES_PASSWORD: ${OBS_DB_PASSWORD:?OBS_DB_PASSWORD is required}
+      POSTGRES_DB: ${OBS_DB_NAME:?OBS_DB_NAME is required}
+      TZ: Europe/Istanbul
+    volumes:
+      - obs_pgdata:/var/lib/postgresql/data
+    networks:
+      - obs_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  obs-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 320m
+    security_opt:
+      - no-new-privileges:true
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - obs_redisdata:/data
+    networks:
+      - obs_internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  glitchtip-web:
+    image: glitchtip/glitchtip:v4.1
+    restart: unless-stopped
+    mem_limit: 1024m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      obs-db: { condition: service_healthy }
+      obs-redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${GLITCHTIP_LOCAL_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgresql://${OBS_DB_USER}:${OBS_DB_PASSWORD}@obs-db:5432/${OBS_DB_NAME}
+      REDIS_URL: redis://obs-redis:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?GLITCHTIP_SECRET_KEY is required}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:?GLITCHTIP_DOMAIN is required}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-no-reply@bildirim.trussfleet.com}
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+      PORT: "8000"
+      CELERY_WORKER_CONCURRENCY: "${CELERY_WORKER_CONCURRENCY:-2}"
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "${GLITCHTIP_MAX_EVENT_LIFE_DAYS:-30}"
+      ENABLE_USER_REGISTRATION: "${ENABLE_USER_REGISTRATION:-false}"
+      ENABLE_ORGANIZATION_CREATION: "false"
+      TZ: Europe/Istanbul
+    networks:
+      - obs_internal
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_health/')\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:v4.1
+    restart: unless-stopped
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    command: ["./bin/run-celery-with-beat.sh"]
+    depends_on:
+      obs-db: { condition: service_healthy }
+      obs-redis: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://${OBS_DB_USER}:${OBS_DB_PASSWORD}@obs-db:5432/${OBS_DB_NAME}
+      REDIS_URL: redis://obs-redis:6379/0
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:?GLITCHTIP_SECRET_KEY is required}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:?GLITCHTIP_DOMAIN is required}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_FROM_EMAIL:-no-reply@bildirim.trussfleet.com}
+      EMAIL_URL: ${GLITCHTIP_EMAIL_URL:-consolemail://}
+      CELERY_WORKER_CONCURRENCY: "${CELERY_WORKER_CONCURRENCY:-2}"
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: "${GLITCHTIP_MAX_EVENT_LIFE_DAYS:-30}"
+      ENABLE_USER_REGISTRATION: "${ENABLE_USER_REGISTRATION:-false}"
+      ENABLE_ORGANIZATION_CREATION: "false"
+      TZ: Europe/Istanbul
+    networks:
+      - obs_internal
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    restart: unless-stopped
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      TZ: Europe/Istanbul
+    volumes:
+      - obs_kuma_data:/app/data
+    networks:
+      - obs_internal
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  obs_internal:
+    driver: bridge
+
+volumes:
+  obs_pgdata:
+  obs_redisdata:
+  obs_kuma_data:
