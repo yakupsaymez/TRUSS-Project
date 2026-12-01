@@ -48,6 +48,7 @@ describe('EVRE 6 / FAZ 4 (OPS-P4A — DIŞ-KALKAN-5): Kurumsal SPF/DKIM/DMARC Do
   before(async () => {
     await runMigrations(pool);
     await cleanupTestSuite();
+    await runNotificationChecks({ skipEmail: true });
     maxNotifIdBefore = Number((await pool.query('SELECT COALESCE(MAX(bildirim_id), 0)::int AS m FROM bildirim_olaylari')).rows[0].m);
     beforeSnap = await takeExternalSnapshot();
     pwHash = await bcrypt.hash('ForgeP4aTest!99', 4);

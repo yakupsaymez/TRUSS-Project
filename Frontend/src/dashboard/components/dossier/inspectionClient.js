@@ -78,8 +78,13 @@ export async function saveInspectionWithPhotosLive({
   atamaId, aracNumId, sayacTipi, form, photoFiles = [], createdInspection = null, onInspectionCreated,
 }) {
   if (!atamaId || !aracNumId) return { ok: false, status: 422, code: 'ASSIGNMENT_REQUIRED', message: 'Aktif zimmet kaydı bulunamadı.' };
-  const files = Array.isArray(photoFiles) ? photoFiles.filter(Boolean) : [];
-  if (files.length > 4) return { ok: false, status: 422, code: 'HANDOVER_DOC_LIMIT_EXCEEDED', message: 'Zimmet muayenesine en fazla 4 görsel eklenebilir.' };
+  const rawFiles = Array.isArray(photoFiles) ? photoFiles.filter(Boolean) : [];
+  if (rawFiles.length > 4) return { ok: false, status: 422, code: 'HANDOVER_DOC_LIMIT_EXCEEDED', message: 'Zimmet muayenesine en fazla 4 görsel eklenebilir.' };
+  let files = rawFiles;
+  if (rawFiles.length > 0) {
+    const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
+    files = await Promise.all(rawFiles.map((f) => compressFieldImage(f)));
+  }
   for (const f of files) { const check = validateVaultFileBeforeRead(f, 'zimmet'); if (!check.ok) return check; }
 
   let state = createdInspection;

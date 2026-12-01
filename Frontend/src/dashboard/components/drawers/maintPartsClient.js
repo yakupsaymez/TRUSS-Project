@@ -39,8 +39,11 @@ export async function saveMaintEntryLive({
   const aracNumId = Number(asset?.arac_id);
   if (!Number.isInteger(aracNumId) || aracNumId <= 0) return { ok: false, status: 400, code: 'VEHICLE_REQUIRED', message: 'Hedef varlık seçilmelidir.' };
   if (asset?.durum === 'ARSIV') return { ok: false, status: 409, code: 'VEHICLE_ARCHIVED', message: 'Arşivlenmiş araca bakım kaydı eklenemez veya güncellenemez.' };
-  if (invoiceFile) {
-    const precheck = validateVaultFileBeforeRead(invoiceFile, 'bakim');
+  let readyInvoice = invoiceFile;
+  if (readyInvoice) {
+    const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
+    readyInvoice = await compressFieldImage(readyInvoice);
+    const precheck = validateVaultFileBeforeRead(readyInvoice, 'bakim');
     if (!precheck.ok) return precheck;
   }
 
@@ -84,8 +87,8 @@ export async function saveMaintEntryLive({
     }
   }
 
-  if (invoiceFile && hasFinanceAccess && targetMaintId > 0) {
-    const upRes = await uploadAndBindVaultDocument({ aracNumId, varlikTipi: 'bakim', varlikId: targetMaintId, file: invoiceFile });
+  if (readyInvoice && hasFinanceAccess && targetMaintId > 0) {
+    const upRes = await uploadAndBindVaultDocument({ aracNumId, varlikTipi: 'bakim', varlikId: targetMaintId, file: readyInvoice });
     if (!upRes.ok) {
       emitDataChanged(DATA_SCOPES.MOVEMENT, { entity: 'bakim' });
       return { ok: false, partialMaintId: targetMaintId, status: upRes.status, code: upRes.code, message: `Bakım kaydı (#${targetMaintId}) kaydedildi ancak fatura yüklenemedi: ${upRes.message}` };

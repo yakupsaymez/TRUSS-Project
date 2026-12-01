@@ -50,8 +50,11 @@ export async function saveFuelEntryLive({
   if (asset?.durum === 'ARSIV') {
     return { ok: false, status: 409, code: 'VEHICLE_ARCHIVED', message: 'Arşivlenmiş araca yakıt fişi eklenemez veya güncellenemez.' };
   }
-  if (receiptFile) {
-    const precheck = validateVaultFileBeforeRead(receiptFile, 'yakit');
+  let readyReceipt = receiptFile;
+  if (readyReceipt) {
+    const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
+    readyReceipt = await compressFieldImage(readyReceipt);
+    const precheck = validateVaultFileBeforeRead(readyReceipt, 'yakit');
     if (!precheck.ok) return precheck;
   }
 
@@ -131,12 +134,12 @@ export async function saveFuelEntryLive({
     }
   }
 
-  if (receiptFile && targetFuelId > 0) {
+  if (readyReceipt && targetFuelId > 0) {
     const upRes = await uploadAndBindVaultDocument({
       aracNumId,
       varlikTipi: 'yakit',
       varlikId: targetFuelId,
-      file: receiptFile,
+      file: readyReceipt,
     });
     if (!upRes.ok) {
       emitDataChanged(DATA_SCOPES.MOVEMENT, { entity: 'yakit' });
