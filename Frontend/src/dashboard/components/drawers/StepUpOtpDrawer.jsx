@@ -12,6 +12,7 @@ const SCOPE_LABELS = Object.freeze({
   'admin.organization.update': 'Kurumsal Fatura & Organizasyon Profili',
   'account.kvkk.delete': 'KVKK 6698 Hesap Kapatma',
   'manual.elevate': 'Gönüllü 2FA Oturum Yükseltme',
+  TELEMATICS_CONFIG: 'Telematik Webhook & HMAC Anahtarı',
 });
 
 export default function StepUpOtpDrawer({ open, scope = 'critical_action', onVerified, onClose }) {

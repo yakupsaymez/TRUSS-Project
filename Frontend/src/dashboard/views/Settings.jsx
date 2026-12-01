@@ -25,13 +25,14 @@ const SCOPE = {
 };
 
 export default function Settings() {
-  const { role, finance, toast, go, navigate, user } = useDash();
+  const { role, finance, toast, go, navigate, user, openTelematics } = useDash();
   const authUser = useAuthStore((s) => s.user);
   const org = useStore((s) => s.org);
   const tokenVersion = useStore((s) => s.tokenVersion);
   const isSystemAdmin = (authUser?.role || user?.rol || role.rol) === 'SYSTEM_ADMIN';
   const canOrg = isSystemAdmin && can(role, 'org.yonet');
   const canBudget = can(role, 'finans') && (role.rol === 'SYSTEM_ADMIN' || role.rol === 'FLEET_MANAGER');
+  const canTelematics = isSystemAdmin || (role.rol === 'FLEET_MANAGER' && can(role, 'envanter'));
 
   const [prof, setProf] = useState({
     ad_soyad: authUser?.ad_soyad || user?.ad || '',
@@ -214,6 +215,16 @@ export default function Settings() {
         </div>
       </div>
 
+      {canTelematics && (
+        <Panel
+          code="SET.07"
+          title="Salt-Yazılım Telematik & GPS Köprüsü"
+          sub="Arvento · Trio Mobil · Mobiliz · İmzalı Webhook & Toplu JSON/CSV Senkronizasyonu"
+          actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--solid" onClick={openTelematics} data-testid="settings-telematics-btn">TELEMATİK &amp; GPS KÖPRÜSÜ</button>}
+        >
+          <p className="dx-axcap">Dış GPS sağlayıcılarından gelen KM / SMH sayaç ve saha koordinatı paketlerini SAVEPOINT izolasyonu ve Null-Island kalkanıyla envantere aktarır.</p>
+        </Panel>
+      )}
       {isSystemAdmin && (<Suspense fallback={null}><LazySettingsAuditTrailSection /></Suspense>)}
       <Suspense fallback={null}><LazySettingsKvkkDeleteCard /></Suspense>
     </div>
