@@ -22,7 +22,7 @@ const TABS = [
 ];
 const statusTone = { AKTIF: 'ok', BOSTA: 'mute', BAKIMDA: 'amb', ARSIV: 'line' };
 
-export default function DossierHead({ a, onClose, tab, setTab }) {
+export default function DossierHead({ a, onClose, tab, setTab, onOpenIsg }) {
   const { role, toast, finance } = useDash();
   const [busy, setBusy] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -68,6 +68,17 @@ export default function DossierHead({ a, onClose, tab, setTab }) {
         <h2>{a.kod}</h2>
         <Tag tone={statusTone[a.durum]}>{STATUS_LABEL[a.durum]}</Tag>
         {arch && <Tag tone="err">409 · VEHICLE_ARCHIVED · SALT-OKUNUR</Tag>}
+        {onOpenIsg && (
+          <button
+            type="button"
+            className="dx-btn dx-btn--xs dx-btn--solid"
+            disabled={busy}
+            onClick={onOpenIsg}
+            data-testid="dossier-isg-trigger"
+          >
+            İSG DOSYASI
+          </button>
+        )}
         {can(role, 'arac.arsiv') && (
           <button
             type="button"

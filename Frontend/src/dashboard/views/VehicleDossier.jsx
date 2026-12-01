@@ -12,6 +12,7 @@ const LazyInspectTab = lazy(() => import('./dossier/InspectTab.jsx'));
 const LazyVaultTab = lazy(() => import('./dossier/VaultTab.jsx'));
 const LazyMaintSection = lazy(() => import('../components/dossier/DossierMaintSection.jsx'));
 const LazyPartsSection = lazy(() => import('../components/dossier/DossierPartsSection.jsx'));
+const LazyIsgComplianceDrawer = lazy(() => import('../components/dossier/IsgComplianceDrawer.jsx'));
 
 export default function VehicleDossier({ state, open, onClose }) {
   const S = useStore((s) => s);
@@ -26,6 +27,7 @@ export default function VehicleDossier({ state, open, onClose }) {
 function DossierBody({ a, S, state, onClose }) {
   const { finance } = useDash();
   const [tab, setTab] = useState(state.tab || 'sayac');
+  const [isgOpen, setIsgOpen] = useState(false);
   const bodyRef = useRef(null);
   const { enrichedAsset, vaultDocs, error: histErr, reload: reloadHistory } = useDossierHistory(a, { finance });
   const active = enrichedAsset || a;
@@ -40,7 +42,7 @@ function DossierBody({ a, S, state, onClose }) {
 
   return (
     <>
-      <DossierHead a={active} S={S} onClose={onClose} tab={tab} setTab={setTab} />
+      <DossierHead a={active} S={S} onClose={onClose} tab={tab} setTab={setTab} onOpenIsg={() => setIsgOpen(true)} />
       <div className="dx-dos__body" ref={bodyRef}>
         {histErr && (
           <div className="dx-panel fig" role="alert" data-testid="dossier-history-error">
@@ -80,6 +82,11 @@ function DossierBody({ a, S, state, onClose }) {
           </Suspense>
         )}
       </div>
+      {isgOpen && (
+        <Suspense fallback={null}>
+          <LazyIsgComplianceDrawer asset={active} open={isgOpen} onClose={() => setIsgOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
