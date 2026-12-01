@@ -75,7 +75,7 @@ export async function fetchAssetHandoversLive(aracNumId, signal) {
 }
 
 export async function saveInspectionWithPhotosLive({
-  atamaId, aracNumId, sayacTipi, form, photoFiles = [], createdInspection = null, onInspectionCreated,
+  atamaId, aracNumId, vehicleLabel, sayacTipi, form, photoFiles = [], createdInspection = null, onInspectionCreated,
 }) {
   if (!atamaId || !aracNumId) return { ok: false, status: 422, code: 'ASSIGNMENT_REQUIRED', message: 'Aktif zimmet kaydı bulunamadı.' };
   const rawFiles = Array.isArray(photoFiles) ? photoFiles.filter(Boolean) : [];
@@ -94,15 +94,34 @@ export async function saveInspectionWithPhotosLive({
       const unitMsg = sayacTipi === 'SMH' ? 'geçerli bir çalışma saati (ör. 6420,4)' : 'tam sayı kilometre (ör. 184250)';
       return { ok: false, status: 422, code: 'INVALID_ODOMETER', message: `Lütfen ${unitMsg} girin.` };
     }
+    const payload = {
+      muayene_tipi: form.muayene_tipi, muayene_tarihi: form.muayene_tarihi || todayIso(),
+      sayac_degeri: parsedMeter, ...form.items, notlar: String(form.notlar || '').trim() || null, otomatik_is_emri: Boolean(form.otomatik_is_emri),
+    };
+    const queueOfflineInspection = async (idemKey) => {
+      try {
+        const outbox = await import('../../../services/offlineFieldOutbox.js');
+        const attItems = files.map((f) => ({ file: f, name: f.name, type: f.type, fieldName: 'file', varlikTipi: 'zimmet', uploadEndpointTemplate: '/api/belgeler/yukleme-url' }));
+        const entry = await outbox.enqueueFieldOutboxMutation({
+          kind: 'INSPECTION', vehicleId: Number(aracNumId), vehicleLabel: vehicleLabel || `#${aracNumId}`,
+          endpoint: `/zimmetler/${Number(atamaId)}/muayeneler`, payload,
+          attachment: attItems.length > 0 ? { items: attItems } : null, idempotencyKey: idemKey,
+        });
+        return { ok: true, queuedOffline: true, status: 202, code: 'SAHA_KUYRUGUNA_ALINDI', message: `${vehicleLabel || `#${aracNumId}`} muayene tutanağı çevrimdışı saha kuyruğuna alındı`, outboxId: entry.id };
+      } catch (qErr) {
+        return { ok: false, status: qErr?.status || 507, code: qErr?.code || 'OUTBOX_QUOTA_EXCEEDED', message: qErr?.message || 'Çevrimdışı saha kuyruğu dolu.' };
+      }
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return queueOfflineInspection(null);
     try {
-      const payload = {
-        muayene_tipi: form.muayene_tipi, muayene_tarihi: form.muayene_tarihi || todayIso(),
-        sayac_degeri: parsedMeter, ...form.items, notlar: String(form.notlar || '').trim() || null, otomatik_is_emri: Boolean(form.otomatik_is_emri),
-      };
       const { data } = await api.post(`/zimmetler/${Number(atamaId)}/muayeneler`, payload, { silent403: true });
       state = { muayeneId: Number(data.muayene_id ?? data.muayene?.muayene_id), muayene: data.muayene, isEmri: data.is_emri || null, uploadedIdx: 0 };
       onInspectionCreated?.(state);
     } catch (err) {
+      if (!err?.response) {
+        const outbox = await import('../../../services/offlineFieldOutbox.js');
+        if (outbox.isOfflineQueueableError(err)) return queueOfflineInspection(err?.config?._idempotencyKey);
+      }
       const status = err?.response?.status || 500, body = err?.response?.data || {};
       return { ok: false, status, code: body.code || 'INSPECTION_SAVE_FAILED', message: body.message || 'Muayene tutanağı kaydedilemedi.' };
     }

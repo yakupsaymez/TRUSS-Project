@@ -20,7 +20,7 @@ function Clock() {
 
 /** Üst enstrüman çubuğu: kurum/konum, aktif kullanıcı/rol/finans mührü, token_version, UTC+3 saat ve güvenli çıkış. */
 export default function TopBar() {
-  const { view, finance, openPalette, openActionCenter, user, role, logout } = useDash();
+  const { view, finance, openPalette, openActionCenter, openOutbox, outboxCount, user, role, logout } = useDash();
   const tokenVersion = useStore((s) => s.tokenVersion);
   const org = useStore((s) => s.org);
   const bildirimler = useStore((s) => s.bildirimler);
@@ -57,6 +57,17 @@ export default function TopBar() {
           {user ? `${user.ad} · ${role.rol}` : '—'} · token_v <b>{tokenVersion}</b>
         </span>
         <Clock />
+        {outboxCount > 0 && openOutbox && (
+          <button
+            type="button"
+            className="dx-kbtn"
+            onClick={openOutbox}
+            aria-label={`Saha kuyruğunu aç (${outboxCount})`}
+            data-testid="offline-outbox-trigger"
+          >
+            <span>SAHA KUYRUĞU ({outboxCount})</span>
+          </button>
+        )}
         {openActionCenter && (
           <button
             type="button"

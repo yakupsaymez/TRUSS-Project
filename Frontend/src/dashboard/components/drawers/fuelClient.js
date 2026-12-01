@@ -94,23 +94,31 @@ export async function saveFuelEntryLive({
     const faturaNo = String(form.fatura_no || '').trim() || null;
     const yakitTipi = String(form.yakit_tipi || 'Motorin (EuroDiesel)').trim() || 'Motorin (EuroDiesel)';
 
+    const createPayload = {
+      arac_id: aracNumId, yakit_tipi: yakitTipi, tarih, litre: litreVal, tutar: tutarVal,
+      km: kmVal, istasyon, notlar: istasyon || null, fatura_no: faturaNo,
+    };
+    const queueOfflineFuel = async (idemKey) => {
+      try {
+        const outbox = await import('../../../services/offlineFieldOutbox.js');
+        const plate = asset?.kod || asset?.plaka || `#${aracNumId}`;
+        const entry = await outbox.enqueueFieldOutboxMutation({
+          kind: 'FUEL', vehicleId: aracNumId, vehicleLabel: plate, endpoint: '/yakitlar', payload: createPayload,
+          attachment: readyReceipt ? { file: readyReceipt, name: readyReceipt.name, type: readyReceipt.type, fieldName: 'file', varlikTipi: 'yakit', uploadEndpointTemplate: '/api/belgeler/yukleme-url' } : null,
+          idempotencyKey: idemKey,
+        });
+        return okOut(202, 'SAHA_KUYRUGUNA_ALINDI', `${plate} yakıt fişi çevrimdışı saha kuyruğuna alındı`, { queuedOffline: true, outboxId: entry.id });
+      } catch (qErr) {
+        return { ok: false, status: qErr?.status || 507, code: qErr?.code || 'OUTBOX_QUOTA_EXCEEDED', message: qErr?.message || 'Çevrimdışı saha kuyruğu dolu.' };
+      }
+    };
+    if (mode === 'create' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return queueOfflineFuel(null);
+    }
+
     try {
       if (mode === 'create') {
-        const { data } = await api.post(
-          '/yakitlar',
-          {
-            arac_id: aracNumId,
-            yakit_tipi: yakitTipi,
-            tarih,
-            litre: litreVal,
-            tutar: tutarVal,
-            km: kmVal,
-            istasyon,
-            notlar: istasyon || null,
-            fatura_no: faturaNo,
-          },
-          { silent403: true }
-        );
+        const { data } = await api.post('/yakitlar', createPayload, { silent403: true });
         targetFuelId = Number(data?.id || data?.yakit?.yakit_id || data?.yakit?.id);
         if (targetFuelId > 0) onFuelCreated?.(targetFuelId);
       } else {
@@ -130,6 +138,10 @@ export async function saveFuelEntryLive({
         await api.put(`/yakitlar/${targetFuelId}`, putBody, { silent403: true });
       }
     } catch (err) {
+      if (mode === 'create' && !err?.response) {
+        const outbox = await import('../../../services/offlineFieldOutbox.js');
+        if (outbox.isOfflineQueueableError(err)) return queueOfflineFuel(err?.config?._idempotencyKey);
+      }
       return errOut(err, mode === 'create' ? 'FUEL_CREATE_FAILED' : 'FUEL_UPDATE_FAILED');
     }
   }

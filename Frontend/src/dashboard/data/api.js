@@ -112,16 +112,31 @@ export async function postMeterReading(role, aracId, input, readings = null) {
     return r;
   }
 
+  const payload = { sayac_degeri: r.data.v, okuma_tarihi: input.tarih, notlar: input.notlar || undefined };
+  const queueOffline = async (idemKey) => {
+    try {
+      const outbox = await import('../../services/offlineFieldOutbox.js');
+      const entry = await outbox.enqueueFieldOutboxMutation({
+        kind: 'METER', vehicleId: a.arac_id, vehicleLabel: a.kod || a.plaka || `#${a.arac_id}`,
+        endpoint: `/araclar/${a.arac_id}/sayac`, payload, idempotencyKey: idemKey,
+      });
+      return { ...res(202, 'SAHA_KUYRUGUNA_ALINDI', `${r.data.v.toLocaleString('tr-TR')} ${a.sayac_turu} (${input.tarih}) çevrimdışı saha kuyruğuna alındı`, { queuedOffline: true, outboxId: entry.id }), queuedOffline: true };
+    } catch (qErr) {
+      return res(qErr?.status || 507, qErr?.code || 'OUTBOX_QUOTA_EXCEEDED', qErr?.message || 'Çevrimdışı saha kuyruğu dolu.');
+    }
+  };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return queueOffline(null);
+
   try {
-    const { data } = await api.post(
-      `/araclar/${a.arac_id}/sayac`,
-      { sayac_degeri: r.data.v, okuma_tarihi: input.tarih, notlar: input.notlar || undefined },
-      { silent403: true }
-    );
+    const { data } = await api.post(`/araclar/${a.arac_id}/sayac`, payload, { silent403: true });
     emitDataChanged(DATA_SCOPES.VEHICLE);
     const saved = data?.okuma?.sayac_degeri ?? r.data.v;
     return res(201, 'DOGRULANDI', `${Number(saved).toLocaleString('tr-TR')} ${a.sayac_turu} (${input.tarih}) PostgreSQL'e kaydedildi`, data);
   } catch (err) {
+    if (!err?.response) {
+      const outbox = await import('../../services/offlineFieldOutbox.js');
+      if (outbox.isOfflineQueueableError(err)) return queueOffline(err?.config?._idempotencyKey);
+    }
     const norm = normalizeApiError(err, 'SAYAC_GUNCELLEME_HATASI');
     if (norm.status === 422 && parsedCandidate !== null && Number.isFinite(parsedCandidate)) {
       setState((S) => ({

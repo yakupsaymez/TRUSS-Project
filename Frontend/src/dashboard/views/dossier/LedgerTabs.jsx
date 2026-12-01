@@ -52,8 +52,10 @@ export function MeterTab({ a, onHistorySaved }) {
     toast(r);
     if (r.ok) {
       setF({ tarih: today, deger: '' });
-      if (onHistorySaved) onHistorySaved();
-      else fetchVehicleMeterHistory(a.arac_id).then(setLiveReadings).catch(() => null);
+      if (!r.queuedOffline) {
+        if (onHistorySaved) onHistorySaved();
+        else fetchVehicleMeterHistory(a.arac_id).then(setLiveReadings).catch(() => null);
+      }
     }
   };
 

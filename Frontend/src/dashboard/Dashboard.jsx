@@ -24,6 +24,11 @@ import VehicleDossier from './views/VehicleDossier.jsx';
 
 const LazyQuickCreateHost = lazy(() => import('./components/QuickCreateHost.jsx'));
 const LazyActionCenterDrawer = lazy(() => import('./components/drawers/ActionCenterDrawer.jsx'));
+const LazyOfflineOutboxDrawer = lazy(() => import('./components/drawers/OfflineOutboxDrawer.jsx'));
+
+const readQueuedOutboxCount = () => {
+  try { return Math.max(0, Number(localStorage.getItem('truss_outbox_count')) || 0); } catch { return 0; }
+};
 
 const COMPONENTS = { '': Overview, filo: Fleet, hareketler: Movements, harita: FieldMap, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
 
@@ -70,6 +75,8 @@ export default function Dashboard({ path, navigate }) {
   const [dossierOpen, setDossierOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [actionCenterOpen, setActionCenterOpen] = useState(false);
+  const [outboxOpen, setOutboxOpen] = useState(false);
+  const [outboxCount, setOutboxCount] = useState(readQueuedOutboxCount);
   const [quickCreate, setQuickCreate] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [prefill, setPrefill] = useState(null);
@@ -152,9 +159,39 @@ export default function Dashboard({ path, navigate }) {
 
   const liveReady = useStore((s) => s.liveReady);
   const loadError = useStore((s) => s.loadError);
+
+  useEffect(() => {
+    const syncCount = () => setOutboxCount(readQueuedOutboxCount());
+    const flushIfQueued = () => {
+      syncCount();
+      if (readQueuedOutboxCount() <= 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      import('../services/offlineFieldOutbox.js')
+        .then((m) => m.flushFieldOutbox())
+        .then((r) => { if (r?.synced > 0) toast({ ok: true, status: 200, code: 'SAHA_KUYRUGU_ESITLENDI', message: `${r.synced} çevrimdışı saha kaydı eşitlendi.` }); })
+        .catch(() => null);
+    };
+    const onOnline = () => {
+      import('../services/offlineFieldOutbox.js')
+        .then((m) => (readQueuedOutboxCount() > 0 ? m.flushFieldOutbox() : null))
+        .then((r) => { if (r?.synced > 0) toast({ ok: true, status: 200, code: 'SAHA_KUYRUGU_ESITLENDI', message: `${r.synced} çevrimdışı saha kaydı eşitlendi.` }); })
+        .catch(() => null);
+    };
+    if (liveReady && authUser) flushIfQueued();
+    window.addEventListener('truss:outbox-changed', syncCount);
+    window.addEventListener('truss:session-cleared', syncCount);
+    window.addEventListener('storage', syncCount);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('truss:outbox-changed', syncCount);
+      window.removeEventListener('truss:session-cleared', syncCount);
+      window.removeEventListener('storage', syncCount);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [liveReady, authUser, toast]);
+
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openPalette: () => setPalette(true), openActionCenter: () => setActionCenterOpen(true), openQuickCreate }),
-    [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, openQuickCreate]
+    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, outboxCount, openPalette: () => setPalette(true), openActionCenter: () => setActionCenterOpen(true), openOutbox: () => setOutboxOpen(true), openQuickCreate }),
+    [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, outboxCount, openQuickCreate]
   );
 
   return (
@@ -187,6 +224,11 @@ export default function Dashboard({ path, navigate }) {
           {actionCenterOpen && (
             <Suspense fallback={null}>
               <LazyActionCenterDrawer open={actionCenterOpen} onClose={() => setActionCenterOpen(false)} />
+            </Suspense>
+          )}
+          {outboxOpen && (
+            <Suspense fallback={null}>
+              <LazyOfflineOutboxDrawer open={outboxOpen} onClose={() => setOutboxOpen(false)} />
             </Suspense>
           )}
           {quickCreate && (

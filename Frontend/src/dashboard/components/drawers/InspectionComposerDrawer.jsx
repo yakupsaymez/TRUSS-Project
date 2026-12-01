@@ -56,7 +56,7 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
     busyRef.current = true; setBusy(true); setErrBanner(null);
     try {
       const res = await saveInspectionWithPhotosLive({
-        atamaId: activeAssignment.atama_id, aracNumId: asset.arac_id, sayacTipi,
+        atamaId: activeAssignment.atama_id, aracNumId: asset.arac_id, vehicleLabel: asset.kod, sayacTipi,
         form: {
           muayene_tipi: muayeneTipi, muayene_tarihi: muayeneTarihi, sayac_degeri: sayacDegeri,
           items, notlar, otomatik_is_emri: defectCount > 0 ? autoWo : false,
@@ -65,7 +65,7 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
       });
       toast(res);
       if (!res.ok) { setErrBanner(res); return; }
-      onSaved?.(res.muayeneId);
+      if (!res.queuedOffline) onSaved?.(res.muayeneId);
       onClose?.();
     } finally { busyRef.current = false; setBusy(false); }
   };
