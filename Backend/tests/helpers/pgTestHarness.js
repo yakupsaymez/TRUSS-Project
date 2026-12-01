@@ -5,9 +5,7 @@ const pool = require('../../db');
 const { resetAllRateLimiters } = require('../../middlewares/rateLimiter');
 
 const TEST_ORG_PREFIX = '__forge_test_suite__';
-const PROC_ORG_PREFIX = `${TEST_ORG_PREFIX}_p${process.pid}_`;
 const TEST_EMAIL_SUFFIX = '@forge-test.local';
-const PROC_EMAIL_SUFFIX = `.p${process.pid}${TEST_EMAIL_SUFFIX}`;
 
 let cachedHash = null;
 async function getFastTestHash() {
@@ -45,7 +43,7 @@ async function requestJson(baseUrl, reqPath, { method = 'GET', token = null, bod
 }
 
 async function createTestOrg(suffix = 'main') {
-  const unvan = `${PROC_ORG_PREFIX}${suffix}_${Date.now()}`;
+  const unvan = `${TEST_ORG_PREFIX}_${suffix}_${Date.now()}`;
   const res = await pool.query(
     `INSERT INTO organizations (unvan, plan_tipi, aktif) VALUES ($1, 'ENTERPRISE', TRUE) RETURNING *`,
     [unvan]
@@ -54,7 +52,7 @@ async function createTestOrg(suffix = 'main') {
 }
 
 async function createTestUser({ orgId = null, role = 'FLEET_MANAGER', tag = 'u', yetkiler = {} } = {}) {
-  const email = `forge_${String(tag).toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 10000)}${PROC_EMAIL_SUFFIX}`.toLowerCase();
+  const email = `forge_${String(tag).toLowerCase()}_${Date.now()}_${Math.floor(Math.random() * 10000)}${TEST_EMAIL_SUFFIX}`.toLowerCase();
   const hash = await getFastTestHash();
   const res = await pool.query(
     `INSERT INTO users (ad_soyad, email, sifre, org_id, role, yetkiler)
@@ -102,8 +100,8 @@ async function cleanupTestSuite() {
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const orgIds = (await client.query(`SELECT org_id FROM organizations WHERE unvan LIKE $1 OR (unvan LIKE $2 AND olusturulma_tarihi < NOW() - INTERVAL '10 minutes')`, [`${PROC_ORG_PREFIX}%`, `${TEST_ORG_PREFIX}%`])).rows.map((r) => r.org_id);
-    const userIds = (await client.query(`SELECT user_id FROM users WHERE email LIKE $1 OR (email LIKE $2 AND kayit_tarihi < NOW() - INTERVAL '10 minutes')`, [`%${PROC_EMAIL_SUFFIX}`, `%${TEST_EMAIL_SUFFIX}`])).rows.map((r) => r.user_id);
+    const orgIds = (await client.query(`SELECT org_id FROM organizations WHERE unvan LIKE $1`, [`${TEST_ORG_PREFIX}%`])).rows.map((r) => r.org_id);
+    const userIds = (await client.query(`SELECT user_id FROM users WHERE email LIKE $1`, [`%${TEST_EMAIL_SUFFIX}`])).rows.map((r) => r.user_id);
     const aracIds = (await client.query(
       `SELECT arac_id FROM araclar WHERE org_id = ANY($1::int[])`,
       [orgIds]
@@ -134,7 +132,7 @@ async function cleanupTestSuite() {
     await client.query(`DELETE FROM bildirim_olaylari WHERE user_id = ANY($1::int[]) OR org_id = ANY($2::int[]) OR arac_id = ANY($3::int[])`, [userIds, orgIds, aracIds]);
     await client.query(
       `DELETE FROM denetim_kayitlari WHERE kullanici_eposta LIKE $1 OR org_id = ANY($2::int[]) OR user_id = ANY($3::int[])`,
-      [`%${PROC_EMAIL_SUFFIX}`, orgIds, userIds]
+      [`%${TEST_EMAIL_SUFFIX}`, orgIds, userIds]
     );
     await client.query(`DELETE FROM geri_bildirimler WHERE org_id = ANY($1::int[]) OR user_id = ANY($2::int[])`, [orgIds, userIds]);
     await client.query(`DELETE FROM araclar WHERE arac_id = ANY($1::int[]) OR org_id = ANY($2::int[])`, [aracIds, orgIds]);
