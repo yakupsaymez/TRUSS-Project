@@ -83,7 +83,7 @@ export default function FuelEntryDrawer({ open, mode = 'create', assets = [], lo
       });
       toast(r);
       if (!r.ok) { setErrBanner(r); return; }
-      onSaved?.(r.yakitId);
+      if (!r.queuedOffline) onSaved?.(r.yakitId);
       onClose?.();
     } finally { busyRef.current = false; setBusy(false); }
   };
