@@ -36,7 +36,12 @@ const COMPONENTS = { '': Overview, filo: Fleet, hareketler: Movements, harita: F
  * aktif oturum `/api/users/me` ile doğrulanır ve komuta verisi PostgreSQL 16 uçlarından beslenir.
  */
 export default function Dashboard({ path, navigate }) {
-  const sub = path.replace(/^\/app\/?/, '').split('/')[0];
+  const urlSub = path.replace(/^\/app\/?/, '').split('/')[0];
+  const [subState, setSubState] = useState({ urlSub, sub: urlSub });
+  const sub = subState.urlSub !== urlSub ? urlSub : subState.sub;
+  if (subState.urlSub !== urlSub) {
+    setSubState({ urlSub, sub: urlSub });
+  }
   const authUser = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const logoutAuth = useAuthStore((s) => s.logout);
@@ -89,7 +94,14 @@ export default function Dashboard({ path, navigate }) {
   }, []);
   const dismiss = useCallback((id) => setToasts((x) => x.filter((y) => y.id !== id)), []);
 
-  const go = useCallback((key) => navigate(key ? `/app/${key}` : '/app'), [navigate]);
+  const go = useCallback(
+    (key) => {
+      const nextSub = key || '';
+      setSubState((prev) => ({ urlSub: prev.urlSub, sub: nextSub }));
+      navigate(nextSub ? `/app/${nextSub}` : '/app');
+    },
+    [navigate]
+  );
   const toggleTheme = useCallback(() => {}, []);
 
   useEffect(() => {
