@@ -9,9 +9,9 @@ import { addDays } from '../data/format.js';
 import { downloadReportCsv } from '../data/reportsClient.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
-import LedgerImport from './movements/LedgerImport.jsx';
 import MovementLedgerTable from './movements/MovementLedgerTable.jsx';
 
+const LazyLedgerImport = lazy(() => import('./movements/LedgerImport.jsx'));
 const LazyFuelEntryDrawer = lazy(() => import('../components/drawers/FuelEntryDrawer.jsx'));
 const LazyFuelDeleteModal = lazy(() => import('../components/drawers/FuelDeleteModal.jsx'));
 const LazyMaintEntryDrawer = lazy(() => import('../components/drawers/MaintEntryDrawer.jsx'));
@@ -176,9 +176,17 @@ export default function Movements() {
         )}
       </Panel>
       <Drawer open={impOpen} onClose={() => setImpOpen(false)} label="Toplu CSV İçe Aktarım">
-        {impOpen && <LedgerImport assets={assets} today={S.today} onDone={() => setImpOpen(false)} />}
+        {impOpen && (
+          <Suspense fallback={null}>
+            <LazyLedgerImport assets={assets} today={S.today} onDone={() => setImpOpen(false)} />
+          </Suspense>
+        )}
       </Drawer>
-      {!impOpen && <LedgerImport assets={assets} today={S.today} />}
+      {!impOpen && (
+        <Suspense fallback={null}>
+          <LazyLedgerImport assets={assets} today={S.today} />
+        </Suspense>
+      )}
       {fuelDrawer && (
         <Suspense fallback={null}>
           <LazyFuelEntryDrawer key={fuelDrawer.key} open={Boolean(fuelDrawer)} mode={fuelDrawer.mode} assets={assets} lockedAsset={fuelDrawer.mode === 'edit' ? assets.find((a) => a.arac_id === Number(fuelDrawer.entry?.arac_num_id)) || null : null} entry={fuelDrawer.entry} onClose={() => setFuelDrawer(null)} />

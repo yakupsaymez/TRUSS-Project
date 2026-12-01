@@ -19,10 +19,10 @@ const { previewYakitImport, commitYakitImport } = require('../controllers/yakitI
 const router = express.Router();
 
 const bulkJsonParser = (req, res, next) => {
-  express.json({ limit: '1mb' })(req, res, (err) => {
+  express.json({ limit: '6mb' })(req, res, (err) => {
     if (!err) return next();
     if (err.type === 'entity.too.large' || err.status === 413) {
-      return res.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'CSV verisi 1 MB sınırını aşıyor.' });
+      return res.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'CSV verisi 5 MB sınırını aşıyor.' });
     }
     return res.status(400).json({ code: 'INVALID_JSON', message: 'Geçersiz JSON gövdesi.' });
   });
