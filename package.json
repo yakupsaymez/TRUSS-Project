@@ -28,6 +28,7 @@
     "preflight:prod": "node scripts/preflight-prod.mjs",
     "ops:pg-diag": "node scripts/ops-pg-diagnostics.mjs",
     "ops:verify-email-dns": "node scripts/ops-verify-email-dns.mjs",
-    "ops:tenant": "node scripts/ops-tenant-lifecycle.mjs"
+    "ops:tenant": "node scripts/ops-tenant-lifecycle.mjs",
+    "ops:golive-verify": "node scripts/ops-golive-verify.mjs"
   }
 }

@@ -8,7 +8,7 @@ const ROOT_DIR = path.resolve(path.dirname(__filename), '..');
 
 const BINARY_EXT_RE = /\.(?:png|jpe?g|gif|webp|ico|woff2?|ttf|otf|eot|pdf|zip|gz|tar|mp4|webm|wasm|bin)$/i;
 const ENV_FILE_RE = /(?:^|\/)\.env(?:\..+)?$/;
-const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)[^/]*\.env(?:\.production)?\.example$/;
+const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)[^/]*\.env(?:\.[a-z0-9_-]+)?\.example$/i;
 const LOCAL_VAULT_PATH_RE = /(?:^|\/)\.local-vault(?:\/|$)/;
 const FORBIDDEN_ARTIFACT_RE = /(?:\.(?:dump|bak|pem|key|p12|pfx)|\.sql\.gz)$/i;
 const SQL_FILE_RE = /\.sql$/i;
@@ -60,7 +60,7 @@ function isSafeDbCredential(user, pass, host, isEnvExample) {
   const p = String(pass || '');
   if (SAFE_DB_HOSTS.has(h)) return true;
   if ((u === 'postgres' && p === 'postgres') || (u === 'u' && p === 'p')) return true;
-  if (/^(?:REPLACE_|<)/i.test(p) || p === 'truss_ci_password' || p === 'TrussDemo!2026#S2') return true;
+  if (/^(?:REPLACE_|<|\$\{)/i.test(p) || p === 'truss_ci_password' || p === 'TrussDemo!2026#S2') return true;
   return false;
 }
 
