@@ -1,12 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { LEAD_CHANNELS, LEAD_ENDPOINT, MIN_ELAPSED_MS, submitLead, validateLead } from '../lib/submitLead.js';
 
-const TAB_LABEL = { DEMO: 'DEMO', ILETISIM: 'İLETİŞİM', DESTEK: 'DESTEK' };
+const TAB_LABEL = {
+  DEMO: 'DEMO',
+  ILETISIM: 'İLETİŞİM',
+  DESTEK: 'DESTEK',
+  HATA: 'HATA',
+  ONERI: 'ÖNERİ',
+};
+
+export const CORPORATE_TOPICS = [
+  ['DEMO', 'Bilgi / Demo Talebi'],
+  ['ILETISIM', 'Genel İletişim'],
+  ['DESTEK', 'Teknik Destek'],
+  ['HATA', 'Hata Bildirimi'],
+  ['ONERI', 'Ürün Önerisi'],
+];
+
 const PLACEHOLDER = {
   DEMO: 'Filo büyüklüğü, makine türleri, sahalar ve görmek istediğiniz akışlar…',
-  ILETISIM: 'Konu: satın alma, entegrasyon, iş ortaklığı…',
-  DESTEK: 'Organizasyon kodu, etkilenen modül ve hatanın tarifi…',
+  ILETISIM: 'Konu: kurumsal satın alma, entegrasyon, iş ortaklığı…',
+  DESTEK: 'Organizasyon ünvanı, etkilenen modül ve destek talebinizin özeti…',
+  HATA: 'Karşılaşılan hata kodu, ekran adımı ve beklenen davranış…',
+  ONERI: 'Saha operasyonlarınız için talep ettiğiniz yeni özellik veya geliştirme…',
 };
+
 const FIELDS = [
   ['adSoyad', 'ad_soyad', 'Ad Soyad', 'text', 'name'],
   ['firma', 'firma', 'Firma', 'text', 'organization'],
@@ -20,6 +38,7 @@ export const formatTerminalUtc = (d = new Date()) =>
 /** Sahneye gömülü, alt-orta kenetli kompakt talep terminali (yan paneli kaplamaz). */
 export default function Terminal({ term, setTerm, navigate }) {
   const { open, tab } = term;
+  const activeTab = LEAD_CHANNELS.includes(tab) ? tab : 'DEMO';
   const [form, setForm] = useState({ adSoyad: '', firma: '', iletisim: '', mesaj: '' });
   const [touched, setTouched] = useState({});
   const [phase, setPhase] = useState('idle');
@@ -57,7 +76,7 @@ export default function Terminal({ term, setTerm, navigate }) {
     return undefined;
   }, [open]);
 
-  const payload = { kanal: tab, ...form };
+  const payload = { kanal: activeTab, ...form };
   const errors = validateLead(payload);
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -74,7 +93,7 @@ export default function Terminal({ term, setTerm, navigate }) {
     }
     const elapsed_ms = Date.now() - openedAt.current;
     setPhase('sending');
-    setLines([{ t: 'in', s: `[${formatTerminalUtc()}] POST ${LEAD_ENDPOINT} · tur=${tab} · elapsed_ms=${elapsed_ms}` }]);
+    setLines([{ t: 'in', s: `[${formatTerminalUtc()}] POST ${LEAD_ENDPOINT} · tur=${activeTab} · elapsed_ms=${elapsed_ms}` }]);
     const res = await submitLead({ ...payload, website, elapsed_ms });
     if (res.ok) {
       setLines((l) => [
@@ -97,20 +116,37 @@ export default function Terminal({ term, setTerm, navigate }) {
         <span className="term__led" aria-hidden="true" />
         <span className="term__name mono">TALEP TERMİNALİ</span>
         <span className="term__mini mono" aria-hidden="true">
-          DEMO <i>|</i> İLETİŞİM <i>|</i> DESTEK
+          DEMO <i>|</i> İLETİŞİM <i>|</i> DESTEK <i>|</i> HATA <i>|</i> ÖNERİ
         </span>
         <kbd className="term__kbd mono">{open ? 'ESC' : '⌘K'}</kbd>
       </button>
 
       <div className="term__body" id="term-body" role="region" aria-label="Kurumsal demo ve iletişim formu" inert={!open} data-lenis-prevent>
-        <div className="term__tabs" role="tablist">
+        <div className="term__tabs" role="tablist" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
           {LEAD_CHANNELS.map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTerm((t) => ({ ...t, tab: k }))}>
+            <button key={k} type="button" role="tab" aria-selected={activeTab === k} className={activeTab === k ? 'is-on' : ''} onClick={() => setTerm((t) => ({ ...t, tab: k }))}>
               {TAB_LABEL[k]}
             </button>
           ))}
         </div>
         <form className="term__form" onSubmit={onSubmit} noValidate>
+          <label className="term__row">
+            <span className="term__key mono">
+              <i>›</i> konu
+            </span>
+            <select
+              value={activeTab}
+              onChange={(e) => setTerm((t) => ({ ...t, tab: e.target.value }))}
+              aria-label="İletişim konusu"
+              style={{ background: 'transparent', border: 0, outline: 0, color: 'var(--bone)', font: '14px var(--f-sans)', padding: '9px 0', width: '100%' }}
+            >
+              {CORPORATE_TOPICS.map(([code, label]) => (
+                <option key={code} value={code} style={{ background: 'var(--ink)', color: 'var(--bone)' }}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           {FIELDS.map(([k, key, label, type, ac], i) => (
             <label key={k} className={`term__row ${touched[k] && errors[k] ? 'is-err' : ''}`}>
               <span className="term__key mono">
@@ -139,7 +175,7 @@ export default function Terminal({ term, setTerm, navigate }) {
               value={form.mesaj}
               onChange={set('mesaj')}
               onBlur={() => setTouched((t) => ({ ...t, mesaj: true }))}
-              placeholder={PLACEHOLDER[tab]}
+              placeholder={PLACEHOLDER[activeTab] || PLACEHOLDER.DEMO}
               aria-label="Mesaj"
               aria-invalid={!!(touched.mesaj && errors.mesaj)}
             />

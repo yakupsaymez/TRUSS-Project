@@ -1,7 +1,7 @@
 const AppError = require('../utils/AppError');
 const {
   APP_KATEGORILER, VISITOR_KATEGORILER, VALID_KATEGORILER, VALID_DURUMLAR, VALID_KAYNAKLAR,
-  MAX_MESSAGES_PER_THREAD, sanitizeText, assertActor, requireTextRange,
+  DEV_DIRECT_ROLE, DEV_DIRECT_PREFIX, MAX_MESSAGES_PER_THREAD, sanitizeText, assertActor, requireTextRange,
   buildVisitorTitle, buildChatMessage, formatRefCode, buildListRbac,
 } = require('./geriBildirimHelpers');
 
@@ -15,7 +15,7 @@ async function createVisitorLead(db, input = {}) {
   }
   const kategori = sanitizeText(input.kategori || 'DEMO').toUpperCase();
   if (!VISITOR_KATEGORILER.includes(kategori)) {
-    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori DEMO, ILETISIM veya DESTEK olmalıdır.');
+    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori DEMO, ILETISIM, DESTEK, HATA veya ONERI olmalıdır.');
   }
   const ziyaretciAd = requireTextRange(input.ziyaretci_ad, 2, 100, 'INVALID_VISITOR_NAME', 'Ad soyad 2 ile 100 karakter arasında olmalıdır.');
   const ziyaretciFirma = sanitizeText(input.ziyaretci_firma).slice(0, 120) || null;
@@ -31,6 +31,37 @@ async function createVisitorLead(db, input = {}) {
      ) VALUES (NULL, NULL, 'VISITOR', $1, $2, $3, '/', $4, $5, $6, $7::jsonb)
      RETURNING id, kategori, durum, olusturulma_tarihi`,
     [kategori, baslik, mesaj, ziyaretciAd, ziyaretciFirma, ziyaretciIletisim, JSON.stringify([initialMsg])]
+  );
+  const row = res.rows[0];
+  return { ...row, referans_kodu: formatRefCode(row.id) };
+}
+
+async function createDeveloperDirectFeedback(client, actor, input = {}) {
+  assertActor(actor);
+  const orgId = Number(actor?.org_id ?? actor?.orgId);
+  const userId = Number(actor?.user_id ?? actor?.userId ?? actor?.id);
+  if (!Number.isInteger(orgId) || orgId <= 0) {
+    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  }
+  const kategori = sanitizeText(input.kategori).toUpperCase();
+  if (!APP_KATEGORILER.includes(kategori)) {
+    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori HATA, ONERI veya DESTEK olmalıdır.');
+  }
+  const rawTitle = sanitizeText(input.baslik).replace(/^\[DEV_DIRECT\]\s*/i, '').trim();
+  const cleanBaslik = requireTextRange(rawTitle, 3, 125, 'INVALID_TITLE', 'Başlık 3 ile 125 karakter arasında olmalıdır.');
+  const baslik = `${DEV_DIRECT_PREFIX}${cleanBaslik}`.slice(0, 140);
+  const mesaj = requireTextRange(input.mesaj, 10, 2000, 'INVALID_MESSAGE', 'Mesaj 10 ile 2000 karakter arasında olmalıdır.');
+  const sayfaYolu = sanitizeText(input.sayfa_yolu).slice(0, 160) || null;
+  const sonIstekId = sanitizeText(input.son_istek_id).slice(0, 64) || null;
+  const initialMsg = buildChatMessage({ gonderen_tip: 'USER', gonderen_ad: actor.ad_soyad || actor.email || 'Kullanıcı', metin: mesaj });
+
+  const res = await client.query(
+    `INSERT INTO geri_bildirimler (
+       org_id, user_id, rol, kategori, baslik, mesaj, sayfa_yolu, son_istek_id,
+       ziyaretci_ad, ziyaretci_firma, ziyaretci_iletisim, mesajlar
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, NULL, NULL, $9::jsonb)
+     RETURNING id, org_id, user_id, rol, kategori, baslik, mesaj, sayfa_yolu, son_istek_id, durum, olusturulma_tarihi`,
+    [orgId, userId, DEV_DIRECT_ROLE, kategori, baslik, mesaj, sayfaYolu, sonIstekId, JSON.stringify([initialMsg])]
   );
   const row = res.rows[0];
   return { ...row, referans_kodu: formatRefCode(row.id) };
@@ -68,7 +99,8 @@ async function appendFeedbackMessage(db, actor, feedbackId, input = {}) {
   try {
     await client.query('BEGIN');
     const lockRes = await client.query(
-      'SELECT id, org_id, user_id, mesajlar FROM geri_bildirimler WHERE id = $1 AND org_id = $2 FOR UPDATE',
+      `SELECT id, org_id, user_id, mesajlar FROM geri_bildirimler
+       WHERE id = $1 AND org_id = $2 AND rol <> 'DEV_DIRECT' AND baslik NOT LIKE '[DEV_DIRECT]%' FOR UPDATE`,
       [id, actor.org_id]
     );
     if (lockRes.rowCount === 0) throw new AppError(404, 'FEEDBACK_NOT_FOUND', 'Geri bildirim kaydı bulunamadı.');
@@ -88,7 +120,8 @@ async function appendFeedbackMessage(db, actor, feedbackId, input = {}) {
     });
     const updRes = await client.query(
       `UPDATE geri_bildirimler SET mesajlar = $3::jsonb, guncellenme_tarihi = NOW()
-       WHERE id = $1 AND org_id = $2 RETURNING id, mesaj, mesajlar, guncellenme_tarihi`,
+       WHERE id = $1 AND org_id = $2 AND rol <> 'DEV_DIRECT' AND baslik NOT LIKE '[DEV_DIRECT]%'
+       RETURNING id, mesaj, mesajlar, guncellenme_tarihi`,
       [id, actor.org_id, JSON.stringify([...current, nextMsg])]
     );
     await client.query('COMMIT');
@@ -168,7 +201,7 @@ async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {
 
   const res = await db.query(
     `UPDATE geri_bildirimler SET durum = $2, yonetici_notu = CASE WHEN $4::boolean THEN $3 ELSE yonetici_notu END, guncellenme_tarihi = NOW()
-     WHERE id = $1 AND org_id = $5 AND user_id IS NOT NULL RETURNING *`,
+     WHERE id = $1 AND org_id = $5 AND user_id IS NOT NULL AND rol <> 'DEV_DIRECT' AND baslik NOT LIKE '[DEV_DIRECT]%' RETURNING *`,
     [id, durum, yoneticiNotu, hasNote, actor.org_id]
   );
   if (res.rowCount === 0) throw new AppError(404, 'FEEDBACK_NOT_FOUND', 'Geri bildirim kaydı bulunamadı.');
@@ -177,5 +210,5 @@ async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {
 
 module.exports = {
   VALID_KATEGORILER, VALID_DURUMLAR, sanitizeText,
-  createVisitorLead, createFeedback, appendFeedbackMessage, listFeedbacks, updateFeedbackStatus,
+  createVisitorLead, createDeveloperDirectFeedback, createFeedback, appendFeedbackMessage, listFeedbacks, updateFeedbackStatus,
 };

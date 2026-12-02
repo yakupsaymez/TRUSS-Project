@@ -3,8 +3,8 @@ import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Tag, Copy, Field } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
-import { setTicketState, replyTicket, createTicket, TICKET_STATES, STATE_LABEL, TYPE_LABEL, APP_TYPES, MIN_ELAPSED_MS } from '../../data/requests.js';
-import { fmtStamp, nf } from '../../data/format.js';
+import { setTicketState, replyTicket, createTicket, TICKET_STATES, STATE_LABEL, TYPE_LABEL, APP_TYPES } from '../../data/requests.js';
+import { fmtStamp } from '../../data/format.js';
 
 const ROLE_LABEL = { ziyaretci: 'ZİYARETÇİ', kullanici: 'KULLANICI', destek: 'TRUSS' };
 const STATE_TONE = { ACIK: 'sig', INCELENIYOR: 'amb', COZULDU: 'ok' };
@@ -41,7 +41,6 @@ export default function TicketPane({ t }) {
   const canReply = isTenantTicket && (role.rol === 'SYSTEM_ADMIN' || (t.user_id != null && Number(t.user_id) === Number(user?.user_id)));
   const msgCount = (t.mesajlar || []).length;
   const atLimit = msgCount >= 30;
-  const human = t.elapsed_ms == null ? null : t.elapsed_ms >= MIN_ELAPSED_MS;
 
   const send = async (e) => {
     e.preventDefault();
@@ -92,10 +91,7 @@ export default function TicketPane({ t }) {
         {[['ziyaretci_ad', t.ziyaretci_ad], ['ziyaretci_firma', t.ziyaretci_firma], [`ziyaretci_iletisim · ${t.iletisim_turu}`, t.ziyaretci_iletisim]].map(([k, v]) => (
           <div key={k}><dt>{k}</dt><dd><span>{v}</span><Copy text={v} label={`${k} kopyala`} /></dd></div>
         ))}
-        <div><dt>kaynak · oluşturma (UTC+3)</dt><dd><i className={`dx-src is-${t.kaynak}`}>{t.kaynak === 'vitrin' ? 'VİTRİN' : 'UYGULAMA'}</i> {fmtStamp(t.olusturma)}</dd></div>
-        {t.kaynak === 'vitrin' && (
-          <div><dt>bot kalkanı</dt><dd className="c-mono">website === &quot;&quot; ✓ · elapsed_ms = {nf(t.elapsed_ms)} {human ? `≥ ${MIN_ELAPSED_MS} ✓` : `< ${MIN_ELAPSED_MS} ✗`}</dd></div>
-        )}
+        <div><dt>kaynak · oluşturma (UTC+3)</dt><dd><i className="dx-src is-uygulama">UYGULAMA</i> {fmtStamp(t.olusturma)}</dd></div>
         {t.kullanici_id && (<div><dt>kullanici_id</dt><dd className="c-mono">{t.kullanici_id}{t.surucu_id ? ` · ${t.surucu_id}` : ''}</dd></div>)}
         <div data-testid="ticket-admin-note-display"><dt>yonetici_notu</dt><dd><span>{t.yonetici_notu || 'Henüz yönetici inceleme notu eklenmedi.'}</span></dd></div>
       </dl>

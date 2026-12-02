@@ -1,11 +1,15 @@
 const pool = require('../db');
 const {
   createVisitorLead,
+  createDeveloperDirectFeedback,
   createFeedback,
   appendFeedbackMessage,
   listFeedbacks,
   updateFeedbackStatus,
+  sanitizeText,
 } = require('../services/geriBildirimService');
+const { buildVisitorTitle } = require('../services/geriBildirimHelpers');
+const { dispatchFounderAlert, fireFounderAlertAsync } = require('../services/founderInboxNotifyService');
 const { logAuditEvent } = require('../services/auditService');
 
 const createVisitor = async (req, res, next) => {
@@ -19,7 +23,75 @@ const createVisitor = async (req, res, next) => {
       website: req.body?.website,
       elapsed_ms: req.body?.elapsed_ms,
     });
+    const ad = sanitizeText(req.body?.ziyaretci_ad);
+    const firma = sanitizeText(req.body?.ziyaretci_firma) || null;
+    fireFounderAlertAsync({
+      channel: 'VITRIN',
+      id: kayit.id,
+      ref: kayit.referans_kodu,
+      kategori: kayit.kategori,
+      baslik: buildVisitorTitle(kayit.kategori, firma, ad),
+      mesaj: sanitizeText(req.body?.mesaj),
+      senderName: ad,
+      senderCompany: firma,
+      contact: sanitizeText(req.body?.ziyaretci_iletisim),
+      senderRole: 'VISITOR',
+      pagePath: '/',
+      createdAt: kayit.olusturulma_tarihi,
+    });
     return res.status(201).json({ message: 'Talebiniz alındı.', talep: kayit });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const createDeveloperDirect = async (req, res, next) => {
+  try {
+    const kayit = await createDeveloperDirectFeedback(pool, req.user, {
+      kategori: req.body?.kategori,
+      baslik: req.body?.baslik,
+      mesaj: req.body?.mesaj,
+      sayfa_yolu: req.body?.sayfa_yolu,
+      son_istek_id: req.body?.son_istek_id || req.requestId || null,
+    });
+    const actorSnap = {
+      userId: req.user?.user_id,
+      orgId: req.user?.org_id,
+      email: req.user?.email || '',
+      role: req.user?.role || 'DRIVER',
+      adSoyad: req.user?.ad_soyad || '',
+    };
+    setImmediate(async () => {
+      try {
+        const meta = await pool.query(
+          'SELECT u.ad_soyad, o.unvan FROM users u LEFT JOIN organizations o ON o.org_id = u.org_id WHERE u.user_id = $1 LIMIT 1',
+          [actorSnap.userId]
+        ).catch(() => ({ rows: [] }));
+        const row = meta.rows[0] || {};
+        await dispatchFounderAlert({
+          channel: 'DEV_DIRECT',
+          id: kayit.id,
+          ref: kayit.referans_kodu,
+          kategori: kayit.kategori,
+          baslik: kayit.baslik,
+          mesaj: kayit.mesaj,
+          senderName: row.ad_soyad || actorSnap.adSoyad || actorSnap.email,
+          orgName: row.unvan || null,
+          orgId: kayit.org_id,
+          userId: kayit.user_id,
+          contact: actorSnap.email,
+          senderRole: actorSnap.role,
+          pagePath: kayit.sayfa_yolu || '/app',
+          createdAt: kayit.olusturulma_tarihi,
+        });
+      } catch {
+        /* non-blocking founder notification */
+      }
+    });
+    return res.status(201).json({
+      message: 'Bildiriminiz doğrudan TRUSS geliştirici ekibine iletildi.',
+      bildirim: kayit,
+    });
   } catch (err) {
     return next(err);
   }
@@ -87,4 +159,4 @@ const updateStatus = async (req, res, next) => {
   }
 };
 
-module.exports = { createVisitor, create, addMessage, list, updateStatus };
+module.exports = { createVisitor, createDeveloperDirect, create, addMessage, list, updateStatus };

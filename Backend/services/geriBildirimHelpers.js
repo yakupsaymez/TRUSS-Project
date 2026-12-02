@@ -2,10 +2,12 @@ const crypto = require('node:crypto');
 const AppError = require('../utils/AppError');
 
 const APP_KATEGORILER = Object.freeze(['HATA', 'ONERI', 'DESTEK']);
-const VISITOR_KATEGORILER = Object.freeze(['DEMO', 'ILETISIM', 'DESTEK']);
+const VISITOR_KATEGORILER = Object.freeze(['DEMO', 'ILETISIM', 'DESTEK', 'HATA', 'ONERI']);
 const VALID_KATEGORILER = Object.freeze(['HATA', 'ONERI', 'DESTEK', 'DEMO', 'ILETISIM']);
 const VALID_DURUMLAR = Object.freeze(['ACIK', 'INCELENIYOR', 'COZULDU']);
 const VALID_KAYNAKLAR = Object.freeze(['VITRIN', 'UYGULAMA']);
+const DEV_DIRECT_ROLE = 'DEV_DIRECT';
+const DEV_DIRECT_PREFIX = '[DEV_DIRECT] ';
 const MAX_MESSAGES_PER_THREAD = 30;
 const CTRL_CHAR_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
 
@@ -14,7 +16,9 @@ function sanitizeText(value) {
 }
 
 function assertActor(actor) {
-  if (!actor?.user_id || !actor?.role) {
+  const userId = actor?.user_id ?? actor?.userId ?? actor?.id;
+  const role = actor?.role ?? actor?.rol;
+  if (!userId || !role) {
     throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
   }
 }
@@ -47,20 +51,29 @@ function formatRefCode(id) {
 }
 
 function buildListRbac(actor) {
-  if (!actor.org_id) {
+  const orgId = actor?.org_id ?? actor?.orgId;
+  const userId = actor?.user_id ?? actor?.userId ?? actor?.id;
+  const role = actor?.role ?? actor?.rol;
+  if (!orgId) {
     throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   }
-  if (actor.role === 'SYSTEM_ADMIN' || actor.role === 'FLEET_MANAGER') {
-    return { conditions: ['gb.org_id = $1 AND gb.user_id IS NOT NULL'], params: [actor.org_id] };
+  if (role === 'SYSTEM_ADMIN' || role === 'FLEET_MANAGER') {
+    return {
+      conditions: ["gb.org_id = $1 AND gb.user_id IS NOT NULL AND gb.rol <> 'DEV_DIRECT' AND gb.baslik NOT LIKE '[DEV_DIRECT]%'"],
+      params: [orgId],
+    };
   }
-  if (actor.role === 'DRIVER') {
-    return { conditions: ['gb.org_id = $1 AND gb.user_id = $2'], params: [actor.org_id, actor.user_id] };
+  if (role === 'DRIVER') {
+    return {
+      conditions: ["gb.org_id = $1 AND gb.user_id = $2 AND gb.rol <> 'DEV_DIRECT' AND gb.baslik NOT LIKE '[DEV_DIRECT]%'"],
+      params: [orgId, userId],
+    };
   }
   throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu kaynağa erişim yetkiniz yok.');
 }
 
 module.exports = {
   APP_KATEGORILER, VISITOR_KATEGORILER, VALID_KATEGORILER, VALID_DURUMLAR, VALID_KAYNAKLAR,
-  MAX_MESSAGES_PER_THREAD, sanitizeText, assertActor, requireTextRange,
+  DEV_DIRECT_ROLE, DEV_DIRECT_PREFIX, MAX_MESSAGES_PER_THREAD, sanitizeText, assertActor, requireTextRange,
   buildVisitorTitle, buildChatMessage, formatRefCode, buildListRbac,
 };

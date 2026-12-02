@@ -28,6 +28,7 @@ const LazyActionCenterDrawer = lazy(() => import('./components/drawers/ActionCen
 const LazyOfflineOutboxDrawer = lazy(() => import('./components/drawers/OfflineOutboxDrawer.jsx'));
 const LazyStepUpOtpDrawer = lazy(() => import('./components/drawers/StepUpOtpDrawer.jsx'));
 const LazyTelematicsBridgeDrawer = lazy(() => import('./components/drawers/TelematicsBridgeDrawer.jsx'));
+const LazyDeveloperFeedbackDrawer = lazy(() => import('./components/drawers/DeveloperFeedbackDrawer.jsx'));
 
 const COMPONENTS = { '': Overview, filo: Fleet, hareketler: Movements, harita: FieldMap, parcalar: Parts, 'is-emirleri': WorkOrders, takvim: Calendar, ekip: Team, talepler: Requests, ayarlar: Settings };
 
@@ -71,6 +72,7 @@ export default function Dashboard({ path, navigate }) {
   const [actionCenterOpen, setActionCenterOpen] = useState(false);
   const [outboxOpen, setOutboxOpen] = useState(false);
   const [telematicsOpen, setTelematicsOpen] = useState(false);
+  const [devFeedbackOpen, setDevFeedbackOpen] = useState(false);
   const [quickCreate, setQuickCreate] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [prefill, setPrefill] = useState(null);
@@ -163,7 +165,7 @@ export default function Dashboard({ path, navigate }) {
   const { outboxCount, stepUpState, handleStepUpVerified, handleStepUpClose } = useDashboardRuntime({ liveReady, authUser, toast });
 
   const ctx = useMemo(
-    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, outboxCount, openPalette: () => setPalette(true), openActionCenter: () => setActionCenterOpen(true), openOutbox: () => setOutboxOpen(true), openTelematics: () => setTelematicsOpen(true), openQuickCreate }),
+    () => ({ theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, outboxCount, openPalette: () => setPalette(true), openActionCenter: () => setActionCenterOpen(true), openOutbox: () => setOutboxOpen(true), openTelematics: () => setTelematicsOpen(true), openDevFeedback: () => setDevFeedbackOpen(true), openQuickCreate }),
     [theme, setTheme, toggleTheme, role, roleId, finance, user, logout, liveReady, loadError, retryLoad, view, go, navigate, openVehicle, closeVehicle, compose, prefill, clearPrefill, toast, openTickets, outboxCount, openQuickCreate]
   );
 
@@ -197,6 +199,7 @@ export default function Dashboard({ path, navigate }) {
           {actionCenterOpen && <Suspense fallback={null}><LazyActionCenterDrawer open={actionCenterOpen} onClose={() => setActionCenterOpen(false)} /></Suspense>}
           {outboxOpen && <Suspense fallback={null}><LazyOfflineOutboxDrawer open={outboxOpen} onClose={() => setOutboxOpen(false)} /></Suspense>}
           {telematicsOpen && roleId !== 'DRIVER' && <Suspense fallback={null}><LazyTelematicsBridgeDrawer open={telematicsOpen} onClose={() => setTelematicsOpen(false)} /></Suspense>}
+          {devFeedbackOpen && <Suspense fallback={null}><LazyDeveloperFeedbackDrawer open={devFeedbackOpen} onClose={() => setDevFeedbackOpen(false)} /></Suspense>}
           {stepUpState.open && <Suspense fallback={null}><LazyStepUpOtpDrawer open={stepUpState.open} scope={stepUpState.scope} onVerified={handleStepUpVerified} onClose={handleStepUpClose} /></Suspense>}
           {quickCreate && <Suspense fallback={null}><LazyQuickCreateHost kind={quickCreate} onClose={() => setQuickCreate(null)} /></Suspense>}
           <Toasts items={toasts} dismiss={dismiss} />

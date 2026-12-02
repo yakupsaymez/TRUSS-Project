@@ -74,6 +74,7 @@ export async function verifyGoLiveReadiness(envMap = {}, options = {}) {
   if (clusterMode !== 'single' || repRaw !== '1') fail('CLUSTER_MODE_SINGLE_REQUIRED', 'CLUSTER_MODE', 'Canli kesimde CLUSTER_MODE=single ve REPLICA_COUNT=1 zorunludur (DAY-2 OPS #1/#3).');
   if (String(env.TRUST_PROXY ?? '').trim() !== '1') fail('INVALID_TRUST_PROXY', 'TRUST_PROXY', 'TRUST_PROXY=1 zorunludur.');
   if (String(env.STEP_UP_OTP_MODE || '').trim().toLowerCase() !== 'enforced') fail('STEP_UP_OTP_NOT_ENFORCED', 'STEP_UP_OTP_MODE', 'STEP_UP_OTP_MODE=enforced zorunludur.');
+  if (String(env.PUBLIC_SELF_REGISTER_MODE || '').trim().toLowerCase() !== 'disabled') fail('SELF_REGISTER_ENABLED_IN_PROD', 'PUBLIC_SELF_REGISTER_MODE', 'Uretimde PUBLIC_SELF_REGISTER_MODE=disabled zorunludur (K-1).');
 
   const jwtStr = String(env.JWT_SECRET || '').trim();
   const jwtRes = validateProdJwtSecret(jwtStr, { nodeEnv: 'production' });

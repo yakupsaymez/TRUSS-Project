@@ -11,7 +11,7 @@ import { fold } from '../../lib/rand.js';
 
 /** Sol mekanik ray (mobilde alt sekme şeridi). */
 export function Rail({ openTickets }) {
-  const { view, go, navigate, user, role } = useDash();
+  const { view, go, navigate, user, role, openDevFeedback } = useDash();
   const isDriver = user?.rol === 'DRIVER' || role?.rol === 'DRIVER';
   const visibleViews = isDriver ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS;
   useEffect(() => { if (isDriver && (view.key === 'ekip' || view.key === 'team')) go(''); }, [isDriver, view.key, go]);
@@ -50,9 +50,30 @@ export function Rail({ openTickets }) {
         ))}
       </ul>
       <div className="dx-rail__foot">
+        <button
+          type="button"
+          className="dx-rail__x"
+          style={{ height: 32, fontSize: '9px' }}
+          onClick={() => openDevFeedback?.()}
+          data-testid="btn-rail-dev-feedback"
+        >
+          <span>Geliştiriciye Bildir</span>
+        </button>
+        <a
+          href="/kvkk"
+          className="dx-rail__x"
+          style={{ height: 30, fontSize: '9px' }}
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/kvkk');
+          }}
+        >
+          <span>6698 KVKK</span>
+        </a>
         <a
           href="/"
           className="dx-rail__x"
+          style={{ height: 32 }}
           onClick={(e) => {
             e.preventDefault();
             navigate('/');
@@ -73,7 +94,7 @@ export function CommandPalette({ open, onClose }) {
 }
 
 function PaletteBox({ onClose }) {
-  const { go, openVehicle, openQuickCreate, navigate, role, logout, toast } = useDash();
+  const { go, openVehicle, openQuickCreate, openDevFeedback, navigate, role, logout, toast } = useDash();
   const assets = useStore((s) => s.assets);
   const bildirimler = useStore((s) => s.bildirimler);
   const talepler = useStore((s) => s.talepler);
@@ -104,6 +125,7 @@ function PaletteBox({ onClose }) {
     const base = [
       ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
+      { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'POST /api/geri-bildirim/gelistirici', run: () => openDevFeedback?.() },
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
@@ -139,9 +161,9 @@ function PaletteBox({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 10)];
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 12)];
     return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
-  }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, navigate, openVehicle, logout, toast]);
+  }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, openDevFeedback, navigate, openVehicle, logout, toast]);
 
   useEffect(() => {
     listRef.current?.querySelector('.is-sel')?.scrollIntoView({ block: 'nearest' });

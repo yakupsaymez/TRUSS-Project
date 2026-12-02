@@ -10,7 +10,7 @@
     "Frontend/src/showcase/components/Mark.jsx": "54743ddc643281b52e4ad1a3781d95671a1f0122e515d608daaf9b0c34f41a56",
     "Frontend/src/showcase/components/Masthead.jsx": "f0194f2aa897d3a8ef4576e16ffc9ad8f4de16dff23628c5aa1ae6a3af1264c3",
     "Frontend/src/showcase/components/OsSection.jsx": "6e59c1fa1b9720f17941ad6bb64bf4c349b9db748e80b2eafadcf5f3868f1666",
-    "Frontend/src/showcase/components/Terminal.jsx": "ba0b1fbeeea7f0d86cd606acdae84ec1b95b8740dfee90bb22804795e90521a7",
+    "Frontend/src/showcase/components/Terminal.jsx": "28a8c3476afe75d32494639fd294f743c424b5baf84270781d7611c7fbc50ab1",
     "Frontend/src/showcase/components/chapters/ChronoChart.jsx": "7b970fe9ac39f888cfe9492af5ba437455fa697c3a7cbd68a782f1b333cc03c6",
     "Frontend/src/showcase/components/chapters/Inspection.jsx": "9e8317df4102893ee78c5ed2cff5fa439c2bebdcfe3524f9b561ad4336dd4df5",
     "Frontend/src/showcase/components/chapters/TenantCells.jsx": "23f19c3239f52ff354d4292d03016462c05166c0adcbfc2d3967b198e9008e98",
@@ -28,7 +28,7 @@
     "Frontend/src/showcase/lib/rand.js": "15b535e4d464309f70b1107f86748eeb504e266a75102fe2eedfa1312a2f4725",
     "Frontend/src/showcase/lib/sigv4.js": "470ce7251741759ea4d32f9a0fb4f1b936dd271da649ef57fcb9a8901a54e2a7",
     "Frontend/src/showcase/lib/store.js": "4484b7f23adc611400ad405865be252593f63a42a02b7241dd7bfecd333b9cbe",
-    "Frontend/src/showcase/lib/submitLead.js": "8805ad2ffa2970b0b4df01c30e6642a93c8d714a490f2bf9add9db512da5ab27",
+    "Frontend/src/showcase/lib/submitLead.js": "c9bea28c2f831451ef1aae868c1ed52bc1e0e1037a46cf2860de1e7402c65b3c",
     "Frontend/src/showcase/styles.css": "87a8d220754755e6b935f33d457b95d53bd188686b5ae037860a7702cb01a4ef"
   }
 }
