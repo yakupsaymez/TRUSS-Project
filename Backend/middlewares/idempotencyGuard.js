@@ -10,7 +10,9 @@ const IDEMPOTENCY_KEY_REGEX = /^[A-Za-z0-9._:-]{8,128}$/;
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const BYPASS_PATHS = new Set([
   '/api/auth/login', '/api/users/login', '/api/auth/register', '/api/users/register',
-  '/api/auth/logout', '/api/users/logout', '/api/auth/refresh', '/api/users/refresh',
+  '/api/auth/logout', '/api/users/logout',
+  '/api/auth/forgot-password/request', '/api/users/forgot-password/request',
+  '/api/auth/forgot-password/confirm', '/api/users/forgot-password/confirm',
   '/api/auth/step-up/challenge', '/api/users/step-up/challenge',
   '/api/auth/step-up/verify', '/api/users/step-up/verify',
   '/api/iletisim', '/api/geri-bildirim/vitrin',

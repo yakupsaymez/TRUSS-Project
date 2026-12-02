@@ -61,6 +61,10 @@ async function deleteAccountTx(client, actor, input = undefined) {
     'UPDATE arac_sofor_atamalari SET aktif = FALSE, teslim_tarihi = GREATEST(atanma_tarihi, clock_timestamp()) WHERE sofor_user_id = $1 AND aktif = TRUE',
     [curUser.user_id]
   );
+  await client.query(
+    'UPDATE geri_bildirimler SET ziyaretci_ad = NULL, ziyaretci_iletisim = NULL WHERE user_id = $1',
+    [curUser.user_id]
+  );
 
   // 3. 9+1 ilişkili tabloda geçmiş kontrolü -> varsa KVKK PII Anonimleştirme, yoksa fiziksel DELETE
   const histRes = await client.query(

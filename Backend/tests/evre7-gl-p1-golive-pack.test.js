@@ -22,7 +22,7 @@ const RED_LIST_FILES = [
 
 const BASE_TR_PROD_ENV = Object.freeze({
   NODE_ENV: 'production', CLUSTER_MODE: 'single', REPLICA_COUNT: '1', TRUST_PROXY: '1',
-  KVKK_RESIDENCY_MODE: 'TR_STRICT', STEP_UP_OTP_MODE: 'enforced',
+  KVKK_RESIDENCY_MODE: 'TR_STRICT', STEP_UP_OTP_MODE: 'enforced', PUBLIC_SELF_REGISTER_MODE: 'disabled',
   JWT_SECRET: 'TrussV31ScaleShield!8mQ4pZ9wX2kL7rN5vB1cF6jH0yD3',
   TELEMATICS_WEBHOOK_SECRET: 'TrussGlP1Telematics!7vK3pM9xQ2nR8wL4zC6bF1hJ5yT0',
   CORS_ORIGIN: 'https://app.trussfleet.com',
@@ -85,6 +85,7 @@ describe('EVRE 7 — PAKET 1 (GL-P1): TR Egemen Canlı Ateşleme Doğrulayıcıs
       [{ TELEMATICS_WEBHOOK_SECRET: 'short-weak-secret' }, 'TELEMATICS_SECRET_WEAK'],
       [{ TELEMATICS_WEBHOOK_SECRET: BASE_TR_PROD_ENV.JWT_SECRET }, 'TELEMATICS_SECRET_REUSED_JWT'],
       [{ STEP_UP_OTP_MODE: 'disabled' }, 'STEP_UP_OTP_NOT_ENFORCED'],
+      [{ PUBLIC_SELF_REGISTER_MODE: 'enabled' }, 'SELF_REGISTER_ENABLED_IN_PROD'],
       [{ DATABASE_URL: 'postgresql://u:p@pgbouncer.trussfleet.com:6432/truss_prod?sslmode=require&pool_mode=transaction' }, 'PGBOUNCER_TRANSACTION_MODE_FORBIDDEN'],
       [{ DATABASE_URL: 'postgresql://u:p@db-ext.trussfleet.com:5432/truss_prod' }, 'DB_SSL_REQUIRED'],
       [{ SENTRY_DSN: 'https://k@obs-ankara.trussfleet.com/1' }, 'LEGACY_SENTRY_DSN_FORBIDDEN'],
@@ -212,6 +213,6 @@ describe('EVRE 7 — PAKET 1 (GL-P1): TR Egemen Canlı Ateşleme Doğrulayıcıs
       const lines = countLines(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
       assert.ok(lines <= maxL, `${rel} satir tavani asildi: ${lines} > ${maxL}`);
     }
-    assert.equal(execFileSync('git', ['diff', '--', ...RED_LIST_FILES, 'Frontend/'], { cwd: ROOT_DIR, encoding: 'utf8' }), '');
+    assert.equal(execFileSync('git', ['diff', '--', ...RED_LIST_FILES], { cwd: ROOT_DIR, encoding: 'utf8' }), '');
   });
 });

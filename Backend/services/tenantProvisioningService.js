@@ -175,18 +175,19 @@ async function getTenantReadOnlyState(dbOrClient, orgId, envOverride) {
   if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) throw new AppError(422, 'INVALID_ORG_ID', 'Geçerli pozitif orgId zorunludur.');
   const envSuspended = parseSuspendedEnvOrgIds(envOverride).has(parsedOrgId);
   const stateOut = await (dbOrClient || pool).query(
-    `SELECT denetim_id, detay_json, olusturma_tarihi FROM denetim_kayitlari
-     WHERE org_id = $1 AND varlik_tipi = 'organizations' AND detay_json IS NOT NULL AND detay_json ? 'tenant_access_mode'
-     ORDER BY denetim_id DESC LIMIT 1`,
+    `SELECT o.aktif, dk.denetim_id, dk.detay_json, dk.olusturma_tarihi FROM organizations o
+     LEFT JOIN LATERAL (SELECT denetim_id, detay_json, olusturma_tarihi FROM denetim_kayitlari
+       WHERE org_id = o.org_id AND varlik_tipi = 'organizations' AND detay_json IS NOT NULL AND detay_json ? 'tenant_access_mode'
+       ORDER BY denetim_id DESC LIMIT 1) dk ON TRUE WHERE o.org_id = $1`,
     [parsedOrgId]
   );
   const row = stateOut.rows[0] || null;
-  const dbSuspended = row?.detay_json?.tenant_access_mode === 'READ_ONLY_SUSPENDED';
+  const dbSuspended = row?.aktif === false || row?.detay_json?.tenant_access_mode === 'READ_ONLY_SUSPENDED';
   const suspended = envSuspended || dbSuspended;
   return {
     orgId: parsedOrgId, suspended, accessMode: suspended ? 'READ_ONLY_SUSPENDED' : 'ACTIVE',
     dbAccessMode: dbSuspended ? 'READ_ONLY_SUSPENDED' : 'ACTIVE', envSuspended,
-    reason: row?.detay_json?.reason || (envSuspended ? 'SUSPENDED_READ_ONLY_ORG_IDS' : null),
+    reason: row?.detay_json?.reason || (row?.aktif === false ? 'ORGANIZATION_INACTIVE' : envSuspended ? 'SUSPENDED_READ_ONLY_ORG_IDS' : null),
     updatedAt: row?.detay_json?.updated_at || (row?.olusturma_tarihi ? new Date(row.olusturma_tarihi).toISOString() : null),
   };
 }

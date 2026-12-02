@@ -221,6 +221,25 @@ const anomalyScanRateLimiter = createRateLimiter({
   keyFn: (req) => `scan:${req.user?.org_id || getClientIp(req)}`,
   messageFn: (sec) => `Çok sık anomali taraması başlatıldı. Lütfen ${sec} saniye sonra tekrar deneyin.`,
 });
+const devDirectFeedbackLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  maxEntries: 5000,
+  keyFn: (req) => `devdirect:${req.user?.user_id || 'anon'}|${getClientIp(req)}`,
+  messageFn: (sec) => `Çok fazla geliştirici bildirimi gönderildi. Lütfen ${sec} saniye sonra tekrar deneyin.`,
+});
+const forgotPasswordRequestLimiter = createCompositeRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  emailMax: 5,
+  ipMax: 15,
+  maxEntries: 5000,
+});
+const forgotPasswordConfirmLimiter = createCompositeRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  emailMax: 8,
+  ipMax: 20,
+  maxEntries: 5000,
+});
 
 const resetAllRateLimiters = () => { for (const limiter of limiterRegistry) limiter.reset(); };
 const stopAllRateLimiterCleanups = () => { for (const limiter of limiterRegistry) limiter.stop(); };
@@ -238,6 +257,9 @@ module.exports = {
   loginRateLimiter,
   registerRateLimiter,
   anomalyScanRateLimiter,
+  devDirectFeedbackLimiter,
+  forgotPasswordRequestLimiter,
+  forgotPasswordConfirmLimiter,
   resetAllRateLimiters,
   stopAllRateLimiterCleanups,
   getRateLimiterStats,

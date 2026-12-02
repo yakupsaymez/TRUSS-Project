@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
-import { useTickets, scopeTickets, acikSayisi, TICKET_TYPES, TYPE_LABEL, STATE_LABEL } from '../data/requests.js';
+import { useTickets, scopeTickets, acikSayisi, APP_TYPES, TYPE_LABEL, STATE_LABEL } from '../data/requests.js';
 import { relTime } from '../data/format.js';
 import { fold } from '../../lib/rand.js';
 import TicketPane, { TicketComposer } from './requests/TicketPane.jsx';
@@ -9,15 +9,14 @@ import TicketPane, { TicketComposer } from './requests/TicketPane.jsx';
 const stateTone = { ACIK: 'sig', INCELENIYOR: 'amb', COZULDU: 'mute' };
 
 /**
- * /app/talepler — ADR-43 / ADR-48 2 sütunlu Canlı Destek & Vitrin Lead Konsolu.
- * Sol: filtreli talep listesi (HATA · ONERI · DESTEK · DEMO · ILETISIM) · sağ: künye, durum, mesajlar JSONB (<= 30).
+ * /app/talepler — ADR-43 / ADR-48 2 sütunlu Kurum İçi Destek Konsolu.
+ * Sol: filtreli kurum içi talep listesi (HATA · ONERI · DESTEK) · sağ: künye, durum, mesajlar JSONB (<= 30).
  */
 export default function Requests() {
-  const { role } = useDash();
+  const { role, openDevFeedback } = useDash();
   const all = scopeTickets(role, useTickets());
   const [tur, setTur] = useState('ALL');
   const [durum, setDurum] = useState('ALL');
-  const [kaynak, setKaynak] = useState('ALL');
   const [q, setQ] = useState('');
   const [selRef, setSelRef] = useState(null);
   const [composing, setComposing] = useState(() => typeof window !== 'undefined' && window.location.search.includes('new=1'));
@@ -33,7 +32,6 @@ export default function Requests() {
     (t) =>
       (tur === 'ALL' || t.tur === tur) &&
       (durum === 'ALL' || (durum === 'OPEN' ? t.durum !== 'COZULDU' : t.durum === durum)) &&
-      (kaynak === 'ALL' || t.kaynak === kaynak) &&
       (!f || fold(`${t.ref} ${t.baslik || ''} ${t.ziyaretci_ad} ${t.ziyaretci_firma} ${t.ziyaretci_iletisim} ${t.mesaj}`).includes(f)),
   );
   const sel = all.find((t) => t.ref === selRef) || rows[0] || null;
@@ -44,16 +42,16 @@ export default function Requests() {
     <div className="dx-view">
       <ViewHead
         idx="08"
-        kicker="ADR-43 · DESTEK · LEAD"
-        title="Talepler & Lead Konsolu"
-        serif="Vitrinden gelen demo talebi ile sahadan gelen hata kaydı aynı defterde yaşar."
+        kicker="ADR-43 · KURUM İÇİ DESTEK"
+        title="Talepler Konsolu"
+        serif="Sahadan ve operasyondan gelen kurum içi destek kayıtları izole organizasyon defterinde yönetilir."
         meta={
           <>
             <span>
               acik_sayisi <b className={acik ? 'is-sig' : ''}>{acik}</b>
             </span>
             <span>
-              VİTRİN <b>{all.filter((t) => t.kaynak === 'vitrin').length}</b> · UYGULAMA <b>{all.filter((t) => t.kaynak === 'uygulama').length}</b>
+              TOPLAM <b>{all.length}</b>
             </span>
             <span>
               KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'ORGANİZASYON · YÖNETİCİ' : 'ORGANİZASYON · SALT-OKUNUR'}</b>
@@ -68,13 +66,23 @@ export default function Requests() {
           sub="GET /api/geri-bildirim · TRS-xxxxx"
           bodyClass="dx-pb--flush"
           actions={
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setComposing(true)}>
-              + TALEP
-            </button>
+            <div className="dx-chips">
+              <button
+                type="button"
+                className="dx-btn dx-btn--xs dx-btn--line"
+                onClick={() => openDevFeedback?.()}
+                data-testid="btn-requests-dev-feedback"
+              >
+                GELİŞTİRİCİYE BİLDİR
+              </button>
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setComposing(true)}>
+                + TALEP
+              </button>
+            </div>
           }
         >
           <div className="dx-reqtabs" role="tablist" aria-label="Talep türü">
-            {[['ALL', 'TÜMÜ'], ...TICKET_TYPES].map(([k, l]) => {
+            {[['ALL', 'TÜMÜ'], ...APP_TYPES.map((k) => [k, TYPE_LABEL[k]])].map(([k, l]) => {
               const n = k === 'ALL' ? acik : cnt(k);
               return (
                 <button key={k} type="button" role="tab" aria-selected={tur === k} className={tur === k ? 'is-on' : ''} onClick={() => setTur(k)}>
@@ -95,19 +103,9 @@ export default function Requests() {
                 ['COZULDU', 'ÇÖZÜLDÜ'],
               ]}
             />
-            <Seg
-              label="Kaynak"
-              value={kaynak}
-              onChange={setKaynak}
-              options={[
-                ['ALL', 'TÜMÜ'],
-                ['vitrin', 'VİTRİN'],
-                ['uygulama', 'UYGULAMA'],
-              ]}
-            />
             <label className="dx-search">
               <span aria-hidden="true">⌕</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="TRS-, ad, firma, iletişim…" aria-label="Taleplerde ara" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="TRS-, başlık, gönderen, mesaj…" aria-label="Taleplerde ara" />
             </label>
           </div>
           <ol className="dx-reqlist">
@@ -124,7 +122,7 @@ export default function Requests() {
                   </span>
                   <span className="dx-req__m">{t.mesaj}</span>
                   <span className="dx-req__f">
-                    <i className={`dx-src is-${t.kaynak}`}>{t.kaynak === 'vitrin' ? 'VİTRİN' : 'UYGULAMA'}</i>
+                    <i className="dx-src is-uygulama">UYGULAMA</i>
                     <small>
                       {relTime(t.olusturma)} · {(t.mesajlar || []).length} mesaj
                     </small>

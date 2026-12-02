@@ -8,8 +8,23 @@ const { logAuditEvent } = require('../services/auditService');
 
 // KAYIT METODU (Register - Multi-Tenant & RBAC)
 const FOUNDER_PERMISSIONS = '{"yakit":true,"bakim":true,"finans":true,"zimmet":true,"envanter":true,"ekip":true}';
+const SELF_REGISTER_DISABLED_MSG =
+  'Kurumsal organizasyon kaydı yalnızca yetkili TRUSS kurulum süreciyle açılmaktadır. Demo veya kurulum talebi için vitrin iletişim formunu kullanınız.';
+
+const isPublicSelfRegisterEnabled = (env = process.env) =>
+  String(env?.PUBLIC_SELF_REGISTER_MODE || '').trim().toLowerCase() !== 'disabled';
+
+const registerStatus = (_req, res) =>
+  res.status(200).json({ enabled: isPublicSelfRegisterEnabled() });
 
 const register = async (req, res) => {
+  if (!isPublicSelfRegisterEnabled()) {
+    return res.status(403).json({
+      error: SELF_REGISTER_DISABLED_MSG,
+      message: SELF_REGISTER_DISABLED_MSG,
+      code: 'SELF_REGISTRATION_DISABLED',
+    });
+  }
   const schema = Joi.object({
     unvan: Joi.string().trim().min(2).max(200).required(),
     vergi_no: Joi.string().trim().pattern(/^\d{10,11}$/).allow('', null).optional(),
@@ -191,6 +206,8 @@ const login = async (req, res) => {
 const logout = (_req, res) => res.status(200).json({ ok: true, message: 'Oturum güvenli şekilde kapatıldı.' });
 
 module.exports = {
+  isPublicSelfRegisterEnabled,
+  registerStatus,
   register,
   login,
   logout,

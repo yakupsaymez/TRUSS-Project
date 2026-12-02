@@ -3,17 +3,20 @@ const { isOrgReadOnlySuspended } = require('../services/tenantProvisioningServic
 
 const SAFE_READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-const WHITELISTED_SESSION_POST_PATHS = new Set([
+const ALLOWED_MUTATION_PATHS = new Set([
   '/api/auth/login',
   '/api/users/login',
   '/api/auth/logout',
   '/api/users/logout',
-  '/api/auth/refresh',
-  '/api/users/refresh',
+  '/api/auth/forgot-password/request',
+  '/api/users/forgot-password/request',
+  '/api/auth/forgot-password/confirm',
+  '/api/users/forgot-password/confirm',
   '/api/auth/step-up/challenge',
   '/api/users/step-up/challenge',
   '/api/auth/step-up/verify',
   '/api/users/step-up/verify',
+  '/api/geri-bildirim/gelistirici',
 ]);
 
 const WHITELISTED_KVKK_DELETE_PATHS = new Set([
@@ -35,7 +38,7 @@ function isReadOnlyWhitelistedRequest(req) {
   const method = String(req?.method || 'GET').toUpperCase();
   if (SAFE_READ_METHODS.has(method)) return true;
   const cleanPath = resolveCleanApiPath(req);
-  if (method === 'POST' && WHITELISTED_SESSION_POST_PATHS.has(cleanPath)) return true;
+  if (method === 'POST' && ALLOWED_MUTATION_PATHS.has(cleanPath)) return true;
   if (method === 'DELETE' && WHITELISTED_KVKK_DELETE_PATHS.has(cleanPath)) return true;
   return false;
 }
@@ -77,6 +80,7 @@ function createTenantReadOnlyGuard({ dbPool = null, env = null } = {}) {
 const tenantReadOnlyGuard = createTenantReadOnlyGuard();
 
 module.exports = {
+  ALLOWED_MUTATION_PATHS,
   SUSPENDED_READ_ONLY_MESSAGE,
   resolveCleanApiPath,
   isReadOnlyWhitelistedRequest,

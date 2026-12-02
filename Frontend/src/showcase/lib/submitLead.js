@@ -12,8 +12,8 @@ export const LEAD_ENDPOINT = '/api/geri-bildirim/vitrin';
 export const API_VITRIN_PATH = '/geri-bildirim/vitrin';
 export const MIN_ELAPSED_MS = 2500;
 
-export const LEAD_CHANNELS = ['DEMO', 'ILETISIM', 'DESTEK'];
-export const VALID_LEAD_CATEGORIES = ['DEMO', 'ILETISIM', 'DESTEK', 'ONERI', 'HATA'];
+export const LEAD_CHANNELS = ['DEMO', 'ILETISIM', 'DESTEK', 'HATA', 'ONERI'];
+export const VALID_LEAD_CATEGORIES = ['DEMO', 'ILETISIM', 'DESTEK', 'HATA', 'ONERI'];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const CTRL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;

@@ -24,7 +24,7 @@ function computeDeadlineBadge(isoDate, today) {
 
 /** ADD-24: DRIVER Saha Kokpiti (00 GENEL). */
 export default function DriverFieldCockpit() {
-  const { role, user, openVehicle, go } = useDash();
+  const { role, user, openVehicle, go, openDevFeedback } = useDash();
   const S = useStore((s) => s);
   const myAsset = useMemo(() => scopeAssets(role, S.assets).find((a) => a.durum !== 'ARSIV') || null, [role, S.assets]);
   const [zimmetRows, setZimmetRows] = useState([]);
@@ -71,7 +71,14 @@ export default function DriverFieldCockpit() {
       <ViewHead
         idx="00" kicker="SAHA KOMUTA · SÜRÜCÜ KOKPİTİ" title="Saha Operasyon Kokpiti"
         serif="Zimmetli varlık durumu, yasal vade ufku ve anlık saha bildirimleri."
-        meta={<><span>SÜRÜCÜ <b>{user?.ad || '—'}</b></span><span>ZİMMET <b>{myAsset ? myAsset.kod : 'ATANMADI'}</b></span><span>BUGÜN <b>{fmtDate(S.today)} · UTC+3</b></span></>}
+        meta={
+          <>
+            <span>SÜRÜCÜ <b>{user?.ad || '—'}</b></span>
+            <span>ZİMMET <b>{myAsset ? myAsset.kod : 'ATANMADI'}</b></span>
+            <span>BUGÜN <b>{fmtDate(S.today)} · UTC+3</b></span>
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDevFeedback?.()} data-testid="btn-cockpit-dev-feedback">GELİŞTİRİCİYE BİLDİR</button>
+          </>
+        }
       />
 
       {!myAsset ? (

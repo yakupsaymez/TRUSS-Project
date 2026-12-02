@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middlewares/authMiddleware');
 const { authorizeRoles } = require('../middlewares/rbacMiddleware');
-const { createRateLimiter } = require('../middlewares/rateLimiter');
+const { createRateLimiter, devDirectFeedbackLimiter } = require('../middlewares/rateLimiter');
 const ctrl = require('../controllers/geriBildirimController');
 
 const visitorLeadLimiter = createRateLimiter({
@@ -26,6 +26,7 @@ router.post('/vitrin', visitorLeadLimiter, ctrl.createVisitor);
 router.use(authMiddleware);
 
 router.get('/', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), ctrl.list);
+router.post('/gelistirici', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), devDirectFeedbackLimiter, ctrl.createDeveloperDirect);
 router.post('/', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), feedbackPostLimiter, ctrl.create);
 router.post('/:id/mesaj', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), feedbackPostLimiter, ctrl.addMessage);
 router.patch('/:id/durum', authorizeRoles('SYSTEM_ADMIN'), ctrl.updateStatus);
