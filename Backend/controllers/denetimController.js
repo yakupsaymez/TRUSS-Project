@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const pool = require('../db');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { tarihStr } = require('../utils/dateUtils');
 
 const querySchema = Joi.object({
@@ -65,7 +66,7 @@ const getDenetimKayitlari = async (req, res) => {
   if (req.user?.role !== 'SYSTEM_ADMIN') {
     return res.status(403).json({
       code: 'FORBIDDEN_ROLE',
-      message: 'Denetim kayıtlarına yalnızca SYSTEM_ADMIN erişebilir.',
+      message: 'Denetim kayıtlarına yalnızca Sistem Yöneticisi erişebilir.',
     });
   }
   if (!req.user?.org_id) {
@@ -77,7 +78,7 @@ const getDenetimKayitlari = async (req, res) => {
 
   const { error, value } = querySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
 
   const baslangicGun = value.baslangic ? tarihStr(value.baslangic) : null;

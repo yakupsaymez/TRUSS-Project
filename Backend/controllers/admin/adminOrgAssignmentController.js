@@ -1,6 +1,7 @@
 const pool = require('../../db');
 const Joi = require('joi');
 const AppError = require('../../utils/AppError');
+const { formatJoiError } = require('../../utils/joiTrFormatter');
 const withTransaction = require('../../utils/withTransaction');
 const { logAuditEvent, extractClientIp, sanitizeDetail } = require('../../services/auditService');
 const { assignVehicleTx, unassignVehicleTx } = require('../../services/handoverWriteService');
@@ -55,7 +56,7 @@ const resolveActorWithOrg = async (req) => {
 
 const assignVehicleToDriver = async (req, res) => {
   const { error, value } = assignSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   try {
     const actor = await resolveActorWithOrg(req);
     const out = await withTransaction((client) => assignVehicleTx(client, actor, value));
@@ -72,7 +73,7 @@ const assignVehicleToDriver = async (req, res) => {
 
 const unassignVehicle = async (req, res) => {
   const paramCheck = Joi.object({ arac_id: Joi.number().integer().positive().required() }).validate(req.params);
-  if (paramCheck.error) return res.status(400).json({ message: paramCheck.error.details[0].message });
+  if (paramCheck.error) return res.status(400).json({ message: formatJoiError(paramCheck.error) });
   try {
     const actor = await resolveActorWithOrg(req);
     const out = await withTransaction((client) => unassignVehicleTx(client, actor, paramCheck.value));
@@ -118,11 +119,11 @@ const getOrganization = async (req, res) => {
 
 const updateOrganization = async (req, res) => {
   if (req.user?.role !== 'SYSTEM_ADMIN') {
-    return res.status(403).json({ code: 'FORBIDDEN_ROLE', message: 'Organizasyon profilini yalnızca SYSTEM_ADMIN güncelleyebilir.' });
+    return res.status(403).json({ code: 'FORBIDDEN_ROLE', message: 'Organizasyon profilini yalnızca Sistem Yöneticisi güncelleyebilir.' });
   }
   const rawBody = req.body || {};
   const { error, value } = updateOrgSchema.validate(rawBody, { stripUnknown: true });
-  if (error) return res.status(422).json({ code: 'VALIDATION_ERROR', message: error.details[0].message });
+  if (error) return res.status(422).json({ code: 'VALIDATION_ERROR', message: formatJoiError(error) });
 
   try {
     const actor = await resolveActorWithOrg(req);

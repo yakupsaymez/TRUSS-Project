@@ -90,26 +90,26 @@ export default function Login({ navigate: navigateProp }) {
         <div className="login__grid">
           <div className="login__brand">
             <p className="mono login__k" data-l="in">
-              /login · ORGANİZASYON ÇEKİRDEĞİ
+              KURUMSAL OTURUM MERKEZİ
             </p>
             <KTitle as="h1" lines={['SİSTEME', 'GİRİŞ.']} variant="hero" className="login__title" />
             <p className="serif login__serif" data-l="in">
-              Organizasyonunuzun izole çekirdeğine bağlanın.
+              Organizasyonunuzun izole çalışma alanına bağlanın.
             </p>
           </div>
           <form className="login__form fig" onSubmit={submit} data-l="in" noValidate>
             <div className="fig__cap mono">
-              <span>OTURUM · token_version DENETİMLİ</span>
+              <span>OTURUM · ANLIK SÜRÜM DOĞRULAMALI</span>
               <span className="fig__live">
                 <i /> TLS
               </span>
             </div>
             <label className="login__row">
-              <span className="mono">eposta</span>
+              <span className="mono">Kurumsal E-Posta</span>
               <input type="email" value={f.email} onChange={set('email')} autoComplete="username" placeholder="ad.soyad@firma.com.tr" disabled={busy} required />
             </label>
             <label className="login__row">
-              <span className="mono">parola</span>
+              <span className="mono">Parola</span>
               <input type="password" value={f.password} onChange={set('password')} autoComplete="current-password" placeholder="••••••••••" disabled={busy} required />
             </label>
             {reason && (

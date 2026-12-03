@@ -8,7 +8,7 @@ export default function NotFoundPage() {
   const token = useAuthStore((s) => s.token) || localStorage.getItem('token');
   const hasSession = Boolean(isAuthenticated || token);
   const targetPath = hasSession ? '/app' : '/';
-  const targetLabel = hasSession ? 'KOMUTA PANELİNE DÖN (/app) →' : 'VİTRİN SAHNESİNE DÖN (/) →';
+  const targetLabel = hasSession ? 'KOMUTA PANELİNE DÖN →' : 'ANA SAYFAYA DÖN →';
 
   return (
     <main className="v3-sys" data-testid="v3-not-found">
@@ -18,16 +18,16 @@ export default function NotFoundPage() {
             <Mark size={18} />
             <span className="v3-brand__word">TRUSS</span>
           </Link>
-          <span className="v3-badge">404 // ROTA BULUNAMADI</span>
+          <span className="v3-badge">404 · SAYFA BULUNAMADI</span>
         </header>
 
         <div>
-          <h1 className="v3-title">404 · Kayıt Dışı Koordinat</h1>
+          <h1 className="v3-title">404 · Sayfa Bulunamadı</h1>
           <p className="v3-serif">İstediğiniz bağlantı taşınmış, kaldırılmış veya geçersiz.</p>
         </div>
 
         <p className="v3-copy">
-          İzole organizasyon çekirdeğine veya ana vitrin sahnesine aşağıdaki güvenli bağlantılardan dönebilirsiniz.
+          Kurumsal komuta merkezine veya ana sayfaya aşağıdaki güvenli bağlantılardan dönebilirsiniz.
         </p>
 
         <div className="v3-actions">
@@ -36,13 +36,13 @@ export default function NotFoundPage() {
           </Link>
           {!hasSession && (
             <Link to="/login" className="v3-btn">
-              SİSTEME GİRİŞ (/login)
+              SİSTEME GİRİŞ
             </Link>
           )}
         </div>
 
         <footer className="v3-foot">
-          <span>HTTP 404 · SODYUM-ÇELİK YÖNLENDİRİCİ</span>
+          <span>HTTP 404 · KURUMSAL YÖNLENDİRME</span>
           <Link to="/kvkk" className="v3-link">
             KVKK 6698 &amp; Yasal Metinler
           </Link>

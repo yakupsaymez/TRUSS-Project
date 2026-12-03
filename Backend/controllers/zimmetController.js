@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { extractClientIp } = require('../services/auditService');
 const { vaultKeyJoiField } = require('../utils/docVaultSchema');
@@ -51,7 +52,7 @@ const handleError = (res, err, label) => {
 
 const getZimmetler = async (req, res) => {
   const { error, value } = listQuerySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   try { return res.status(200).json(await listZimmetler(req.user, value)); }
   catch (err) { return handleError(res, err, 'Zimmet listeleme'); }
 };
@@ -70,7 +71,7 @@ const createMuayene = async (req, res) => {
   if (error) {
     const d = error.details[0];
     if (d?.type === 'belge.presigned') return res.status(400).json({ code: 'PRESIGNED_URL_FORBIDDEN', message: d.message });
-    return res.status(400).json({ message: d.message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
   try {
     const ipAdresi = extractClientIp(req);

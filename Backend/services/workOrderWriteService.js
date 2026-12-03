@@ -27,7 +27,7 @@ const assertActor = (actor, requireMgr = false) => {
   if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if (requireMgr && !isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
   if (isMgr(actor) && requireMgr && !hasPermission(actor, 'bakim')) {
-    throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Bakım & İş Emirleri yetkiniz bulunmamaktadır.');
   }
 };
 
@@ -242,7 +242,7 @@ const completeWorkOrderTx = async (client, actor, input) => {
 const cancelWorkOrderTx = async (client, actor, input) => {
   assertActor(actor);
   if (isMgr(actor) && !hasPermission(actor, 'bakim')) {
-    throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Bakım & İş Emirleri yetkiniz bulunmamaktadır.');
   }
   const id = Number(input.isEmriId ?? input.is_emri_id);
   const found = await findPreLock(client, actor, id);

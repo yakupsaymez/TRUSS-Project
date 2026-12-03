@@ -5,9 +5,9 @@ import CorporateContactCard from '@/components/CorporateContactCard';
 import { getSupportConfig } from '@/utils/supportConfig';
 
 const LEGAL_TABS = [
-  ['kvkk', '01 // KVKK 6698'],
-  ['gizlilik', '02 // GİZLİLİK & İZOLASYON'],
-  ['kosullar', '03 // HİZMET & SLA'],
+  ['kvkk', '01 · KVKK 6698'],
+  ['gizlilik', '02 · GİZLİLİK & İZOLASYON'],
+  ['kosullar', '03 · HİZMET KOŞULLARI'],
 ];
 
 export default function LegalDocsModal({ open = false, onOpenChange, defaultTab = 'kvkk', inline = false }) {
@@ -49,12 +49,12 @@ export default function LegalDocsModal({ open = false, onOpenChange, defaultTab 
           <Mark size={18} />
           <span className="v3-brand__word">TRUSS</span>
         </span>
-        <span className="v3-badge">6698 // YASAL PROTOKOL</span>
+        <span className="v3-badge">6698 · YASAL AYDINLATMA</span>
       </header>
 
       <div>
         <h1 className="v3-title">KVKK 6698 &amp; Yasal Metinler</h1>
-        <p className="v3-serif">Çoklu-kiracı veri izolasyonu, denetim izi ve kurumsal aydınlatma esasları.</p>
+        <p className="v3-serif">Çok kiracılı veri izolasyonu, denetim izi ve kurumsal aydınlatma esasları.</p>
       </div>
 
       <div className="v3-tabs" role="tablist" aria-label="Yasal belge sekmeleri">
@@ -83,7 +83,7 @@ export default function LegalDocsModal({ open = false, onOpenChange, defaultTab 
             operasyonu, bilgi güvenliği ve yasal yükümlülüklerin ifası amacıyla işlenmektedir.
           </p>
           <p className="v3-copy">
-            Verileriniz doğrudan indeksli kiracı sınırı (<code>org_id</code>) ile ayrıştırılır; yasal zorunluluklar
+            Verileriniz doğrudan kurumsal kiracı izolasyonu sınırı ile ayrıştırılır; yasal zorunluluklar
             dışında üçüncü taraflara aktarılmaz. KVKK Madde 11 kapsamındaki bilgi talebi, düzeltme ve silme
             başvurularınızı <strong>{contactText}</strong> üzerinden iletebilirsiniz.
           </p>
@@ -93,12 +93,12 @@ export default function LegalDocsModal({ open = false, onOpenChange, defaultTab 
       {tab === 'gizlilik' && (
         <div className="grid gap-3" role="tabpanel">
           <p className="v3-copy">
-            <strong>Kriptografik Oturum &amp; Kiracı İzolasyonu:</strong> Tüm aktarım katmanları TLS ile şifrelenir;
-            oturumlar <code>token_version</code> doğrulamalı JWT ile denetlenir ve pasife alınan hesaplar anında düşürülür.
+            <strong>Güvenli Oturum &amp; Kurum İzolasyonu:</strong> Tüm aktarım katmanları TLS ile şifrelenir;
+            oturumlar anlık oturum sürümü doğrulaması ile denetlenir ve pasife alınan hesaplar anında düşürülür.
           </p>
           <p className="v3-copy">
-            Belge kasası nesneleri imzalı SigV4 ön-imzalı URL politikasıyla korunur; kritik mutasyonlar değiştirilemez
-            denetim izine (<code>denetim_kayitlari</code>) ve <code>X-Request-Id</code> korelasyonuna kaydedilir.
+            Belge kasası dosyaları süreli kriptografik erişim imzasıyla korunur; kritik işlemler değiştirilemez
+            kurumsal denetim izine ve istek referans koduyla kaydedilir.
           </p>
         </div>
       )}
@@ -106,9 +106,9 @@ export default function LegalDocsModal({ open = false, onOpenChange, defaultTab 
       {tab === 'kosullar' && (
         <div className="grid gap-3" role="tabpanel">
           <p className="v3-copy">
-            <strong>Kurumsal Erişim &amp; SLA:</strong> Platform yalnızca organizasyon yöneticisi tarafından
-            yetkilendirilmiş aktif kullanıcılara açıktır. Otomatik tarama ve kaba kuvvet girişimleri hız sınırlama
-            politikalarıyla (<code>429 RATE_LIMITED</code>) engellenir.
+            <strong>Kurumsal Erişim &amp; Hizmet Seviyesi:</strong> Platform yalnızca organizasyon yöneticisi tarafından
+            yetkilendirilmiş aktif kullanıcılara açıktır. Otomatik tarama ve kaba kuvvet girişimleri kurumsal hız sınırlama
+            politikalarıyla engellenir.
           </p>
           <p className="v3-copy">
             Kritik operasyon bildirimleri uygulama içi Talep Terminali veya <strong>{contactText}</strong> üzerinden

@@ -15,6 +15,10 @@ const DATE_STATUS_LABELS = Object.freeze({
   SURESI_DOLMUS: 'SÜRESİ DOLMUŞ',
   TANIMSIZ: 'TANIMSIZ',
 });
+const MUAYENE_TIP_TR = Object.freeze({ TESLIM_ALMA: 'Teslim Alma', TESLIM_ETME: 'Teslim Etme' });
+const SONUC_TR = Object.freeze({ TEMIZ: 'TEMİZ', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK', OK: 'SAĞLAM' });
+const VARLIK_TIP_TR = Object.freeze({ arac: 'Araç', is_emri: 'İş Emri', zimmet: 'Zimmet', yakit: 'Yakıt', bakim: 'Bakım' });
+const WO_DURUM_TR = Object.freeze({ acik: 'Açık', serviste: 'Serviste', tamamlandi: 'Tamamlandı', iptal: 'İptal' });
 
 const ISG_MATRIX_COLUMNS = Object.freeze([
   { key: 'plaka', header: 'Plaka', type: 'string' },
@@ -57,14 +61,14 @@ const renderVehicleIsgHtml = (dossier) => {
   ].join('');
   const insp = dossier.lastInspection;
   const inspHtml = insp
-    ? `<p><strong>Tarih:</strong> ${escapeHtml(insp.muayeneTarihi)} · <strong>Tür:</strong> ${escapeHtml(insp.muayeneTipi)} · <strong>Genel Sonuç:</strong> ${escapeHtml(insp.genelSonuc)} · <strong>Kontrol Eden:</strong> ${escapeHtml(insp.inspectorName || '—')} · <strong>Kusur:</strong> ${escapeHtml(insp.defectCount)}</p>
-       <table><thead><tr><th>Kontrol Kalemi</th><th>Durum</th></tr></thead><tbody>${insp.items.map((it) => `<tr><td>${escapeHtml(it.label)}</td><td>${escapeHtml(it.status)}</td></tr>`).join('')}</tbody></table>`
+    ? `<p><strong>Tarih:</strong> ${escapeHtml(insp.muayeneTarihi)} · <strong>Tür:</strong> ${escapeHtml(MUAYENE_TIP_TR[insp.muayeneTipi] || insp.muayeneTipi)} · <strong>Genel Sonuç:</strong> ${escapeHtml(SONUC_TR[insp.genelSonuc] || insp.genelSonuc)} · <strong>Kontrol Eden:</strong> ${escapeHtml(insp.inspectorName || '—')} · <strong>Kusur:</strong> ${escapeHtml(insp.defectCount)}</p>
+       <table><thead><tr><th>Kontrol Kalemi</th><th>Durum</th></tr></thead><tbody>${insp.items.map((it) => `<tr><td>${escapeHtml(it.label)}</td><td>${escapeHtml(SONUC_TR[it.status] || it.status)}</td></tr>`).join('')}</tbody></table>`
     : '<p>Kayıtlı 8-maddeli saha/zimmet muayenesi bulunmamaktadır.</p>';
   const docsHtml = dossier.vaultDocuments.length > 0
-    ? `<table><thead><tr><th>Tür</th><th>Dosya Adı</th><th>MIME</th><th>Boyut</th><th>Yüklenme</th></tr></thead><tbody>${dossier.vaultDocuments.map((d) => `<tr><td>${escapeHtml(d.varlikTipi)}</td><td>${escapeHtml(d.orijinalAd)}</td><td>${escapeHtml(d.mimeTipi)}</td><td>${escapeHtml(formatBytes(d.boyutBayt))}</td><td>${escapeHtml((d.yuklenmeTarihi || '').slice(0, 10))}</td></tr>`).join('')}</tbody></table>`
+    ? `<table><thead><tr><th>Tür</th><th>Dosya Adı</th><th>MIME</th><th>Boyut</th><th>Yüklenme</th></tr></thead><tbody>${dossier.vaultDocuments.map((d) => `<tr><td>${escapeHtml(VARLIK_TIP_TR[d.varlikTipi] || d.varlikTipi)}</td><td>${escapeHtml(d.orijinalAd)}</td><td>${escapeHtml(d.mimeTipi)}</td><td>${escapeHtml(formatBytes(d.boyutBayt))}</td><td>${escapeHtml((d.yuklenmeTarihi || '').slice(0, 10))}</td></tr>`).join('')}</tbody></table>`
     : '<p>Belge kasasında aktif kanıt kaydı bulunmamaktadır.</p>';
   const woHtml = dossier.openComplianceWorkOrders.length > 0
-    ? `<ul>${dossier.openComplianceWorkOrders.map((w) => `<li>#${escapeHtml(w.isEmriId)} · ${escapeHtml(w.kaynakBelgeAnahtari)} · ${escapeHtml(w.baslik)} (${escapeHtml(w.durum)})</li>`).join('')}</ul>`
+    ? `<ul>${dossier.openComplianceWorkOrders.map((w) => `<li>#${escapeHtml(w.isEmriId)} · ${escapeHtml(w.baslik)} (${escapeHtml(WO_DURUM_TR[w.durum] || w.durum)})</li>`).join('')}</ul>`
     : '<p>Açık yasal uyumluluk iş emri yok.</p>';
 
   return `<!DOCTYPE html>
@@ -99,9 +103,9 @@ const renderVehicleIsgHtml = (dossier) => {
 <body>
 <header>
   <div><h1>ŞANTİYE / İSG VARLIK UYGUNLUK BELGESİ</h1><div><strong>Kurum:</strong> ${escapeHtml(dossier.orgUnvan)} · <strong>TRUSS Saha Güvenliği</strong></div></div>
-  <div class="meta"><div><strong>Belge Tarihi (TRT):</strong> ${escapeHtml(dossier.todayTr)}</div><div><strong>Üretim:</strong> ${escapeHtml(dossier.generatedAt)}</div></div>
+  <div class="meta"><div><strong>Belge Tarihi (TSİ):</strong> ${escapeHtml(dossier.todayTr)}</div><div><strong>Üretim (TSİ):</strong> ${escapeHtml(dossier.generatedAt)}</div></div>
 </header>
-<div class="verdict ${verdictClass}">KAPI KARARI: ${escapeHtml(verdictLabel)} (${escapeHtml(dossier.gateVerdict)})</div>
+<div class="verdict ${verdictClass}">KAPI KARARI: ${escapeHtml(verdictLabel)}</div>
 ${findingsHtml ? `<ul>${findingsHtml}</ul>` : ''}
 <h2>1. Varlık Kimlik, Sayaç ve Aktif Zimmet Bilgileri</h2>
 <div class="grid">

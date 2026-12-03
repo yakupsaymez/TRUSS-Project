@@ -12,7 +12,7 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
     throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   }
   if (typeof aktifMi !== 'boolean') {
-    throw new AppError(400, 'INVALID_STATUS', 'aktif_mi alanı boolean olmalıdır.');
+    throw new AppError(400, 'INVALID_STATUS', 'Hesap durumu mantıksal (evet/hayır) değer olmalıdır.');
   }
 
   // DİKİŞ-4 kanonik kilit sırası: organizations FOR UPDATE -> users FOR UPDATE
@@ -34,7 +34,7 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
 
   const target = lockRes.rows[0];
   if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
+    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'Sistem Yöneticisi hesabını yönetme yetkiniz yok.');
   }
   assertNotAnonymizedTarget(target);
 
@@ -44,7 +44,7 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
       [actor.org_id, id]
     );
     if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
-      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabı pasife alınamaz.');
+      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif Sistem Yöneticisi hesabı pasife alınamaz.');
     }
   }
 

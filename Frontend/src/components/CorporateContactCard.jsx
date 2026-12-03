@@ -24,15 +24,15 @@ export default function CorporateContactCard() {
     return (
       <dl className="v3-kunye" data-testid="corporate-contact-neutral">
         <div className="v3-kunye__row">
-          <dt>veri_sorumlusu</dt>
-          <dd>İlgili kiracı organizasyonun <strong>09 Ayarlar → SET.06 Kurumsal Profil</strong> kaydındaki tüzel kişilik esas alınır.</dd>
+          <dt>Veri Sorumlusu</dt>
+          <dd>İlgili kurumsal organizasyonun <strong>Ayarlar → Kurumsal Profil</strong> kaydındaki tüzel kişilik esas alınır.</dd>
         </div>
         <div className="v3-kunye__row">
-          <dt>erisim_ve_parola</dt>
-          <dd>Parola sıfırlama (/forgot-password OTP) veya kurum içi Sistem Yöneticisi (SYSTEM_ADMIN) doğrulamasıyla yürütülür.</dd>
+          <dt>Erişim ve Parola</dt>
+          <dd>Parola sıfırlama tek kullanımlık doğrulama kodu veya kurum içi Sistem Yöneticisi doğrulamasıyla yürütülür.</dd>
         </div>
         <div className="v3-kunye__row">
-          <dt>destek_kanali</dt>
+          <dt>Destek Kanalı</dt>
           <dd>{config.inAppChannel} üzerinden kimlik doğrulamalı kurumsal destek kaydı iletilebilir.</dd>
         </div>
       </dl>
@@ -43,7 +43,7 @@ export default function CorporateContactCard() {
     <dl className="v3-kunye" data-testid="corporate-contact-card">
       {config.companyLegalName && (
         <div className="v3-kunye__row">
-          <dt>veri_sorumlusu</dt>
+          <dt>Veri Sorumlusu</dt>
           <dd>
             <strong>{config.companyLegalName}</strong>
           </dd>
@@ -51,7 +51,7 @@ export default function CorporateContactCard() {
       )}
       {config.email && (
         <div className="v3-kunye__row">
-          <dt>destek_eposta</dt>
+          <dt>Destek E-Postası</dt>
           <dd>
             <span>{config.email}</span>
             <button type="button" className="v3-btn v3-btn--xs" onClick={() => handleCopy('email', config.email)}>
@@ -62,7 +62,7 @@ export default function CorporateContactCard() {
       )}
       {config.phone && (
         <div className="v3-kunye__row">
-          <dt>destek_telefon</dt>
+          <dt>Destek Telefonu</dt>
           <dd>
             <span>{config.phone}</span>
             <button type="button" className="v3-btn v3-btn--xs" onClick={() => handleCopy('phone', config.phone)}>
@@ -73,13 +73,13 @@ export default function CorporateContactCard() {
       )}
       {config.hours && (
         <div className="v3-kunye__row">
-          <dt>calisma_saatleri</dt>
+          <dt>Çalışma Saatleri</dt>
           <dd>{config.hours}</dd>
         </div>
       )}
       {config.companyAddress && (
         <div className="v3-kunye__row">
-          <dt>merkez_adres</dt>
+          <dt>Merkez Adres</dt>
           <dd>{config.companyAddress}</dd>
         </div>
       )}

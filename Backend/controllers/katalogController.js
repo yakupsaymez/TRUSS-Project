@@ -29,7 +29,7 @@ const getMarkalar = async (req, res) => {
     if (kategori_id !== undefined && kategori_id !== '') {
       const katId = Number(kategori_id);
       if (!Number.isInteger(katId) || katId <= 0) {
-        return res.status(400).json({ message: 'Geçersiz kategori_id parametresi.' });
+        return res.status(400).json({ message: 'Geçersiz kategori kimliği.' });
       }
       const query = `
         SELECT mk.marka_id, mk.ad, mk.slug, $1::int AS kategori_id
@@ -67,19 +67,19 @@ const getModellerByMarka = async (req, res) => {
   const { marka_id, kategori_id } = req.query;
 
   if (!marka_id) {
-    return res.status(400).json({ message: 'marka_id parametresi zorunludur.' });
+    return res.status(400).json({ message: 'Marka seçimi zorunludur.' });
   }
 
   const markaId = Number(marka_id);
   if (!Number.isInteger(markaId) || markaId <= 0) {
-    return res.status(400).json({ message: 'Geçersiz marka_id parametresi.' });
+    return res.status(400).json({ message: 'Geçersiz marka kimliği.' });
   }
 
   let katId = null;
   if (kategori_id !== undefined && kategori_id !== '') {
     katId = Number(kategori_id);
     if (!Number.isInteger(katId) || katId <= 0) {
-      return res.status(400).json({ message: 'Geçersiz kategori_id parametresi.' });
+      return res.status(400).json({ message: 'Geçersiz kategori kimliği.' });
     }
   }
 
@@ -130,12 +130,12 @@ const getVaryantlarByModel = async (req, res) => {
   const { model_id } = req.query;
 
   if (!model_id) {
-    return res.status(400).json({ message: 'model_id parametresi zorunludur.' });
+    return res.status(400).json({ message: 'Model seçimi zorunludur.' });
   }
 
   const modelId = Number(model_id);
   if (!Number.isInteger(modelId) || modelId <= 0) {
-    return res.status(400).json({ message: 'Geçersiz model_id parametresi.' });
+    return res.status(400).json({ message: 'Geçersiz model kimliği.' });
   }
 
   try {

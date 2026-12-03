@@ -21,7 +21,7 @@ const getVehicleIsgDossier = async (req, res) => {
   try {
     const format = String(req.query?.format || 'json').trim().toLowerCase();
     if (format !== 'json' && format !== 'html') {
-      throw new AppError(400, 'INVALID_FORMAT', 'format parametresi json veya html olmalıdır.');
+      throw new AppError(400, 'INVALID_FORMAT', 'Çıktı biçimi yalnızca JSON veya HTML olabilir.');
     }
     const dossier = await buildVehicleIsgDossier(pool, req.user, { vehicleId: req.params?.id });
     if (format === 'html') {

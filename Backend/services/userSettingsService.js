@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const Joi = require('joi');
 const pool = require('../db');
-const AppError = require('../utils/AppError');
+const AppError = require('../utils/AppError'), { formatJoiError } = require('../utils/joiTrFormatter');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { sendNotificationEmail, escapeHtml } = require('./emailService');
 const { isSmsGatewayReady, sendSMS } = require('./smsService');
@@ -36,7 +36,7 @@ const passwordSchema = Joi.object({
 
 function validateBody(schema, input) {
   const { error, value } = schema.validate(input);
-  if (error) throw new AppError(400, 'VALIDATION_ERROR', error.details[0].message);
+  if (error) throw new AppError(400, 'VALIDATION_ERROR', formatJoiError(error));
   return value;
 }
 
@@ -55,20 +55,20 @@ function validateNotificationSettingsPayload(input) {
   }
   if (input.email_bildirim_aktif !== undefined) {
     if (typeof input.email_bildirim_aktif !== 'boolean') {
-      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'email_bildirim_aktif boolean olmalıdır.');
+      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'E-posta bildirim tercihi mantıksal (evet/hayır) değer olmalıdır.');
     }
     out.email_bildirim_aktif = input.email_bildirim_aktif;
   }
   if (input.sms_bildirim_aktif !== undefined) {
     if (typeof input.sms_bildirim_aktif !== 'boolean') {
-      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'sms_bildirim_aktif boolean olmalıdır.');
+      throw new AppError(422, 'INVALID_CHANNEL_FLAG', 'SMS bildirim tercihi mantıksal (evet/hayır) değer olmalıdır.');
     }
     out.sms_bildirim_aktif = input.sms_bildirim_aktif;
   }
   if (input.bildirim_tercihleri !== undefined) {
     const raw = input.bildirim_tercihleri;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      throw new AppError(422, 'INVALID_NOTIFICATION_MATRIX', 'bildirim_tercihleri bir nesne olmalıdır.');
+      throw new AppError(422, 'INVALID_NOTIFICATION_MATRIX', 'Bildirim tercih matrisi geçerli bir nesne biçiminde olmalıdır.');
     }
     for (const [k, v] of Object.entries(raw)) {
       if (!ALLOWED_NOTIF_KEYS.has(k)) {
@@ -80,7 +80,7 @@ function validateNotificationSettingsPayload(input) {
       }
       const chKeys = Object.keys(v);
       if (chKeys.length === 0 || chKeys.some((ck) => !ALLOWED_CHANNEL_KEYS.has(ck) || typeof v[ck] !== 'boolean')) {
-        throw new AppError(422, 'INVALID_NOTIFICATION_CHANNEL', `${k} kanal değerleri boolean olmalıdır.`);
+        throw new AppError(422, 'INVALID_NOTIFICATION_CHANNEL', `${k} kanal tercihleri mantıksal (evet/hayır) değer olmalıdır.`);
       }
     }
     out.bildirim_tercihleri = raw;
@@ -135,7 +135,7 @@ async function getMe(actor) {
 
 async function updateMe(actor, input) {
   const { error, value } = updateMeSchema.validate(input || {}, { stripUnknown: true });
-  if (error) throw new AppError(400, 'VALIDATION_ERROR', error.details[0].message);
+  if (error) throw new AppError(400, 'VALIDATION_ERROR', formatJoiError(error));
   const curRes = await pool.query(
     'SELECT ad_soyad, telefon, dil, para_birimi, olcu_birimi, email_bildirim_aktif, sms_bildirim_aktif FROM users WHERE user_id = $1 LIMIT 1',
     [actor.user_id]
@@ -163,12 +163,12 @@ async function getNotificationSettings(actor) {
      FROM users WHERE user_id = $1 LIMIT 1`,
     [actor.user_id]
   );
-  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
+  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
   const row = result.rows[0];
   const matrix = normalizeNotificationMatrix(row.bildirim_tercihleri);
   const smsGatewayReady = isSmsGatewayReady();
   return {
-    message: 'Bildirim ayarlari alindi',
+    message: 'Bildirim ayarları alındı.',
     kategoriler: CANONICAL_NOTIFICATION_KEYS,
     sms_gateway_ready: smsGatewayReady,
     bildirim_tercihleri: matrix,
@@ -227,8 +227,8 @@ async function updateNotificationSettings(actor, input) {
 
 async function getPreferences(actor) {
   const result = await pool.query('SELECT user_id, dil, para_birimi, olcu_birimi FROM users WHERE user_id = $1 LIMIT 1', [actor.user_id]);
-  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
-  return { message: 'Tercih ayarlari alindi', preferences: result.rows[0] };
+  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+  return { message: 'Tercih ayarları alındı.', preferences: result.rows[0] };
 }
 
 async function updatePreferences(actor, input) {
@@ -237,17 +237,17 @@ async function updatePreferences(actor, input) {
     `UPDATE users SET dil = $1, para_birimi = $2, olcu_birimi = $3 WHERE user_id = $4 RETURNING user_id, dil, para_birimi, olcu_birimi`,
     [value.dil, value.para_birimi, value.olcu_birimi, actor.user_id]
   );
-  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
-  return { message: 'Tercih ayarlari guncellendi', preferences: result.rows[0] };
+  if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
+  return { message: 'Tercih ayarları güncellendi.', preferences: result.rows[0] };
 }
 
 async function changePassword(actor, input) {
   const value = validateBody(passwordSchema, input);
-  if (value.mevcut_sifre === value.yeni_sifre) throw new AppError(400, 'PASSWORD_SAME_AS_OLD', 'Yeni şifre mevcut şifrenizle aynı olamaz.');
+  if (value.mevcut_sifre === value.yeni_sifre) throw new AppError(400, 'PASSWORD_SAME_AS_OLD', 'Yeni parola mevcut parolanızla aynı olamaz.');
   const userRes = await pool.query('SELECT user_id, sifre FROM users WHERE user_id = $1 LIMIT 1', [actor.user_id]);
   if (userRes.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı.');
   const isMatch = await bcrypt.compare(value.mevcut_sifre, userRes.rows[0].sifre);
-  if (!isMatch) throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut şifreniz hatalı.');
+  if (!isMatch) throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut parolanız hatalı.');
 
   const hashed = await bcrypt.hash(value.yeni_sifre, 10);
   const upd = await pool.query(
@@ -265,7 +265,7 @@ async function changePassword(actor, input) {
     eylem: 'KULLANICI_SIFRE_DEGISTIRDI', varlik_tipi: 'user', varlik_id: row.user_id, org_id: row.org_id,
     ozet: `${row.email} kullanıcısı parolasını değiştirdi.`, detay: { user_id: row.user_id, email: row.email, token_version: tv },
   };
-  return { message: 'Şifreniz başarıyla güncellendi.', token, token_version: tv, auditCtx };
+  return { message: 'Parolanız başarıyla güncellendi.', token, token_version: tv, auditCtx };
 }
 
 module.exports = { getMe, updateMe, getNotificationSettings, updateNotificationSettings, getPreferences, updatePreferences, changePassword, deleteAccount };

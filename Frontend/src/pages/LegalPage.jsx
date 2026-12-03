@@ -19,10 +19,10 @@ export default function LegalPage() {
         <LegalDocsModal inline defaultTab={activeTab} />
         <nav className="v3-actions" aria-label="Yasal sayfa yönlendirmeleri">
           <Link to="/" className="v3-btn">
-            ← VİTRİNE DÖN (/)
+            ← VİTRİNE DÖN
           </Link>
           <Link to={hasSession ? '/app' : '/login'} className="v3-btn v3-btn--sodium">
-            {hasSession ? 'KOMUTA PANELİ (/app) →' : 'SİSTEME GİRİŞ (/login) →'}
+            {hasSession ? 'KOMUTA PANELİ →' : 'SİSTEME GİRİŞ →'}
           </Link>
         </nav>
       </div>

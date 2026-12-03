@@ -4,7 +4,7 @@ import { fmt0, fmt1 } from '../../lib/rand.js';
 
 const DATASETS = {
   SMH: { asset: 'EKS-07 · Paletli Ekskavatör', unit: 'SMH', max: 24, base: 4790, inc: [7.5, 8.1, 6.9, 9.2, 0, 8.4, 7.7, 8.8, 6.5], step: 0.5, typical: 8, fmt: fmt1 },
-  KM: { asset: 'DMP-12 · Damperli Kamyon', unit: 'KM', max: 1400, base: 182340, inc: [312, 280, 0, 355, 298, 410, 265, 330, 301], step: 10, typical: 310, fmt: fmt0 },
+  KM: { asset: 'DMP-12 · Damperli Kamyon', unit: 'KM', max: 1500, base: 182340, inc: [312, 280, 0, 355, 298, 410, 265, 330, 301], step: 10, typical: 310, fmt: fmt0 },
 };
 const FUEL = [31.2, 30.8, 31.9, 30.5, 31.4, 38.9, 31.1, 30.9];
 
@@ -16,11 +16,8 @@ const build = (ds) => {
   });
 };
 
-const dayLabel = (off) => {
-  const d = new Date();
-  d.setDate(d.getDate() + off);
-  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
+const dayLabel = (off) =>
+  new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit' }).format(new Date(Date.now() + off * 86400000));
 
 /** FIG.02 — Kronolojik sayaç kilidi: tutamağı sürükleyip okuma gönder. */
 export default function ChronoChart() {
@@ -183,10 +180,10 @@ export default function ChronoChart() {
   const submit = () => {
     const delta = cand - last;
     if (delta < 0) {
-      setVerdict({ ok: false, code: '409 KRONOLOJI_IHLALI', text: `${ds.fmt(cand)} < ${ds.fmt(last)} ${ds.unit} — sayaç geriye alınamaz` });
+      setVerdict({ ok: false, code: '422 SAYAC_KRONOLOJİ İHLALİ', text: `${ds.fmt(cand)} < ${ds.fmt(last)} ${ds.unit} — sayaç geriye alınamaz` });
       bus.emit('anomaly');
     } else if (delta > ds.max) {
-      setVerdict({ ok: false, code: '422 FIZIKSEL_IMKANSIZ', text: `+${ds.fmt(delta)} ${ds.unit} / 1 gün > ${ds.max} ${ds.unit} sınırı` });
+      setVerdict({ ok: false, code: 'YÜKSEK GÜNLÜK ARTIŞ UYARISI (1500 KM / 24 SMH)', text: `+${ds.fmt(delta)} ${ds.unit} / 1 gün > ${ds.max} ${ds.unit} eşiği` });
       bus.emit('anomaly');
     } else {
       setVerdict({ ok: true, code: '201 KABUL', text: `+${ds.fmt(delta)} ${ds.unit} · parça ömrü ve TCO eğrisi güncellendi` });
@@ -231,7 +228,7 @@ export default function ChronoChart() {
           <i /> KRONOLOJİ KİLİDİ · &lt; son okuma
         </span>
         <span>
-          <i /> FİZİKSEL SINIR · &gt; +{ds.max} {ds.unit}/gün
+          <i /> GÜNLÜK ARTIŞ UYARISI · &gt; +{ds.max} {ds.unit}/gün
         </span>
       </div>
       <div className="cc__controls">
@@ -242,7 +239,7 @@ export default function ChronoChart() {
           <output className="mono cc__val">
             {ds.fmt(cand)} <small>{ds.unit}</small>
           </output>
-          <button type="button" className="btn btn--ghost" aria-label="Arttır" onClick={() => { setCand((c) => c + ds.step * (mode === 'SMH' ? 4 : 10)); setVerdict(null); }}>
+          <button type="button" className="btn btn--ghost" aria-label="Artır" onClick={() => { setCand((c) => c + ds.step * (mode === 'SMH' ? 4 : 10)); setVerdict(null); }}>
             +
           </button>
         </div>
@@ -261,7 +258,7 @@ export default function ChronoChart() {
       </div>
       <div className="cc__tco">
         <div className="mono cc__tco-h">
-          <span>TCO · YAKIT l/SMH · 8 HAFTA</span>
+          <span>TCO · YAKIT L/SMH · 8 HAFTA</span>
           <span className="cc__flag">SAPMA +%{Math.round(((FUEL[5] - base) / base) * 100)} · H-3</span>
         </div>
         <svg viewBox="0 0 320 54" preserveAspectRatio="none" className="cc__bars" aria-hidden="true">

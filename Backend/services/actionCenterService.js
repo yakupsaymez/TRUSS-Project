@@ -6,6 +6,9 @@ const { NOTIFY_DAY_THRESHOLD, PREDICTIVE_NOTIFY_DAY_THRESHOLD, evaluateEvrakAler
 const { hasFinanceAccess } = require('./notificationService');
 
 const SEVIYE_SIRASI = { kritik: 0, uyari: 1, bilgi: 2 };
+const ANOMALI_LABELS = { depo_asimi: 'Depo Kapasitesi Aşımı', ardisik_dolum: 'Ardışık Dolum', birim_fiyat_sapma: 'Birim Fiyat Sapması', yuksek_tuketim: 'Yüksek Tüketim' };
+const WO_ONCELIK_LABELS = { dusuk: 'Düşük', normal: 'Normal', yuksek: 'Yüksek', kritik: 'Kritik' };
+const WO_KATEGORI_LABELS = { ariza: 'Arıza', periyodik_bakim: 'Periyodik Bakım', lastik: 'Lastik', hasar: 'Hasar', diger: 'Diğer' };
 const VISIBLE_COND = "COALESCE((meta_json->>'uygulama_gizli')::boolean, FALSE) = FALSE";
 
 async function queryBudgetAlerts(db, orgId, bugun) {
@@ -55,7 +58,7 @@ async function queryOpenAnomalyItems(db, orgId, accessFilter) {
   );
   return res.rows.map((r) => ({
     id: `anomali:${r.anomali_id}`, kategori: 'yakit_anomali', seviye: r.seviye === 'kritik' ? 'kritik' : 'uyari',
-    arac_id: r.arac_id, plaka: r.plaka, baslik: `${r.plaka} — Yakıt anomalisi (${r.tip})`, detay: r.aciklama, link_url: '/app/hareketler',
+    arac_id: r.arac_id, plaka: r.plaka, baslik: `${r.plaka} — Yakıt anomalisi (${ANOMALI_LABELS[r.tip] || r.tip})`, detay: r.aciklama, link_url: '/app/hareketler',
     meta: { anomali_id: r.anomali_id, yakit_id: r.yakit_id, tip: r.tip, olculen_deger: r.olculen_deger, beklenen_esik: r.beklenen_esik, olusturma_tarihi: r.olusturma_tarihi },
   }));
 }
@@ -72,7 +75,7 @@ async function queryOpenWorkOrderItems(db, orgId, accessFilter) {
   return res.rows.map((row) => ({
     id: `is_emri:${row.is_emri_id}`, kategori: 'is_emri', seviye: row.oncelik === 'kritik' ? 'kritik' : 'uyari',
     arac_id: row.arac_id, plaka: row.plaka, baslik: `${row.plaka} — ${row.baslik}`,
-    detay: row.aciklama || `Öncelik: ${row.oncelik} · Kategori: ${row.kategori}`, link_url: '/app/is-emirleri',
+    detay: row.aciklama || `Öncelik: ${WO_ONCELIK_LABELS[row.oncelik] || row.oncelik} · Kategori: ${WO_KATEGORI_LABELS[row.kategori] || row.kategori}`, link_url: '/app/is-emirleri',
     meta: { is_emri_id: row.is_emri_id, oncelik: row.oncelik, kategori: row.kategori, olusturma_tarihi: row.olusturma_tarihi },
   }));
 }

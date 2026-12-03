@@ -1,11 +1,11 @@
 export const LOGIN_REASONS = {
   expired: {
     code: '401 TOKEN_EXPIRED',
-    s: 'Oturum süresi doldu ya da token_version yükseltildi. Devam etmek için yeniden giriş yapın.',
+    s: 'Oturum süreniz doldu veya güvenlik anahtarınız yenilendi. Devam etmek için yeniden giriş yapınız.',
   },
   disabled: {
     code: '403 ACCOUNT_DISABLED',
-    s: 'Hesabınız organizasyon yöneticisi tarafından donduruldu (aktif_mi = false). Erişim için SYSTEM_ADMIN ile iletişime geçin.',
+    s: 'Hesabınız kurum yöneticisi tarafından pasif duruma alındı. Erişim için Sistem Yöneticisi ile iletişime geçiniz.',
   },
 };
 

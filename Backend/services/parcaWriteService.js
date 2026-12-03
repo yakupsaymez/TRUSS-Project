@@ -86,11 +86,11 @@ const createParcaTx = async (client, actor, input) => {
      FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
-  if (lockRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
+  if (lockRes.rowCount === 0) throw new AppError(404, null, 'Araç bulunamadı.');
   assertNotArchived(lockRes.rows[0], 'parça kaydı');
 
   const arac = await getAracSayacBilgisi(client, aracId, actor);
-  if (!arac) throw new AppError(404, null, 'Arac bulunamadi');
+  if (!arac) throw new AppError(404, null, 'Araç bulunamadı.');
   const rawSonKm = input.son_degisim_km !== undefined ? input.son_degisim_km : arac.guncel_sayac;
   const sonDegisimKm = normalizeMeterValue(rawSonKm, arac.sayac_tipi);
   assertParcaSayac(sonDegisimKm, arac);
@@ -109,7 +109,7 @@ const createParcaTx = async (client, actor, input) => {
     );
     row = res.rows[0];
   } catch (err) {
-    if (err.code === '23505') throw new AppError(409, 'DUPLICATE_PARCA', 'Bu parca zaten takipte.');
+    if (err.code === '23505') throw new AppError(409, 'DUPLICATE_PARCA', 'Bu parça zaten takipte.');
     throw err;
   }
 
@@ -118,7 +118,7 @@ const createParcaTx = async (client, actor, input) => {
 
 const updateParcaTx = async (client, actor, input) => {
   const parcaId = Number(input.parcaId ?? input.parca_id);
-  if (!Number.isInteger(parcaId) || parcaId <= 0) throw new AppError(400, null, 'Gecersiz parca id');
+  if (!Number.isInteger(parcaId) || parcaId <= 0) throw new AppError(400, null, 'Geçersiz parça kimliği.');
 
   const isReset = input.sifirla === true;
   const parcaAdiInput = input.parca_adi !== undefined ? normalizeParcaAdi(input.parca_adi) : undefined;
@@ -128,7 +128,7 @@ const updateParcaTx = async (client, actor, input) => {
     `SELECT p.arac_id FROM parca_takip p INNER JOIN araclar a ON a.arac_id = p.arac_id WHERE p.parca_id = $1 AND (${clause})`,
     [parcaId, ...params]
   );
-  if (preCheck.rowCount === 0) throw new AppError(404, null, 'Parca bulunamadi');
+  if (preCheck.rowCount === 0) throw new AppError(404, null, 'Parça bulunamadı.');
 
   const preAracId = Number(preCheck.rows[0].arac_id);
   const lockAracRes = await client.query(
@@ -136,11 +136,11 @@ const updateParcaTx = async (client, actor, input) => {
      FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [preAracId, ...params]
   );
-  if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
+  if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Araç bulunamadı.');
   assertNotArchived(lockAracRes.rows[0], 'parça kaydı');
 
   const mevcutRes = await client.query('SELECT p.* FROM parca_takip p WHERE p.parca_id = $1 AND p.arac_id = $2 FOR UPDATE OF p', [parcaId, preAracId]);
-  if (mevcutRes.rowCount === 0) throw new AppError(404, null, 'Parca bulunamadi');
+  if (mevcutRes.rowCount === 0) throw new AppError(404, null, 'Parça bulunamadı.');
   const mevcut = mevcutRes.rows[0];
 
   if (input.arac_id !== undefined && Number(input.arac_id) !== Number(mevcut.arac_id)) {
@@ -148,7 +148,7 @@ const updateParcaTx = async (client, actor, input) => {
   }
 
   const arac = await getAracSayacBilgisi(client, mevcut.arac_id, actor);
-  if (!arac) throw new AppError(404, null, 'Arac bulunamadi');
+  if (!arac) throw new AppError(404, null, 'Araç bulunamadı.');
 
   const rawTarih = input.son_degisim_tarihi !== undefined ? input.son_degisim_tarihi : (isReset ? bugunTR() : undefined);
   const tarihDb = rawTarih !== undefined ? validateCalendarDate(rawTarih) : null;
@@ -187,14 +187,14 @@ const updateParcaTx = async (client, actor, input) => {
 
 const deleteParcaTx = async (client, actor, input) => {
   const parcaId = Number(input.parcaId ?? input.parca_id);
-  if (!Number.isInteger(parcaId) || parcaId <= 0) throw new AppError(400, null, 'Gecersiz parca id');
+  if (!Number.isInteger(parcaId) || parcaId <= 0) throw new AppError(400, null, 'Geçersiz parça kimliği.');
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
   const preCheck = await client.query(
     `SELECT p.arac_id, a.plaka, a.org_id FROM parca_takip p INNER JOIN araclar a ON a.arac_id = p.arac_id WHERE p.parca_id = $1 AND (${clause})`,
     [parcaId, ...params]
   );
-  if (preCheck.rowCount === 0) throw new AppError(404, null, 'Parca bulunamadi');
+  if (preCheck.rowCount === 0) throw new AppError(404, null, 'Parça bulunamadı.');
   const { arac_id: aracId, plaka, org_id: orgId } = preCheck.rows[0];
 
   const lockAracRes = await client.query(
@@ -202,7 +202,7 @@ const deleteParcaTx = async (client, actor, input) => {
      FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
-  if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Arac bulunamadi');
+  if (lockAracRes.rowCount === 0) throw new AppError(404, null, 'Araç bulunamadı.');
   assertNotArchived(lockAracRes.rows[0], 'parça kaydı', 'silinemez');
 
   // DİKİŞ-4: araclar -> is_emirleri -> parca_takip sırası
@@ -211,7 +211,7 @@ const deleteParcaTx = async (client, actor, input) => {
     [parcaId, aracId]
   );
   const parcaCheck = await client.query('SELECT p.parca_id, p.parca_adi, p.maliyet FROM parca_takip p WHERE p.parca_id = $1 AND p.arac_id = $2 FOR UPDATE OF p', [parcaId, aracId]);
-  if (parcaCheck.rowCount === 0) throw new AppError(404, null, 'Parca bulunamadi');
+  if (parcaCheck.rowCount === 0) throw new AppError(404, null, 'Parça bulunamadı.');
   const row = parcaCheck.rows[0];
 
   if (woHistQ.rowCount > 0) {

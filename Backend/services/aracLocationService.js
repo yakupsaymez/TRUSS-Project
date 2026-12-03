@@ -44,7 +44,7 @@ function parseLocationPayload(input = {}) {
   const enlem = Math.round(lat * 1e6) / 1e6;
   const boylam = Math.round(lng * 1e6) / 1e6;
   if ((Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) || (Math.abs(enlem) < 0.0001 && Math.abs(boylam) < 0.0001)) {
-    throw new AppError(422, 'NULL_ISLAND_FORBIDDEN', '(0, 0) Null-Island koordinatı kabul edilmez.');
+    throw new AppError(422, 'NULL_ISLAND_FORBIDDEN', '(0, 0) başlangıç koordinatı geçerli bir saha konumu olarak kaydedilemez.');
   }
 
   const rawLabel = input.konum_adi !== undefined ? input.konum_adi : input.son_konum_adi;

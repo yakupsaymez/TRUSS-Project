@@ -2,6 +2,7 @@ const pool = require('../db');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const Joi = require('joi');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { hasFinanceAccess } = require('../services/docVaultHelpers');
 const { isSmsGatewayReady } = require('../services/smsService');
@@ -37,7 +38,7 @@ const register = async (req, res) => {
 
   const { error, value } = schema.validate(req.body || {});
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
 
   const { unvan, vergi_no, ad_soyad, email, sifre } = value;
@@ -118,7 +119,7 @@ const register = async (req, res) => {
       if (err.constraint === 'organizations_vergi_no_key') {
         return res.status(409).json({ code: 'TAX_NUMBER_EXISTS', message: 'Bu vergi numarası başka bir kurumda kayıtlı.' });
       }
-      return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Bu email zaten kayıtlı.' });
+      return res.status(409).json({ code: 'EMAIL_EXISTS', message: 'Bu e-posta adresi zaten kayıtlı.' });
     }
     console.error('Kayıt hatası:', err);
     return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
@@ -139,7 +140,7 @@ const login = async (req, res) => {
 
   const { error, value } = schema.validate(req.body);
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
 
   const { email, sifre } = value;
@@ -164,14 +165,14 @@ const login = async (req, res) => {
     );
 
     if (result.rowCount === 0) {
-      return res.status(401).json({ message: 'Hatalı email veya şifre' });
+      return res.status(401).json({ message: 'Hatalı e-posta adresi veya parola.' });
     }
 
     const user = result.rows[0];
     const passwordMatch = await bcrypt.compare(sifre, user.sifre);
 
     if (!passwordMatch) {
-      return res.status(401).json({ message: 'Hatalı email veya şifre' });
+      return res.status(401).json({ message: 'Hatalı e-posta adresi veya parola.' });
     }
     if (user.aktif_mi === false) {
       return res.status(403).json({
@@ -192,7 +193,7 @@ const login = async (req, res) => {
     const token = jwt.sign(payload, secret, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
 
     return res.status(200).json({
-      message: `Hoş geldin ${user.ad_soyad}`,
+      message: `Hoş geldiniz, ${user.ad_soyad}`,
       token,
       user: {
         user_id: user.user_id,

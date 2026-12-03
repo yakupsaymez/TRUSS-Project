@@ -109,7 +109,8 @@ function FleetLattice({ fleet, filter, sel, onSel, narrow }) {
         const a = n.a;
         const on = matches(a, filter);
         const s = 6 + a.util * 0.07;
-        const cls = `ck-node is-${a.status.toLowerCase()} ${on ? '' : 'is-dim'} ${sel === a.code ? 'is-sel' : ''}`;
+        const stCls = a.status === 'ARSIV' ? 'bosta' : a.status.toLowerCase();
+        const cls = `ck-node is-${stCls} ${on ? '' : 'is-dim'} ${sel === a.code ? 'is-sel' : ''}`;
         return (
           <g
             key={a.code}
@@ -121,7 +122,7 @@ function FleetLattice({ fleet, filter, sel, onSel, narrow }) {
             onKeyDown={(e) => e.key === 'Enter' && onSel({ kind: 'asset', id: a.code })}
           >
             <circle cx={n.x} cy={n.y} r={s + 10} className="ck-node__hit" />
-            {a.status === 'ALARM' && <circle cx={n.x} cy={n.y} r={s + 6} className="ck-node__pulse" />}
+            {a.status === 'BAKIM' && <circle cx={n.x} cy={n.y} r={s + 6} className="ck-node__pulse" />}
             {a.type.meter === 'SMH' ? (
               <rect x={n.x - s} y={n.y - s} width={s * 2} height={s * 2} className="ck-node__body" />
             ) : (
@@ -185,7 +186,7 @@ function Chronometer({ fleet, filter, sel, onSel }) {
 function Chain({ orders, sel, onSel }) {
   return (
     <div className="ck-chain">
-      <div className="ck-chain__track">
+      <div className="ck-chain__track" style={{ gridTemplateColumns: `repeat(${STAGES.length}, minmax(140px, 1fr))` }}>
         {STAGES.map((st, si) => {
           const list = orders.filter((o) => o.stage === si);
           return (
@@ -210,7 +211,7 @@ function Chain({ orders, sel, onSel }) {
           );
         })}
       </div>
-      <p className="ck-chain__note mono">Muayene → kusur → arıza → iş emri tek veritabanı işleminde açılır; zincir yalnızca ileri akar.</p>
+      <p className="ck-chain__note mono">8 maddeli muayene → kasa fotoğrafı → iş emri tek veritabanı işleminde açılır; aşamalar AÇIK → SERVİSTE → TAMAMLANDI sırasıyla ilerler.</p>
     </div>
   );
 }
@@ -258,18 +259,18 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
     const c = (s) => fleet.filter((a) => a.status === s).length;
     return (
       <div className="ck-insp__body">
-        <div className="ck-insp__k mono">FİLO ÖZETİ · ÖRNEK VERİ</div>
+        <div className="ck-insp__k mono">FİLO ÖZETİ · ÖNİZLEME</div>
         <div className="ck-insp__big">{fleet.length}</div>
         <div className="mono ck-insp__sub">varlık · {SITES.length} saha modülü</div>
         <dl className="ck-dl mono">
           {Object.keys(STATUS).map((s) => (
             <div key={s}>
               <dt>{STATUS[s].label}</dt>
-              <dd className={s === 'ALARM' ? 'is-hot' : ''}>{c(s)}</dd>
+              <dd className={s === 'BAKIM' ? 'is-hot' : ''}>{c(s)}</dd>
             </div>
           ))}
         </dl>
-        <p className="ck-insp__hint mono">Bir düğüme, boncuğa veya belgeye dokunun — ya da aşağıya komut yazın: yardim</p>
+        <p className="ck-insp__hint mono">Bir düğüme, boncuğa veya belgeye dokunun — ya da aşağıya komut yazın: yardım</p>
       </div>
     );
   }
@@ -278,6 +279,7 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
     const a = fleet.find((x) => x.code === sel.id);
     if (!a) return null;
     const remain = a.nextService - a.meter;
+    const badgeCls = a.status === 'ARSIV' ? 'bosta' : a.status.toLowerCase();
     return (
       <div className="ck-insp__body">
         <div className="ck-insp__k mono">
@@ -288,7 +290,7 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
           {a.type.name}
           {a.plate ? ` · ${a.plate}` : ''}
         </div>
-        <span className={`ck-badge is-${a.status.toLowerCase()} mono`}>{STATUS[a.status].label}</span>
+        <span className={`ck-badge is-${badgeCls} mono`}>{STATUS[a.status].label}</span>
         <dl className="ck-dl mono">
           <div>
             <dt>SAYAÇ</dt>
@@ -346,7 +348,7 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
         <div className="mono ck-insp__sub">
           {o.asset} · {o.site}
         </div>
-        <div className="ck-stages" aria-label={`Aşama ${o.stage + 1} / 5`}>
+        <div className="ck-stages" style={{ gridTemplateColumns: `repeat(${STAGES.length}, 1fr)` }} aria-label={`Aşama ${o.stage + 1} / ${STAGES.length}`}>
           {STAGES.map((s, i) => (
             <span key={s} className={i <= o.stage ? 'is-on' : ''} title={s} />
           ))}
@@ -366,8 +368,8 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
           </div>
         </dl>
         <div className="ck-insp__actions">
-          <button type="button" className="btn btn--sodium" disabled={o.stage >= 4} onClick={() => onAdvance(o.id)}>
-            {o.stage >= 4 ? 'KAPANDI' : `İLERLET → ${STAGES[o.stage + 1]}`}
+          <button type="button" className="btn btn--sodium" disabled={o.stage >= STAGES.length - 1} onClick={() => onAdvance(o.id)}>
+            {o.stage >= STAGES.length - 1 ? 'TAMAMLANDI' : `İLERLET → ${STAGES[o.stage + 1]}`}
           </button>
         </div>
       </div>
@@ -377,8 +379,8 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
   const d = docs.find((x) => x.id === sel.id);
   if (!d) return null;
   const gen = async () => {
-    if (!cryptoReady()) return setLink({ err: 'WebCrypto güvenli bağlam gerektirir' });
-    const r = await presign({ ...DEMO_KEY, path: `/org-a/varlik/${d.asset}/${d.id}.pdf`, expires: 900 });
+    if (!cryptoReady()) return setLink({ err: 'Kriptografik imza doğrulaması güvenli bağlantı gerektirir' });
+    const r = await presign({ ...DEMO_KEY, path: `/org-a/varlik/${d.asset}/${d.id}.pdf`, expires: 300 });
     setLink(r);
     bus.emit('sign');
   };
@@ -401,7 +403,7 @@ function Inspector({ sel, fleet, orders, docs, onAdvance, onMode, onSeal }) {
       </dl>
       <div className="ck-insp__actions">
         <button type="button" className="btn btn--sodium" onClick={gen}>
-          SÜRELİ BAĞLANTI · 900 SN
+          SÜRELİ BAĞLANTI · 5 DK (300 SN)
         </button>
       </div>
       {link && (
@@ -427,7 +429,7 @@ export default function Cockpit() {
   const [filter, setFilter] = useState(null);
   const [sel, setSel] = useState(null);
   const [cmd, setCmd] = useState('');
-  const [log, setLog] = useState([{ t: 'sys', s: 'TRUSS OS önizleme çekirdeği hazır · "yardim" yazın' }]);
+  const [log, setLog] = useState([{ t: 'sys', s: 'TRUSS OS interaktif mimari önizleme hazır · "yardım" yazın' }]);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -439,9 +441,9 @@ export default function Cockpit() {
 
   const advance = useCallback(
     (id) => {
-      setOrders((os) => os.map((o) => (o.id === id && o.stage < 4 ? { ...o, stage: o.stage + 1 } : o)));
+      setOrders((os) => os.map((o) => (o.id === id && o.stage < STAGES.length - 1 ? { ...o, stage: o.stage + 1 } : o)));
       const o = orders.find((x) => x.id === id);
-      if (o && o.stage < 4) out(`${id} → ${STAGES[o.stage + 1]} · olay kaydı yazıldı`);
+      if (o && o.stage < STAGES.length - 1) out(`${id} → ${STAGES[o.stage + 1]} · denetim kaydı işlendi`);
     },
     [orders, out],
   );
@@ -449,7 +451,7 @@ export default function Cockpit() {
   const sealSite = useCallback(
     (si) => {
       bus.emit('seal', { group: si });
-      out(`${SITES[si].name}: token_version++ · saha oturumları mühürlendi`, 'warn');
+      out(`${SITES[si].name}: saha oturum sürümü yenilendi · açık oturumlar düşürüldü`, 'warn');
     },
     [out],
   );
@@ -462,10 +464,10 @@ export default function Cockpit() {
     const arg = rest.join(' ');
     const siteBy = (q) => SITES.findIndex((s) => fold(s.id) === q || fold(s.name).includes(q));
     switch (c0) {
+      case 'yardım':
       case 'yardim':
-      case 'help':
       case '?':
-        out('mod <1-4|filo|kronometre|zincir|kasa> · filtre <saha|tip|durum> · filtre temizle · sec <KOD> · ilerlet <İE-no> · muhurle <saha> · temizle');
+        out('mod <1-4|filo|kronometre|zincir|kasa> · filtre <saha|tip|durum> · filtre temizle · seç <KOD> · ilerlet <İE-no> · mühürle <saha> · temizle');
         break;
       case 'mod': {
         const i = Number(arg) ? Number(arg) - 1 : MODES.findIndex((m) => fold(m.key).startsWith(arg) || fold(m.name).includes(arg));
@@ -496,6 +498,7 @@ export default function Cockpit() {
         } else out(`eşleşme yok: ${arg}`, 'err');
         break;
       }
+      case 'seç':
       case 'sec': {
         const a = fleet.find((x) => fold(x.code) === arg);
         if (a) {
@@ -514,17 +517,18 @@ export default function Cockpit() {
         } else out(`iş emri bulunamadı: ${arg}`, 'err');
         break;
       }
+      case 'mühürle':
       case 'muhurle': {
         const si = siteBy(arg);
         if (si >= 0) sealSite(si);
-        else out('saha belirtin: muhurle kuz | lmn | oty', 'err');
+        else out('saha belirtin: mühürle kuz | lmn | oty', 'err');
         break;
       }
       case 'temizle':
         setLog([]);
         break;
       default:
-        out(`bilinmeyen komut: ${c0} — "yardim" yazın`, 'err');
+        out(`bilinmeyen komut: ${c0} — "yardım" yazın`, 'err');
     }
   };
 
@@ -545,14 +549,14 @@ export default function Cockpit() {
     <div className="ck" ref={rootRef} onKeyDown={onKey} data-interactive>
       <div className="ck__top mono">
         <span className="ck__brand">
-          <b>TRUSS</b> OS <em>0.9 · vizyon</em>
+          <b>TRUSS</b> OS <em>v3.5 · vizyon</em>
         </span>
-        <span className="ck__sample">ÖRNEK VERİ · SİMÜLASYON</span>
+        <span className="ck__sample">İNTERAKTİF MİMARİ ÖNİZLEME</span>
         <span className="ck__counts">
           <span>AKT {counts.AKTIF}</span>
           <span>BOŞ {counts.BOSTA}</span>
           <span className="is-sod">BKM {counts.BAKIM}</span>
-          <span className="is-alarm">ALR {counts.ALARM}</span>
+          <span className="is-alarm">ARŞ {counts.ARSIV}</span>
         </span>
         <span className="ck__clock">İST {clock}</span>
       </div>
@@ -641,7 +645,7 @@ export default function Cockpit() {
             ref={inputRef}
             value={cmd}
             onChange={(e) => setCmd(e.target.value)}
-            placeholder="filtre alarm · mod kasa · sec EKS-01 · muhurle kuz"
+            placeholder="filtre bakımda · mod kasa · seç EKS-01 · mühürle kuz"
             autoComplete="off"
             spellCheck="false"
           />
@@ -650,7 +654,7 @@ export default function Cockpit() {
           </button>
         </div>
         <div className="ck__chips">
-          {['filtre bakimda', 'mod zincir', 'muhurle liman', 'mod kasa', 'yardim'].map((c) => (
+          {['filtre bakımda', 'mod zincir', 'mühürle liman', 'mod kasa', 'yardım'].map((c) => (
             <button key={c} type="button" className="mono" onClick={() => run(c)}>
               {c}
             </button>

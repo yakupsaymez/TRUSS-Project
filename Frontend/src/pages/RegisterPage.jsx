@@ -76,7 +76,7 @@ export default function RegisterPage() {
               <Mark size={18} />
               <span className="v3-brand__word">TRUSS</span>
             </Link>
-            <span className="v3-badge">ORG // KURUMSAL PROVİZYON</span>
+            <span className="v3-badge">KURUMSAL · YETKİLİ KURULUM</span>
           </header>
 
           <div>
@@ -85,7 +85,7 @@ export default function RegisterPage() {
           </div>
 
           <p className="v3-copy">
-            Kurumunuza özel izole <code>SYSTEM_ADMIN</code> çekirdeği, filo veri aktarımı ve canlı demo başvurusu için vitrin iletişim terminalini kullanabilir veya mevcut hesabınızla giriş yapabilirsiniz.
+            Kurumunuza özel izole Sistem Yöneticisi çalışma alanı, filo veri aktarımı ve canlı demo başvurusu için vitrin iletişim formunu kullanabilir veya mevcut hesabınızla giriş yapabilirsiniz.
           </p>
 
           <div className="v3-actions">
@@ -119,12 +119,12 @@ export default function RegisterPage() {
             <Mark size={18} />
             <span className="v3-brand__word">TRUSS</span>
           </Link>
-          <span className="v3-badge">ORG // YENİ ÇEKİRDEK</span>
+          <span className="v3-badge">KURUMSAL · YENİ ORGANİZASYON</span>
         </header>
 
         <div>
           <h1 className="v3-title">Organizasyon Başlat</h1>
-          <p className="v3-serif">Yeni kayıt kurumunuza ait izole bir SYSTEM_ADMIN çalışma alanı oluşturur.</p>
+          <p className="v3-serif">Yeni kayıt kurumunuza ait izole bir Sistem Yöneticisi çalışma alanı oluşturur.</p>
         </div>
 
         {error && (
@@ -134,27 +134,27 @@ export default function RegisterPage() {
         )}
 
         <label className="v3-field">
-          <span className="v3-field__label">kurum_unvani</span>
+          <span className="v3-field__label">Kurum Ünvanı</span>
           <input type="text" name="unvan" autoComplete="organization" placeholder="Demir Lojistik ve Saha A.Ş." value={form.unvan} onChange={update('unvan')} disabled={busy} required />
         </label>
 
         <label className="v3-field">
-          <span className="v3-field__label">ad_soyad</span>
+          <span className="v3-field__label">Ad Soyad</span>
           <input type="text" autoComplete="name" placeholder="Ahmet Yılmaz" value={form.fullName} onChange={update('fullName')} disabled={busy} required />
         </label>
 
         <label className="v3-field">
-          <span className="v3-field__label">kurumsal_eposta</span>
+          <span className="v3-field__label">Kurumsal E-Posta</span>
           <input type="email" autoComplete="email" placeholder="ad.soyad@firma.com.tr" value={form.email} onChange={update('email')} disabled={busy} required />
         </label>
 
         <label className="v3-field">
-          <span className="v3-field__label">parola (min 6 karakter)</span>
+          <span className="v3-field__label">Parola (en az 6 karakter)</span>
           <input type="password" autoComplete="new-password" placeholder="••••••••••" value={form.password} onChange={update('password')} disabled={busy} required />
         </label>
 
         <label className="v3-field">
-          <span className="v3-field__label">parola_tekrar</span>
+          <span className="v3-field__label">Parola (Tekrar)</span>
           <input type="password" autoComplete="new-password" placeholder="••••••••••" value={form.confirmPassword} onChange={update('confirmPassword')} disabled={busy} required />
         </label>
 

@@ -60,7 +60,7 @@ export default function Masthead({ route, navigate, openTerminal }) {
             navigate('/app');
           }}
         >
-          Komuta <span className="mono">/app</span>
+          Komuta Paneli
         </a>
         <a
           href={route === 'login' ? '/' : '/login'}
@@ -71,7 +71,6 @@ export default function Masthead({ route, navigate, openTerminal }) {
           }}
         >
           {route === 'login' ? '← Vitrin' : 'Sisteme giriş'}
-          <span className="mono">{route === 'login' ? '/' : '/login'}</span>
         </a>
       </div>
     </header>

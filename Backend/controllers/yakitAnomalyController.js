@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { scanAccessibleFuelAnomalies } = require('../services/fuelAnomalyService');
@@ -27,7 +28,7 @@ const getYakitAnomalileri = async (req, res) => {
     stripUnknown: true,
   });
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
 
   try {
@@ -103,7 +104,7 @@ const getYakitAnomalileri = async (req, res) => {
     });
   } catch (err) {
     console.error('Yakıt anomalileri listeleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatasi' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 };
 
@@ -131,7 +132,7 @@ const scanYakitAnomalileri = async (req, res) => {
     const pgMapped = mapPgErrorToAppError(err);
     if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
     console.error('Yakıt anomali tarama hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatasi' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 };
 
@@ -147,7 +148,7 @@ const updateYakitAnomaliDurum = async (req, res) => {
     stripUnknown: true,
   });
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
 
   try {
@@ -187,7 +188,7 @@ const updateYakitAnomaliDurum = async (req, res) => {
     });
   } catch (err) {
     console.error('Yakıt anomali güncelleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatasi' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 };
 

@@ -73,13 +73,13 @@ export default function ForgotPasswordPage() {
             <Mark size={18} />
             <span className="v3-brand__word">TRUSS</span>
           </Link>
-          <span className="v3-badge">AUTH // PAROLA YENİLEME</span>
+          <span className="v3-badge">GÜVENLİK · PAROLA YENİLEME</span>
         </header>
 
         <div>
           <h1 className="v3-title">Tek Kullanımlık Kod ile Parola Yenileme</h1>
           <p className="v3-serif">
-            6 haneli kriptografik doğrulama kodu ile parolanızı yenileyin; önceki açık oturumlar (<code>token_version++</code>) anında düşürülür.
+            6 haneli tek kullanımlık güvenlik kodu ile parolanızı yenileyin; önceki açık oturumlar anında sonlandırılır.
           </p>
         </div>
 
@@ -89,7 +89,7 @@ export default function ForgotPasswordPage() {
         {step === 1 ? (
           <form onSubmit={handleRequestCode} noValidate className="v3-stack" data-testid="forgot-step-request">
             <label className="v3-field">
-              <span className="v3-field__label">kurumsal_eposta</span>
+              <span className="v3-field__label">Kurumsal E-Posta</span>
               <input type="email" autoComplete="email" placeholder="ad.soyad@firma.com.tr" value={email} onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }} disabled={busy} data-testid="input-forgot-email" required />
             </label>
             <div className="v3-actions">
@@ -102,19 +102,19 @@ export default function ForgotPasswordPage() {
         ) : (
           <form onSubmit={handleConfirmReset} noValidate className="v3-stack" data-testid="forgot-step-confirm">
             <label className="v3-field">
-              <span className="v3-field__label">kurumsal_eposta</span>
+              <span className="v3-field__label">Kurumsal E-Posta</span>
               <input type="email" autoComplete="email" value={email} onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }} disabled={busy} required />
             </label>
             <label className="v3-field">
-              <span className="v3-field__label">dogrulama_kodu (6 hane · 15 dk geçerli)</span>
+              <span className="v3-field__label">Doğrulama Kodu (6 hane · 15 dk geçerli)</span>
               <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={otp} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); if (error) setError(''); }} disabled={busy} data-testid="input-forgot-otp" required />
             </label>
             <label className="v3-field">
-              <span className="v3-field__label">yeni_parola (8+ krk · büyük/küçük harf + rakam)</span>
+              <span className="v3-field__label">Yeni Parola (en az 8 karakter · büyük/küçük harf ve rakam)</span>
               <input type="password" autoComplete="new-password" placeholder="••••••••••" value={password} onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }} disabled={busy} data-testid="input-forgot-new-password" required />
             </label>
             <label className="v3-field">
-              <span className="v3-field__label">yeni_parola_tekrar</span>
+              <span className="v3-field__label">Yeni Parola (Tekrar)</span>
               <input type="password" autoComplete="new-password" placeholder="••••••••••" value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); if (error) setError(''); }} disabled={busy} data-testid="input-forgot-confirm-password" required />
             </label>
             <div className="v3-actions">
@@ -129,7 +129,7 @@ export default function ForgotPasswordPage() {
         <CorporateContactCard />
 
         <div className="v3-actions">
-          <Link to="/login" className="v3-btn v3-btn--sodium">← SİSTEME GİRİŞ (/login)</Link>
+          <Link to="/login" className="v3-btn v3-btn--sodium">← SİSTEME GİRİŞ</Link>
           <Link to="/kvkk" className="v3-btn">KVKK 6698 &amp; GÜVENLİK</Link>
         </div>
       </section>

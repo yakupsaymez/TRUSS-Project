@@ -33,12 +33,13 @@ const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) =
   assertNotArchivedDoc(arac, 'yüklenemez');
 
   if ((varlikTipi === 'yakit' || varlikTipi === 'bakim' || (varlikTipi === 'zimmet' && isMgr(actor))) && !hasPermission(actor, varlikTipi)) {
-    throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${varlikTipi}' yetkiniz bulunmamaktadır.`);
+    const pLbl = { yakit: 'Yakıt Yönetimi', bakim: 'Bakım & İş Emirleri', zimmet: 'Zimmet & Saha Muayenesi' }[varlikTipi] || varlikTipi;
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için ${pLbl} yetkiniz bulunmamaktadır.`);
   }
   const varlikId = input.varlik_id ? Number(input.varlik_id) : null;
   if (varlikTipi === 'arac') {
     if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Envanter Yönetimi yetkiniz bulunmamaktadır.');
     }
     if (varlikId !== null && Number(varlikId) !== aracId) {
       throw new AppError(422, 'DOCUMENT_BIND_MISMATCH', 'Araç belgesi hedef araç kimliği ile uyuşmuyor.');
@@ -151,7 +152,7 @@ const bindDocumentEndpointTx = async (client, actor, { belgeId, varlikTipi, varl
   const parent = await lockParentEntity(client, varlikTipi, varlikId, { aracId: pre.arac_id, orgId: arac.org_id });
   if (varlikTipi === 'arac') {
     if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Envanter Yönetimi yetkiniz bulunmamaktadır.');
     }
   } else if (varlikTipi === 'is_emri' && actor.role === 'DRIVER' && parent.durum !== 'acik') {
     throw new AppError(403, 'FORBIDDEN_ROLE', 'Şoförler yalnızca açık iş emirlerine belge bağlayabilir.');

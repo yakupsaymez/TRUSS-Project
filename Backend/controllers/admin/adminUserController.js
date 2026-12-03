@@ -2,6 +2,7 @@ const pool = require('../../db');
 const Joi = require('joi');
 const withTransaction = require('../../utils/withTransaction');
 const AppError = require('../../utils/AppError');
+const { formatJoiError } = require('../../utils/joiTrFormatter');
 const { USER_ID_PARAM_SCHEMA, ensureManagerOrgId } = require('./adminHelpers');
 const { logAuditEvent } = require('../../services/auditService');
 const {
@@ -71,13 +72,13 @@ const createDriver = async (req, res, next) => {
 const updateUserRole = async (req, res, next) => {
   const paramCheck = USER_ID_PARAM_SCHEMA.validate(req.params);
   if (paramCheck.error) {
-    return res.status(400).json({ message: paramCheck.error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(paramCheck.error) });
   }
   const { error, value } = Joi.object({
     role: Joi.string().valid('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER').required(),
   }).validate(req.body);
   if (error) {
-    return res.status(400).json({ message: error.details[0].message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
   try {
     const actor = await resolveActorWithOrg(req);

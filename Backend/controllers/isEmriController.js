@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
@@ -106,7 +107,7 @@ const runMutation = async (req, res, { schema, txFn, label, status = 200, requir
     if (detail?.type === 'belge.presigned') {
       return res.status(400).json({ code: 'PRESIGNED_URL_FORBIDDEN', message: detail.message });
     }
-    return res.status(400).json({ message: detail.message });
+    return res.status(400).json({ message: formatJoiError(error) });
   }
   try {
     const out = await withTransaction((client) => txFn(client, req.user, requireId ? { ...value, isEmriId } : value));
@@ -120,7 +121,7 @@ const runMutation = async (req, res, { schema, txFn, label, status = 200, requir
 
 const getIsEmirleri = async (req, res) => {
   const { error, value } = querySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   try {
     return res.status(200).json(await listWorkOrders(req.user, value));
   } catch (err) {

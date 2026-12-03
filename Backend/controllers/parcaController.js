@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
@@ -50,44 +51,44 @@ const getAllParcalar = async (req, res) => {
 
 const getParcalarByArac = async (req, res) => {
   try { return res.status(200).json({ parcalar: (await listParcalarByArac(pool, req.user, req.params.arac_id)).parcalar }); }
-  catch (err) { return handleError(res, err, 'Araç parçaları listeleme', 'Parca listesi alinamadi'); }
+  catch (err) { return handleError(res, err, 'Araç parçaları listeleme', 'Parça listesi alınamadı.'); }
 };
 
 const createParca = async (req, res) => {
   const { error, value } = parcaEkleSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   try {
     const out = await withTransaction((client) => createParcaTx(client, req.user, normalizeParcaInput(value)));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(201).json({ id: out.parca.parca_id, message: 'Parca takibe alindi', parca: out.parca });
+    return res.status(201).json({ id: out.parca.parca_id, message: 'Parça takibe alındı.', parca: out.parca });
   } catch (err) {
-    return handleError(res, err, 'Parça ekleme', 'Parca eklenemedi');
+    return handleError(res, err, 'Parça ekleme', 'Parça eklenemedi.');
   }
 };
 
 const updateParca = async (req, res) => {
   const parcaId = Number(req.params.parca_id);
-  if (!Number.isInteger(parcaId) || parcaId <= 0) return res.status(400).json({ message: 'Gecersiz parca id' });
+  if (!Number.isInteger(parcaId) || parcaId <= 0) return res.status(400).json({ message: 'Geçersiz parça kimliği.' });
   const { error, value } = parcaGuncelleSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   try {
     const out = await withTransaction((client) => updateParcaTx(client, req.user, { ...normalizeParcaInput(value), parcaId }));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(200).json({ id: out.parca.parca_id, message: 'Parca kaydi guncellendi', parca: out.parca });
+    return res.status(200).json({ id: out.parca.parca_id, message: 'Parça kaydı güncellendi.', parca: out.parca });
   } catch (err) {
-    return handleError(res, err, 'Parça güncelleme', 'Parca guncellenemedi');
+    return handleError(res, err, 'Parça güncelleme', 'Parça güncellenemedi.');
   }
 };
 
 const deleteParca = async (req, res) => {
   const parcaId = Number(req.params.parca_id);
-  if (!Number.isInteger(parcaId) || parcaId <= 0) return res.status(400).json({ message: 'Gecersiz parca id' });
+  if (!Number.isInteger(parcaId) || parcaId <= 0) return res.status(400).json({ message: 'Geçersiz parça kimliği.' });
   try {
     const out = await withTransaction((client) => deleteParcaTx(client, req.user, { parcaId }));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(200).json({ message: 'Parca kaydi silindi' });
+    return res.status(200).json({ message: 'Parça kaydı silindi.' });
   } catch (err) {
-    return handleError(res, err, 'Parça silme', 'Parca silinemedi');
+    return handleError(res, err, 'Parça silme', 'Parça silinemedi.');
   }
 };
 

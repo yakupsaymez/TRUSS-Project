@@ -90,7 +90,7 @@ export async function submitLead(payload, options = {}) {
       mode: 'guard',
       status: 422,
       code: 'FORM_TOO_FAST',
-      error: `elapsed_ms = ${body.elapsed_ms} < ${MIN_ELAPSED_MS} · insan doğrulaması için formu birkaç saniye sonra gönderin`,
+      error: 'Form çok hızlı gönderildi. Lütfen bilgilerinizi kontrol edip birkaç saniye sonra tekrar deneyiniz.',
     };
   }
 

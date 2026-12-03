@@ -154,9 +154,9 @@ const getOrgFinanceRecipients = async (orgId) => {
 };
 
 const buildDefaultEmailHtml = (user, payload) => `
-  <p style="margin:0 0 12px 0;">Merhaba ${escapeHtml(user?.ad_soyad || 'Kullanıcı')},</p>
-  <p style="margin:0 0 12px 0;font-weight:600;color:#f8fafc;">${escapeHtml(payload.baslik)}</p>
-  <p style="margin:0;color:#cbd5e1;">${escapeHtml(payload.mesaj)}</p>
+  <p style="margin:0 0 12px 0;color:#d6d0c4;">Merhaba ${escapeHtml(user?.ad_soyad || 'Kullanıcı')},</p>
+  <p style="margin:0 0 12px 0;font-weight:600;color:#e9e4d8;">${escapeHtml(payload.baslik)}</p>
+  <p style="margin:0;color:#d6d0c4;">${escapeHtml(payload.mesaj)}</p>
 `;
 
 const dispatchNotificationToUser = async (user, payload, options = {}) => {

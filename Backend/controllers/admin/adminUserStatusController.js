@@ -10,7 +10,7 @@ const updateUserStatus = async (req, res, next) => {
       throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
     }
     if (typeof req.body?.aktif_mi !== 'boolean') {
-      throw new AppError(400, 'INVALID_STATUS', 'aktif_mi alanı boolean olmalıdır.');
+      throw new AppError(400, 'INVALID_STATUS', 'Hesap durumu mantıksal (evet/hayır) değer olmalıdır.');
     }
 
     const out = await withTransaction((client) =>

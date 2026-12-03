@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { bugunTR } = require('../utils/dateUtils');
 const { logAuditEvent } = require('../services/auditService');
@@ -40,7 +41,7 @@ const createAracSayacOkuma = async (req, res) => {
   if (error) {
     // Sayısal string gönderildiyse kontrollü dönüştür (precision(1) kırpmadan doğrulamak için)
     const converted = createMeterSchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-    if (converted.error) return res.status(400).json({ message: converted.error.details[0].message });
+    if (converted.error) return res.status(400).json({ message: formatJoiError(converted.error) });
     Object.assign(value || {}, converted.value);
   }
   const rawBody = req.body || {};
@@ -85,7 +86,7 @@ const getAracSayacGecmisi = async (req, res) => {
   const paramCheck = idParamSchema.validate(req.params);
   if (paramCheck.error) return res.status(400).json({ message: 'Geçersiz araç kimliği.' });
   const { error, value } = historyQuerySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
 
   try {
     const data = await listVehicleMeterHistory(pool, req.user, paramCheck.value.id, { limit: value.limit });

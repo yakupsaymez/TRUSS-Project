@@ -33,7 +33,7 @@ export default function OsSection() {
         <div className="os__titlewrap" id="os-t">
           <KTitle lines={['TRUSS', 'OS']} variant="wipe" className="os__title" />
           <div className="os__copy" data-k="meta">
-            <p className="serif os__serif">Admin paneli değil; bir yük haritası.</p>
+            <p className="serif os__serif">Sıradan bir yönetim paneli değil; canlı bir yük haritası.</p>
             <p>
               Varlıklar düğüm, sahalar modül, iş emirleri ileri akan bir zincir, belgeler bitişe yaklaşan yörüngeler. Fare ile ya da tamamen klavyeden —
               <kbd>1</kbd>–<kbd>4</kbd> mod, <kbd>/</kbd> komut satırı.

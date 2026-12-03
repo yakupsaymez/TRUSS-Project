@@ -1,5 +1,6 @@
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
@@ -17,7 +18,7 @@ const parseId = (raw) => {
 };
 const validate = (schema, data) => {
   const { error, value } = schema.validate(data || {}, { convert: true, stripUnknown: true });
-  if (error) throw new AppError(400, 'VALIDATION_ERROR', error.details[0].message);
+  if (error) throw new AppError(400, 'VALIDATION_ERROR', formatJoiError(error));
   return value;
 };
 const handleErr = (res, err, label) => {

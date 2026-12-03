@@ -20,10 +20,10 @@ export const STATUS = {
   AKTIF: { label: 'AKTİF' },
   BOSTA: { label: 'BOŞTA' },
   BAKIM: { label: 'BAKIMDA' },
-  ALARM: { label: 'ALARM' },
+  ARSIV: { label: 'ARŞİV' },
 };
 
-export const STAGES = ['AÇILDI', 'PARÇA', 'ATÖLYE', 'TEST', 'KAPANDI'];
+export const STAGES = ['AÇIK', 'SERVİSTE', 'TAMAMLANDI'];
 
 export function makeFleet() {
   const r = mulberry32(2026);
@@ -40,8 +40,8 @@ export function makeFleet() {
       const interval = smh ? 500 : 15000;
       const nextService = (Math.floor(meter / interval) + 1) * interval;
       const roll = r();
-      const status = roll < 0.64 ? 'AKTIF' : roll < 0.8 ? 'BOSTA' : roll < 0.93 ? 'BAKIM' : 'ALARM';
-      const fuelDev = Math.round((r() * 2 - 1) * 8 + (status === 'ALARM' ? 21 : 0));
+      const status = roll < 0.64 ? 'AKTIF' : roll < 0.8 ? 'BOSTA' : roll < 0.93 ? 'BAKIM' : 'ARSIV';
+      const fuelDev = Math.round((r() * 2 - 1) * 8 + (status === 'BAKIM' ? 18 : 0));
       assets.push({
         code,
         type,
@@ -66,26 +66,26 @@ const DEFECTS = ['Hidrolik hortum sızıntısı', 'Fren balatası aşınması', 
 
 export function makeOrders(assets) {
   const r = mulberry32(77);
-  const pool = assets.filter((a) => a.status === 'BAKIM' || a.status === 'ALARM').concat(assets.slice(0, 4));
+  const pool = assets.filter((a) => a.status === 'BAKIM' || a.status === 'BOSTA').concat(assets.slice(0, 4));
   return pool.slice(0, 8).map((a, i) => ({
     id: `İE-2026-${String(388 + i * 3).padStart(4, '0')}`,
     asset: a.code,
     site: a.site.name,
     defect: DEFECTS[Math.floor(r() * DEFECTS.length)],
     origin: `M-${String(9100 + i * 7)}`,
-    stage: Math.min(4, Math.floor(r() * 5)),
+    stage: Math.min(2, Math.floor(r() * 3)),
     priority: r() < 0.35 ? 'YÜKSEK' : 'NORMAL',
   }));
 }
 
-const DOC_TYPES = ['Muayene', 'Sigorta', 'Taşıt kartı', 'Operatör belgesi', 'Periyodik kontrol'];
+const DOC_TYPES = ['Muayene', 'Trafik Sigortası', 'Kasko'];
 
 export function makeDocs(assets) {
   const r = mulberry32(31);
-  const now = new Date();
+  const [ty, tm, td] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()).split('-').map(Number);
   return assets.slice(0, 22).map((a, i) => {
     const days = Math.round(4 + Math.pow(r(), 1.4) * 196);
-    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + days));
+    const d = new Date(Date.UTC(ty, tm - 1, td + days));
     return {
       id: `D-${String(500 + i)}`,
       asset: a.code,

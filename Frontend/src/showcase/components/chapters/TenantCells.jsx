@@ -10,15 +10,15 @@ const TENANTS = [
 
 const clock = () => {
   const d = new Date();
-  return `${d.toLocaleTimeString('tr-TR', { hour12: false })}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+  return `${d.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul', hour12: false })}.${String(d.getMilliseconds()).padStart(3, '0')}`;
 };
 
-/** FIG.01 — Kiracı hücreleri + token_version yetki kesici. */
+/** FIG.01 — Kurum hücreleri + kullanıcı bazlı oturum sürümü kesici. */
 export default function TenantCells() {
   const [sel, setSel] = useState(1);
   const [ver, setVer] = useState(() => TENANTS.map((t) => t.v));
   const [phase, setPhase] = useState([0, 0, 0, 0]);
-  const [log, setLog] = useState(['[hazır] 4 kiracı · her sorgu org_id kapsamında · çapraz erişim → 403']);
+  const [log, setLog] = useState(['[hazır] 4 bağımsız kurum · her sorgu kurum sınırında izole · çapraz erişim → 0 satır (404)']);
   const timers = useRef([]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
@@ -32,13 +32,13 @@ export default function TenantCells() {
     setPhase((p) => p.map((x, i) => (i === g ? 1 : x)));
     bus.emit('seal', { group: g });
     setLog((l) =>
-      [`[${clock()}] ${t.name} token_version ${old} → ${old + 1} · ${t.sessions} oturum mühürlendi · diğer 3 kiracı etkilenmedi`, ...l].slice(0, 3),
+      [`[${clock()}] ${t.name} oturum sürümü v${old} → v${old + 1} · hedef kullanıcı oturumları anında düşürüldü · diğer kurumlar etkilenmedi`, ...l].slice(0, 3),
     );
     timers.current.push(setTimeout(() => setPhase((p) => p.map((x, i) => (i === g ? 2 : x))), 2600));
     timers.current.push(
       setTimeout(() => {
         setPhase((p) => p.map((x, i) => (i === g ? 0 : x)));
-        setLog((l) => [`[${clock()}] ${t.name} yeniden kimlik doğrulama · yeni jetonlar v${old + 1}`, ...l].slice(0, 3));
+        setLog((l) => [`[${clock()}] ${t.name} yeniden kimlik doğrulama tamamlandı · aktif sürüm v${old + 1}`, ...l].slice(0, 3));
       }, 4400),
     );
   };
@@ -84,7 +84,7 @@ export default function TenantCells() {
                 );
               })}
               <text x={x0 + 8} y={y + h - 12} className="tc__tv">
-                token_version
+                OTURUM SÜRÜMÜ
               </text>
               <text x={x0 + w - 8} y={y + h - 12} className="tc__tvn" textAnchor="end">
                 v{ver[g]}
@@ -98,12 +98,12 @@ export default function TenantCells() {
           <line x1="70" y1="250" x2="58" y2="250" />
         </g>
         <text x="146" y="256" className="tc__deny" textAnchor="end">
-          403
+          404
         </text>
       </svg>
 
       <div className="tc__controls">
-        <div className="seg" role="radiogroup" aria-label="Kiracı seç">
+        <div className="seg" role="radiogroup" aria-label="Kurum seç">
           {TENANTS.map((t, g) => (
             <button key={t.name} type="button" role="radio" aria-checked={sel === g} className={sel === g ? 'is-on' : ''} onClick={() => setSel(g)}>
               {t.name.slice(-1)}
@@ -111,7 +111,7 @@ export default function TenantCells() {
           ))}
         </div>
         <button type="button" className="btn btn--sodium" onClick={seal} disabled={phase[sel] === 1}>
-          MÜHÜRLE <span className="btn__sub">token_version++</span>
+          OTURUMU YENİLE <span className="btn__sub">anlık iptal</span>
         </button>
       </div>
       <ol className="fig__log mono" aria-live="polite">
