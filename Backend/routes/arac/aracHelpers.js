@@ -6,9 +6,14 @@ const {
 } = require('../../services/parcaSablonService');
 
 const optDate = Joi.alternatives().try(Joi.string().trim().max(64), Joi.date().options({ convert: false })).optional().allow(null, '');
-const VALID_MULKIYET_TIPLERI = new Set(['OZMAL', 'KIRALIK', 'TASERON']);
+const VALID_MULKIYET_TIPLERI = new Set(['OZMAL', 'KIRALIK', 'TASERON', 'ALT_YUKLENICI']);
+const MULKIYET_TR_FOLD = { Ö: 'O', İ: 'I', I: 'I', Ş: 'S', Ğ: 'G', Ü: 'U', Ç: 'C' };
 const normalizeMulkiyetTipi = (raw, fallback = 'OZMAL') => {
-  const clean = String(raw ?? '').trim().toUpperCase();
+  const clean = String(raw ?? '')
+    .trim()
+    .toLocaleUpperCase('tr-TR')
+    .replace(/[ÖİŞĞÜÇI]/g, (ch) => MULKIYET_TR_FOLD[ch] || ch)
+    .replace(/[\s\-_]+/g, '_');
   return VALID_MULKIYET_TIPLERI.has(clean) ? clean : fallback;
 };
 
