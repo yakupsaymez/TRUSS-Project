@@ -17,7 +17,7 @@ const BYPASS_PATHS = new Set([
   '/api/auth/step-up/verify', '/api/users/step-up/verify',
   '/api/iletisim', '/api/geri-bildirim/vitrin',
 ]);
-const DEFERRED_BULK_JSON_RE = /^\/api\/(?:yakitlar|bakimlar)\/toplu(?:-|$)/;
+const DEFERRED_BULK_JSON_RE = /^\/api\/(?:araclar|yakitlar|bakimlar)\/toplu(?:-|$)/;
 
 function canonicalizeNode(val) {
   if (val === null || val === undefined || typeof val !== 'object') return val === undefined ? null : val;

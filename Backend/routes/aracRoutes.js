@@ -11,12 +11,26 @@ const {
 const { deleteArac, archiveArac, restoreArac } = require('./arac/aracArchiveHandlers');
 const { createAracSayacOkuma, getAracSayacGecmisi } = require('../controllers/aracSayacController');
 const { getVehicleIsgDossier } = require('../controllers/isgCustodyController');
+const { previewAracImport, commitAracImport } = require('../controllers/aracImportController');
 
 const router = express.Router();
 const requireEnvanterMgr = [authMiddleware, authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER'), requirePermission('envanter')];
 
-// ARAÇ EKLE (Sadece SYSTEM_ADMIN ve envanter yetkili FLEET_MANAGER)
+const bulkJsonParser = (req, res, next) => {
+  if (req.body !== undefined) return next();
+  return express.json({ limit: '2mb' })(req, res, (err) => {
+    if (!err) return next();
+    if (err.type === 'entity.too.large' || err.status === 413) {
+      return res.status(413).json({ error: 'PAYLOAD_TOO_LARGE', code: 'PAYLOAD_TOO_LARGE', message: 'CSV verisi 2 MB sınırını aşıyor.' });
+    }
+    return res.status(400).json({ error: 'INVALID_JSON', code: 'INVALID_JSON', message: 'Geçersiz JSON gövdesi.' });
+  });
+};
+
+// ARAÇ EKLE & TOPLU FİLO KURULUMU (Sadece SYSTEM_ADMIN ve envanter yetkili FLEET_MANAGER)
 router.post('/ekle', ...requireEnvanterMgr, createArac);
+router.post('/toplu-onizleme', ...requireEnvanterMgr, bulkJsonParser, previewAracImport);
+router.post('/toplu', ...requireEnvanterMgr, bulkJsonParser, commitAracImport);
 
 // ARAÇLARI LİSTELE (RBAC Filtreli: SYSTEM_ADMIN, FLEET_MANAGER, DRIVER)
 router.get('/', authMiddleware, listAraclar);

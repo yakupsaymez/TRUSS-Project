@@ -83,7 +83,7 @@ function createApp({
     if (
       req.originalUrl
       && (
-        /^\/api\/(?:yakitlar|bakimlar)\/toplu(?:-|$|\?)/.test(req.originalUrl)
+        /^\/api\/(?:araclar|yakitlar|bakimlar)\/toplu(?:-|$|\?)/.test(req.originalUrl)
         || req.originalUrl.startsWith('/api/belgeler/local-nesne')
         || /^\/api\/telematik\/webhook(?:\/|$|\?)/.test(req.originalUrl)
       )
