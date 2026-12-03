@@ -79,6 +79,17 @@ export default function DossierHead({ a, onClose, tab, setTab, onOpenIsg }) {
             İSG DOSYASI
           </button>
         )}
+        {role.rol !== 'DRIVER' && (
+          <button
+            type="button"
+            className="dx-btn dx-btn--xs dx-btn--line"
+            disabled={busy}
+            data-testid="dossier-qr-trigger"
+            onClick={() => window.dispatchEvent(new CustomEvent('truss:open-asset-qr', { detail: { assetId: a.id } }))}
+          >
+            QR ETİKET
+          </button>
+        )}
         {can(role, 'arac.arsiv') && (
           <button
             type="button"

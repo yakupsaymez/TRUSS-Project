@@ -1,30 +1,39 @@
 {
+  "id": "/app",
   "short_name": "TRUSS",
-  "name": "TRUSS — Kurumsal Filo & Varlık Yönetimi Platformu",
+  "name": "TRUSS Kurumsal Filo ve Saha Komuta",
+  "description": "B2B kurumsal filo, iş makinesi, saha muayene ve varlık yönetim sistemi.",
+  "lang": "tr",
+  "dir": "ltr",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0b0b0a",
+  "background_color": "#0b0b0a",
   "icons": [
     {
       "src": "/truss-mark-32.png",
       "sizes": "32x32",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/truss-mark-16.png",
       "sizes": "16x16",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/truss-mark-180.png",
       "sizes": "180x180",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "/truss-mark.svg",
       "sizes": "any",
       "type": "image/svg+xml"
     }
-  ],
-  "start_url": "/",
-  "display": "standalone",
-  "theme_color": "#0b0b0a",
-  "background_color": "#0b0b0a"
+  ]
 }
