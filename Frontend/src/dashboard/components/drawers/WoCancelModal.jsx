@@ -67,7 +67,7 @@ export default function WoCancelModal({ wo, asset, open, onClose }) {
       <div className="dx-pal__box dx-panel fig">
         <header className="dx-ph">
           <div className="dx-ph__t">
-            <span className="dx-code">POST /api/is-emirleri/{wo.is_emri_id}/iptal · ZORUNLU NEDEN</span>
+            <span className="dx-code">İŞ EMRİ İPTAL ONAYI · ZORUNLU GEREKÇE KAYDI</span>
             <h2 className="dx-ph__h">{wo.id} · İŞ EMRİ İPTALİ</h2>
           </div>
           <div className="dx-ph__a">
@@ -81,7 +81,7 @@ export default function WoCancelModal({ wo, asset, open, onClose }) {
           <p className="dx-hint">
             <b>{asset?.kod || wo.id}</b> varlığına ait <Tag tone="amb">{wo.baslik}</Tag> iş emrini iptal etmek üzeresiniz. İptal sonrasında parça veya belge üzerindeki açık emir kilidi serbest bırakılır.
           </p>
-          <Field label="red_iptal_nedeni (zorunlu · en az 3 karakter)">
+          <Field label="İptal Gerekçesi (zorunlu · en az 3 karakter)">
             <textarea
               rows={3}
               value={reason}

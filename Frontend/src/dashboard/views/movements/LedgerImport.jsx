@@ -3,7 +3,6 @@ import { useDash } from '../../shell/context.js';
 import { Panel, Seg, Field, Forbidden } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
 import { previewLedgerImport, commitLedgerImport } from '../../data/api.js';
-import { FUEL_CSV_HEADERS, BAKIM_CSV_HEADERS } from '../../data/csv.js';
 import { buildLedgerTemplateCsv, downloadTemplateFile } from '../../components/drawers/csvTemplateHelper.js';
 import LedgerImportPreview from './LedgerImportPreview.jsx';
 
@@ -36,10 +35,9 @@ export default function LedgerImport({ onDone = null, draft = null, onDraftChang
     apply((prev) => ({ ...(prev || DEFAULT_LEDGER_IMPORT_DRAFT), ...patch }));
   };
 
-  const headers = mode === 'BAKIM' ? BAKIM_CSV_HEADERS : FUEL_CSV_HEADERS;
   const endpointSub = mode === 'BAKIM'
-    ? `POST /api/bakimlar/toplu-onizleme → /toplu · ${headers.join(';')}`
-    : `POST /api/yakitlar/toplu-onizleme → /toplu · UTTS / Dağıtıcı & ${headers.join(';')}`;
+    ? 'Toplu bakım ve servis kayıtları · Önizleme ve doğrulama sonrası tek adımda aktarım'
+    : 'UTTS, akaryakıt dağıtıcı icmalleri ve standart CSV · Önizleme ve doğrulama sonrası aktarım';
 
   if (!can(role, 'hareket.ice_aktar')) {
     return (
@@ -137,7 +135,7 @@ export default function LedgerImport({ onDone = null, draft = null, onDraftChang
         <div className="dx-imp__in">
           {mode === 'YAKIT' && (
             <div className="dx-mform">
-              <Field label="kaynak_profil · utts & akaryakıt dağıtıcı">
+              <Field label="Kaynak Formatı · UTTS ve Akaryakıt Dağıtıcı">
                 <select
                   data-testid="ledger-profile-select"
                   aria-label="Kaynak icmal formatı"

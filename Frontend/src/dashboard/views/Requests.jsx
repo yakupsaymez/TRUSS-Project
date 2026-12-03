@@ -60,7 +60,7 @@ export default function Requests() {
         serif="Sahadan ve operasyondan gelen kurum içi destek kayıtları izole organizasyon defterinde yönetilir."
         meta={
           <>
-            <span>acik_sayisi <b className={acik ? 'is-sig' : ''}>{acik}</b></span>
+            <span>AÇIK TALEP <b className={acik ? 'is-sig' : ''}>{acik}</b></span>
             <span>GÖSTERİLEN <b>{nf(all.length)} / {nf(totalCount)}</b></span>
             <span>KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'ORGANİZASYON · YÖNETİCİ' : 'ORGANİZASYON · SALT-OKUNUR'}</b></span>
           </>
@@ -70,7 +70,7 @@ export default function Requests() {
         <Panel
           code="REQ.01"
           title="Talep Kutusu"
-          sub={`GET /api/geri-bildirim · Gösterilen ${nf(rows.length)} / Toplam ${nf(totalCount)}`}
+          sub={`Uygulama içi destek ve saha bildirimleri · Gösterilen ${nf(rows.length)} / Toplam ${nf(totalCount)}`}
           bodyClass="dx-pb--flush"
           actions={
             <div className="dx-chips">

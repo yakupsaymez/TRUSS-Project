@@ -123,14 +123,14 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={mode === 'edit' ? 'Bakım kaydı düzenle' : 'Bakım kaydı oluştur'} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">{mode === 'edit' ? `PUT /api/bakimlar/${entry?.bakim_id}` : 'POST /api/bakimlar · SIFIRLA_PARCALAR · BELGE KASASI'}</span>
+            <span className="dx-code">{mode === 'edit' ? `BAKIM KAYDI DÜZENLEME · #${entry?.bakim_id}` : 'YENİ BAKIM KAYDI · PARÇA YENİLEME & BELGE KASASI'}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{mode === 'edit' ? 'BAKIM KAYDI DÜZENLE' : 'YENİ BAKIM KAYDI'}</h2>
             {selectedAsset && <Tag tone="ok">{selectedAsset.kod} · {sayacTipi}</Tag>}
           </div>
-          <p className="dx-dos__sub">Monoton kronoloji zırhı (422) · ORDER BY id ASC parça sıfırlama · varlik_tipi = bakim fatura kasası</p>
+          <p className="dx-dos__sub">Kronolojik sayaç doğrulaması · Seçili parça ömrü sıfırlama · Servis faturası belge kasası kaydı</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (
@@ -165,7 +165,7 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
           <Field label="Açıklama / Yapılan işlemler"><textarea rows={2} value={form.aciklama} disabled={busy || partialLock} placeholder="Değişen parçalar, servis bulguları…" onChange={(e) => onPatch({ aciklama: e.target.value })} data-testid="input-maint-notes" /></Field>
           {vehicleParts.length > 0 && (
             <section className="dx-sub">
-              <h3 className="dx-h3"><span>SIFIRLA_PARCALAR</span> Bakımla birlikte ömrü sıfırlanacak parçalar ({resetPartIds.length} seçili)</h3>
+              <h3 className="dx-h3"><span>PARÇA ÖMRÜ YENİLEME</span> Bakımla birlikte ömrü sıfırlanacak parçalar ({resetPartIds.length} seçili)</h3>
               <ul className="dx-vault" data-testid="maint-reset-parts-list">
                 {vehicleParts.map((p) => {
                   const pid = Number(p.parca_id);

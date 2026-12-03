@@ -40,7 +40,7 @@ export default function Parts() {
     <div className="dx-view">
       <ViewHead
         idx="04"
-        kicker="PARCA_TAKIP · ÖMÜR"
+        kicker="PARÇA TAKİBİ · ÖMÜR"
         title="Parça Ömrü Mikrometresi"
         serif="Depo rafını değil, aracın üzerindeki parçayı sayarız."
         meta={
@@ -56,7 +56,7 @@ export default function Parts() {
         <Panel
           code="PRT.01"
           title="Eşik Altı Parçalar"
-          sub="kalan_km / kalan_smh · tek tık ön-dolgulu iş emri · YENİLE (SIFIRLA)"
+          sub="Kalan KM ve çalışma saati takibi · Tek tıkla ön-dolgulu iş emri ve sayaç sıfırlama"
           bodyClass="dx-pb--flush"
           actions={
             canManageParts && assets.length > 0 ? (

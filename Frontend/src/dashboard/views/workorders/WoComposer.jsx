@@ -76,7 +76,7 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
     <Panel
       code={prefill ? 'WO.PREFILL' : 'WO.NEW'}
       title={prefill ? 'Ön-dolgulu iş emri' : 'Yeni iş emri'}
-      sub={f.kaynak ? `kaynak: ${f.kaynak}` : 'POST /api/is-emirleri'}
+      sub={f.kaynak ? `Kaynak: ${f.kaynak}` : 'Arıza, bakım veya uyumluluk kaydı oluşturun'}
       actions={
         <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => onDone(null)}>
           VAZGEÇ ×
@@ -85,7 +85,7 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
     >
       {prefill && (
         <p className="dx-prefill">
-          <b>PREFILL</b> {PREFILLED.filter((k) => prefill[k]).length} alan otomatik dolduruldu · kontrol edip onaylayın
+          <b>ÖN DOLGU</b> {PREFILLED.filter((k) => prefill[k]).length} alan otomatik dolduruldu · kontrol edip onaylayın
         </p>
       )}
       {a?.durum === 'ARSIV' && (
@@ -102,7 +102,7 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
         </p>
       )}
       <form className="dx-woform" onSubmit={submit} noValidate>
-        <Field label="arac_id · varlık" error={errs.arac_id} className={pre('arac_id')}>
+        <Field label="Hedef Varlık" error={errs.arac_id} className={pre('arac_id')}>
           <select value={f.arac_id} onChange={set('arac_id')} aria-label="İş emri varlık seçimi">
             <option value="">{f.surucu_id ? 'Sürücü belgesi (varlıksız)' : 'Varlık seçin…'}</option>
             {activeAssets.length > 0 && (
@@ -125,15 +125,15 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
             )}
           </select>
         </Field>
-        <Field label="baslik" error={errs.baslik} className={`is-span ${pre('baslik')}`}>
+        <Field label="İş Emri Başlığı" error={errs.baslik} className={`is-span ${pre('baslik')}`}>
           <input value={f.baslik} onChange={set('baslik')} placeholder="ör. Hidrolik hortum sızıntısı" />
         </Field>
         <div className={`dx-field ${pre('kategori')}`}>
-          <span className="dx-field__l">kategori</span>
+          <span className="dx-field__l">Kategori</span>
           <Seg label="Kategori" value={f.kategori} onChange={set('kategori')} options={Object.entries(CAT_LABEL)} />
         </div>
         <div className={`dx-field ${pre('oncelik')}`}>
-          <span className="dx-field__l">oncelik</span>
+          <span className="dx-field__l">Öncelik</span>
           <Seg
             label="Öncelik"
             value={f.oncelik}
@@ -147,12 +147,12 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
           />
         </div>
         {!isDriver && (
-          <Field label="termin (UTC+3)" error={errs.termin} className={pre('termin')}>
+          <Field label="Termin Tarihi (UTC+3)" error={errs.termin} className={pre('termin')}>
             <input type="date" value={f.termin} min={todayISO()} onChange={set('termin')} />
           </Field>
         )}
         {!isDriver && (
-          <Field label="atanan">
+          <Field label="Atanan Servis / Ekip">
             <input
               list="wo-atanan-presets"
               value={f.atanan}
@@ -167,7 +167,7 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
             </datalist>
           </Field>
         )}
-        <Field label="aciklama" className={`is-span ${pre('aciklama')}`}>
+        <Field label="Açıklama ve Bulgular" className={`is-span ${pre('aciklama')}`}>
           <textarea rows={4} value={f.aciklama} onChange={set('aciklama')} placeholder="Bulgu, ölçüm, yapılacak iş…" />
         </Field>
         <div className="dx-woform__a is-span">

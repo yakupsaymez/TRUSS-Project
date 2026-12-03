@@ -93,7 +93,7 @@ export default function WearMicrometer({ parts, limit = 9, showAsset = true }) {
                 </span>
                 <span className="dx-mic__v">
                   <b>{wo ? wo.id : (p.kalan <= 0 ? 'AŞILDI' : nf(p.kalan))}</b>
-                  <small>{p.kalan <= 0 ? `${nf(p.kalan)} ${u}` : `kalan_${u.toLowerCase()} · %${nf(p.ratio * 100)}`}</small>
+                  <small>{p.kalan <= 0 ? `${nf(p.kalan)} ${u}` : `Kalan ${u} · %${nf(p.ratio * 100)}`}</small>
                 </span>
               </button>
             </li>

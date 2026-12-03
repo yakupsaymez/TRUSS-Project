@@ -73,7 +73,7 @@ export function Money({ v, compact = false, digits = 0, className = '' }) {
   if (scr) return <span className={`dx-money is-scr ${className}`} aria-hidden="true">{scr}</span>;
   if (!finance)
     return (
-      <span className={`dx-money is-lock ${className}`} title={`hasFinanceAccess = false · ${FIN_MASK} ${FIN_LOCK}`} aria-label="Finans kilitli">
+      <span className={`dx-money is-lock ${className}`} title={`Finansal maliyet görünümü kilitli · ${FIN_MASK} ${FIN_LOCK}`} aria-label="Finans kilitli">
         {FIN_MASK}
         {!compact && <small> {FIN_LOCK}</small>}
       </span>

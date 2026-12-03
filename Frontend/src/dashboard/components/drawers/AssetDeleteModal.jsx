@@ -79,7 +79,7 @@ export default function AssetDeleteModal({ asset, open, onClose, onDeleted }) {
       <div className="dx-pal__box dx-panel fig">
         <header className="dx-ph">
           <div className="dx-ph__t">
-            <span className="dx-code">DELETE /api/araclar/{asset.arac_id} · ON DELETE RESTRICT KORUMALI</span>
+            <span className="dx-code">KALICI VARLIK SİLME DENETİMİ · KAYIT #{asset.arac_id}</span>
             <h2 className="dx-ph__h">{asset.kod} · VARLIK SİLME</h2>
           </div>
           <div className="dx-ph__a">
@@ -97,7 +97,7 @@ export default function AssetDeleteModal({ asset, open, onClose, onDeleted }) {
                 Bu varlığa ait yasal/operasyonel geçmiş bulunduğu için kalıcı olarak silinemez; veri bütünlüğünü koruyarak arşive alabilirsiniz.
               </p>
               <p className="dx-hint">
-                Yakıt, bakım, iş emri, zimmet veya aktif kasa belgesi bulunan varlıklarda <b>ON DELETE RESTRICT</b> kilidi devrededir.
+                Yakıt, bakım, iş emri, zimmet veya aktif kasa belgesi bulunan varlıklarda <b>ilişkili geçmiş koruma</b> kilidi devrededir.
               </p>
               <div className="dx-flow__a">
                 {asset.durum !== 'ARSIV' && (

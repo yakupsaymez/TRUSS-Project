@@ -2,12 +2,13 @@ import api from '@/services/api';
 import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
 import { parseMeterValue, parseTrDecimal } from '../../lib/parseMeter.js';
 import { validateVaultFileBeforeRead, uploadAndBindVaultDocument } from '../../data/vaultClient.js';
+import { localizeApiMessage } from '../../data/workOrderMutations.js';
 
 const okOut = (status, code, message, extra = {}) => ({ ok: true, status, code, message, ...extra });
 const errOut = (err, fallbackCode = 'MAINT_PART_ACTION_FAILED') => {
   const status = err?.response?.status || err?.status || 500;
   const body = err?.response?.data || {};
-  return { ok: false, status, code: body.code || err?.code || fallbackCode, message: body.message || err?.message || 'İşlem tamamlanamadı.', data: body };
+  return { ok: false, status, code: body.code || err?.code || fallbackCode, message: localizeApiMessage(body.message || err?.message || 'İşlem tamamlanamadı.'), data: body };
 };
 
 export function splitMaintNotes(rawNotlar) {

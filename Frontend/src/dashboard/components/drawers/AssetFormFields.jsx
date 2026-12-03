@@ -67,7 +67,7 @@ export default function AssetFormFields({
 
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>KİMLİK & SAYAÇ</span> Plaka (tr-TR) · Mülkiyet · {isSmh ? 'NUMERIC(12,1) SMH' : 'Tam sayı KM'}
+          <span>KİMLİK & SAYAÇ</span> Plaka · Mülkiyet · {isSmh ? 'Ondalık saat (SMH)' : 'Tam sayı KM'}
         </h3>
         <div className="dx-woform">
           <Field label={`Plaka * ${platePreview ? `→ ${platePreview}` : ''}`}>
@@ -109,7 +109,7 @@ export default function AssetFormFields({
 
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>YASAL VADE</span> Muayene · Trafik Sigortası · Kasko (Europe/Istanbul · YYYY-AA-GG)
+          <span>YASAL VADE</span> Muayene · Trafik Sigortası · Kasko bitiş tarihleri
         </h3>
         <div className="dx-woform">
           <Field label="Muayene Bitiş Tarihi">

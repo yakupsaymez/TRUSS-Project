@@ -83,7 +83,7 @@ export default function MaintDeleteModal({ entry, open, onClose, onDeleted }) {
       <div className="dx-pal__box dx-panel fig">
         <header className="dx-ph">
           <div className="dx-ph__t">
-            <span className="dx-code">DELETE /api/bakimlar/{bakimId} · SAYAÇ & KASA KİLİDİ</span>
+            <span className="dx-code">BAKIM KAYDI SİLME · SAYAÇ &amp; BELGE KASASI KORUMASI</span>
             <h2 className="dx-ph__h">{entry.kod} · BAKIM KAYDI SİLME</h2>
           </div>
           <div className="dx-ph__a">

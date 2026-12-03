@@ -81,14 +81,14 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`Yetki matrisi: ${targetUser.ad}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">PUT /api/admin/users/{targetUser.user_id}/permissions · 6 KANONİK ANAHTAR</span>
+            <span className="dx-code">KULLANICI YETKİ MATRİSİ · 6 ERİŞİM ANAHTARI</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{targetUser.ad}</h2>
-            <Tag tone="ok">FLEET_MANAGER · {activeCount}/6 AKTİF</Tag>
+            <Tag tone="ok">Filo Yöneticisi · {activeCount}/6 AKTİF</Tag>
           </div>
-          <p className="dx-dos__sub">{targetUser.eposta} · değişiklikler veritabanından canlı okunarak anında yürürlüğe girer</p>
+          <p className="dx-dos__sub">{targetUser.eposta} · Yetki değişiklikleri kaydedildiği anda canlı olarak yürürlüğe girer</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (

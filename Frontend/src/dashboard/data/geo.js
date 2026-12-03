@@ -2,9 +2,9 @@
 export const TR_BOUNDS = { latMin: 35.8, latMax: 42.2, lonMin: 25.6, lonMax: 44.9 };
 
 export const COORD_REASON = {
-  KOORDINAT_YOK: 'Konum verisi yok (null) — cihaz hiç bildirmedi',
-  GECERSIZ_0_0: '(0,0) Null Island — GPS ilk-kilit hatası, reddedildi',
-  ARALIK_DISI: 'Operasyon bölgesi dışı — cihaz yapılandırma hatası',
+  KOORDINAT_YOK: 'Konum verisi bulunmuyor — cihaz henüz bildirim yapmadı',
+  GECERSIZ_0_0: 'Geçersiz (0,0) koordinatı — GPS ilk kilit hatası nedeniyle reddedildi',
+  ARALIK_DISI: 'Operasyon bölgesi dışında — cihaz konum yapılandırmasını kontrol edin',
 };
 
 export function coordStatus(lat, lon) {

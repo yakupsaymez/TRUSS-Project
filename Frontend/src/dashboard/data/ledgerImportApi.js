@@ -7,7 +7,7 @@ const res = (status, code, message, data = null) => ({ ok: status < 300, status,
 
 function checkModePerm(role, mode) {
   if (!can(role, 'hareket.ice_aktar')) {
-    return res(403, 'YETKI_YOK', 'hareket.ice_aktar yetkisi bulunmuyor.');
+    return res(403, 'YETKI_YOK', 'Toplu hareket içe aktarma yetkiniz bulunmuyor.');
   }
   if (mode === 'YAKIT' && role?.yetkiler?.yakit === false && role?.rol !== 'SYSTEM_ADMIN') {
     return res(403, 'FORBIDDEN_PERMISSION', 'Yakıt içe aktarma yetkiniz bulunmuyor.');
@@ -66,7 +66,7 @@ export async function commitLedgerImport(role, mode, csvText, options = {}) {
     return res(
       resp.status || 201,
       'ICE_AKTARILDI',
-      `${eklenen} ${label} satırı PostgreSQL defterine yazıldı (${mukerrer} mükerrer, ${hatali} hatalı).`,
+      `${eklenen} ${label} kaydı hareket defterine işlendi (${mukerrer} mükerrer, ${hatali} hatalı).`,
       data
     );
   } catch (err) {

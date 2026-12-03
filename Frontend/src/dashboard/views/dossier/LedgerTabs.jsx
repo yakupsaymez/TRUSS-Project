@@ -89,13 +89,13 @@ export function MeterTab({ a, onHistorySaved }) {
       </section>
       <section className="dx-sub">
         <h3 className="dx-h3">
-          <span>SAYAÇ</span> Kronolojik sayaç doğrulama · POST /api/araclar/{a.arac_id}/sayac
+          <span>SAYAÇ</span> Kronolojik sayaç doğrulama ve kayıt
         </h3>
         <form className="dx-mform" onSubmit={submit} noValidate>
-          <Field label="okuma_tarihi (UTC+3)">
+          <Field label="Okuma Tarihi (UTC+3)">
             <input type="date" name="okuma_tarihi" value={f.tarih} max={todayIso()} onChange={(e) => setF((x) => ({ ...x, tarih: e.target.value }))} />
           </Field>
-          <Field label={`deger (${a.sayac_turu})`}>
+          <Field label={`Sayaç Değeri (${a.sayac_turu})`}>
             <input name="sayac_degeri" inputMode="decimal" value={f.deger} placeholder={`> ${nf(last.deger)}`} onChange={(e) => setF((x) => ({ ...x, deger: e.target.value }))} />
           </Field>
           <button type="submit" className="dx-btn dx-btn--solid" disabled={busy || !f.deger}>
@@ -184,7 +184,7 @@ export function MeterTab({ a, onHistorySaved }) {
               <tr key={ev.key}>
                 <td>{fmtDate(ev.tarih)}</td>
                 <td className="c-num">{ev.col2}</td>
-                <td>{ev.kaynak}</td>
+                <td>{{ manuel: 'Manuel Giriş', yakit: 'Yakıt Fişi', bakim: 'Bakım Kaydı', zimmet: 'Zimmet Muayenesi', baslangic: 'Başlangıç Kaydı', telematik: 'Telematik' }[ev.kaynak] || ev.kaynak}</td>
               </tr>
             ))}
             {!shownMeterEvents.length && <tr><td colSpan={3} className="dx-empty">Zimmet veya sayaç geçmişi kaydı bulunmuyor.</td></tr>}

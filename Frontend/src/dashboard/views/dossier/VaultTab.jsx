@@ -124,21 +124,25 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
         </Suspense>
       )}
       <section className="dx-sub">
-        <h3 className="dx-h3"><span>YÜKLE</span> S3 SigV4 / HMAC belge kasası · POST /api/belgeler/yukleme-url</h3>
+        <h3 className="dx-h3"><span>YÜKLE</span> İmzalı kurumsal belge kasası</h3>
         {isArchived ? (
           <p className="dx-lockline" data-testid="vault-archived-readonly">409 VEHICLE_ARCHIVED · Arşivli varlıkta belge yükleme kapalıdır (salt-okunur).</p>
         ) : !allowedTypes.length ? (
           <p className="dx-lockline">Belge yüklemek için gerekli alt modül yetkisi kapalı (salt-okunur).</p>
         ) : (
           <div className="dx-mform">
-            <Field label="varlik_tipi">
+            <Field label="Belge Kategorisi">
               <select value={effectiveType} onChange={(e) => setVarlikTipi(e.target.value)} aria-label="Belge varlık tipi">
                 {allowedTypes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </Field>
-            <Field label="hedef_kayit">
+            <Field label="İlişkili Kayıt">
               <select value={effectiveVarlikId} onChange={(e) => setVarlikId(e.target.value)} aria-label="Belge hedef kaydı">
-                {entityOptions.length ? entityOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>) : <option value="">Uygun hedef kayıt yok</option>}
+                {entityOptions.length ? entityOptions.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {String(label || '').replace(/\bTESLIM_ALMA\b|\bTESLIM\b/g, 'Teslim Alma').replace(/\bTESLIM_ETME\b|\bIADE\b/g, 'Teslim Etme')}
+                  </option>
+                )) : <option value="">Uygun hedef kayıt yok</option>}
               </select>
             </Field>
             <label className={`dx-btn dx-btn--solid dx-file ${busy || !effectiveVarlikId ? 'is-dis' : ''}`}>
@@ -150,22 +154,26 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
       </section>
 
       <section className="dx-sub">
-        <h3 className="dx-h3"><span>BELGE KASASI</span> GET /api/belgeler?arac_id={a.arac_id} · Gösterilen {shownDocs.length} / Toplam {totalDocs}</h3>
+        <h3 className="dx-h3"><span>BELGE KASASI</span> Kayıtlı Belgeler · Gösterilen {shownDocs.length} / Toplam {totalDocs}</h3>
         <ul className="dx-vault" data-testid="vault-doc-list">
-          {shownDocs.map((d) => (
-            <li key={d.belge_id} className={activeSigned?.doc?.belge_id === d.belge_id ? 'is-on' : ''}>
-              <span className="dx-vault__t">
-                <b>{d.orijinal_ad} <Tag tone="ok">{VAULT_ENTITY_LABELS[d.varlik_tipi] || d.varlik_tipi}</Tag></b>
-                <small>{d.nesne_anahtari} · {nf(Math.max(1, d.boyut_bayt / 1024), 1)} KB · {fmtStamp(d.olusturma_tarihi)} · TRT</small>
-              </span>
-              <span className="dx-vault__d">
-                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)} data-testid={`btn-vault-sign-${d.belge_id}`}>İMZALI BAĞLANTI</button>
-                {canDeleteVaultDoc(d, { role, user, asset: a, isEmirleri: S.is_emirleri }) && (
-                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)} data-testid={`btn-vault-delete-${d.belge_id}`}>SİL</button>
-                )}
-              </span>
-            </li>
-          ))}
+          {shownDocs.map((d) => {
+            const catLabel = VAULT_ENTITY_LABELS[d.varlik_tipi] || { TESLIM_ALMA: 'Teslim Alma', TESLIM_ETME: 'Teslim Etme', MUAYENE: 'Araç Muayenesi', SIGORTA: 'Trafik Sigortası', KASKO: 'Kasko Poliçesi', RUHSAT: 'Araç Ruhsatı' }[d.varlik_tipi] || d.varlik_tipi;
+            const titleText = String(d.orijinal_ad || '').replace(/\bTESLIM_ALMA\b/g, 'Teslim Alma').replace(/\bTESLIM_ETME\b/g, 'Teslim Etme');
+            return (
+              <li key={d.belge_id} className={activeSigned?.doc?.belge_id === d.belge_id ? 'is-on' : ''}>
+                <span className="dx-vault__t">
+                  <b>{titleText} <Tag tone="ok">{catLabel}</Tag></b>
+                  <small>Belge #{d.belge_id} · {nf(Math.max(1, d.boyut_bayt / 1024), 1)} KB · {fmtStamp(d.olusturma_tarihi)} · TRT</small>
+                </span>
+                <span className="dx-vault__d">
+                  <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)} data-testid={`btn-vault-sign-${d.belge_id}`}>İMZALI BAĞLANTI</button>
+                  {canDeleteVaultDoc(d, { role, user, asset: a, isEmirleri: S.is_emirleri }) && (
+                    <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)} data-testid={`btn-vault-delete-${d.belge_id}`}>SİL</button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
           {!shownDocs.length && <li className="dx-empty">Bu varlık için belge kasasında kayıtlı dosya yok.</li>}
         </ul>
         {hasMoreDocs && (
@@ -185,12 +193,12 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
           </header>
           <p className="dx-sig__url">{activeSigned.data.erisim_url}</p>
           <dl>
-            <div><dt>nesne_anahtari</dt><dd>{activeSigned.data.nesne_anahtari}</dd></div>
-            <div><dt>orijinal_ad</dt><dd>{activeSigned.data.orijinal_ad}</dd></div>
+            <div><dt>Depolama Anahtarı</dt><dd>{activeSigned.data.nesne_anahtari}</dd></div>
+            <div><dt>Dosya Adı</dt><dd>{activeSigned.data.orijinal_ad}</dd></div>
           </dl>
           <div className="dx-sig__a">
             <a href={activeSigned.data.erisim_url} target="_blank" rel="noreferrer" className="dx-btn dx-btn--xs dx-btn--line">BELGEYİ AÇ / İNDİR ↗</a>
-            <span>Cache-Control: no-store · nosniff</span>
+            <span>Önbelleksiz güvenli bağlantı</span>
           </div>
         </section>
       )}
@@ -202,7 +210,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
             const b = bucketOf(d.days);
             return (
               <li key={d.id}>
-                <span className="dx-vault__t"><b>{DOC_LABEL[d.belge_turu]}</b><small>{d.belge_no} · {a.kod}</small></span>
+                <span className="dx-vault__t"><b>{DOC_LABEL[d.belge_turu] || { MUAYENE: 'Araç Muayenesi', SIGORTA: 'Trafik Sigortası', KASKO: 'Kasko Poliçesi', RUHSAT: 'Araç Ruhsatı' }[d.belge_turu] || d.belge_turu}</b><small>{d.belge_no} · {a.kod}</small></span>
                 <span className="dx-vault__d">
                   {fmtDate(d.bitis_tarihi)}
                   <Tag tone={b === 'GECIKMIS' ? 'sig' : b === 'KRITIK' ? 'amb' : b === 'YAKLASAN' ? 'amb2' : 'mute'}>{d.days}g</Tag>

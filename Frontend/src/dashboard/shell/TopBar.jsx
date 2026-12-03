@@ -57,12 +57,12 @@ export default function TopBar() {
             <span>SALT OKUNUR · HESAP ASKIDA</span>
           </span>
         )}
-        <span className={`dx-fin ${finance ? '' : 'is-lock'}`} title={`hasFinanceAccess = ${finance}`}>
+        <span className={`dx-fin ${finance ? '' : 'is-lock'}`} title={finance ? 'Finansal maliyet görünümü açık' : 'Finansal maliyet görünümü kilitli'}>
           <i aria-hidden="true" />
           <span>{finance ? 'FİNANS AÇIK' : 'FİNANS KİLİTLİ'}</span>
         </span>
         <span className="dx-top__tv" data-testid="topbar-user" title={user ? `${user.ad} · ${user.eposta} · ${orgLabel}` : 'Aktif oturum'}>
-          {user ? `${user.ad} · ${role.rol}` : '—'} · token_v <b>{tokenVersion}</b>
+          {user ? `${user.ad} · ${role.rol}` : '—'} · Oturum #<b>{tokenVersion}</b>
         </span>
         <Clock />
         {outboxCount > 0 && openOutbox && (

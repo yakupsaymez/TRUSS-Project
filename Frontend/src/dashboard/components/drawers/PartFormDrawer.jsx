@@ -88,14 +88,14 @@ export default function PartFormDrawer({ open, mode = 'create', assets = [], loc
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={mode === 'edit' ? 'Parça düzenle' : 'Parça tanımla'} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">{mode === 'edit' ? `PUT /api/parcalar/${part?.parca_id}` : 'POST /api/parcalar · ÖMÜR MİKROMETRESİ'}</span>
+            <span className="dx-code">{mode === 'edit' ? `PARÇA KAYDI DÜZENLEME · #${part?.parca_id}` : 'YENİ PARÇA KAYDI · ÖMÜR TAKİBİ'}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{mode === 'edit' ? 'PARÇA TAKİBİ DÜZENLE' : 'YENİ PARÇA TANIMLA'}</h2>
             {selectedAsset && <Tag tone="ok">{selectedAsset.kod} · {sayacTipi}</Tag>}
           </div>
-          <p className="dx-dos__sub">Birim-duyarlı değişim periyodu ({sayacTipi} &gt; 0) · güncel sayaç üst sınırı (422)</p>
+          <p className="dx-dos__sub">Birim duyarlı değişim periyodu ({sayacTipi}) · Güncel sayaç üst sınır doğrulaması</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (

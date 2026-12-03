@@ -24,7 +24,7 @@ const res = (status, code, message, data = null) => ({ ok: status < 300, status,
 const findAsset = (id) => getState().assets.find((a) => a.id === id || a.arac_id === Number(id));
 
 export async function assignDriverLive(role, aracId, surucuId) {
-  if (!can(role, 'zimmet.devret')) return res(403, 'YETKI_YOK', 'zimmet.devret yetkisi yok');
+  if (!can(role, 'zimmet.devret')) return res(403, 'YETKI_YOK', 'Sürücü zimmet devri yetkiniz bulunmuyor.');
   const aracNumId = parseNumericId(aracId);
   const a = findAsset(aracId);
   if (!aracNumId) return res(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı');
@@ -46,7 +46,7 @@ export async function assignDriverLive(role, aracId, surucuId) {
 }
 
 export async function toggleArchiveLive(role, aracId) {
-  if (!can(role, 'arac.arsiv')) return res(403, 'YETKI_YOK', 'arac.arsiv yetkisi bulunmuyor');
+  if (!can(role, 'arac.arsiv')) return res(403, 'YETKI_YOK', 'Varlık arşivleme yetkiniz bulunmuyor.');
   const a = findAsset(aracId);
   const aracNumId = a?.arac_id || parseNumericId(aracId);
   if (!aracNumId) return res(404, 'VEHICLE_NOT_FOUND', 'Araç bulunamadı');
@@ -59,14 +59,14 @@ export async function toggleArchiveLive(role, aracId) {
     }
     await api.patch(`/araclar/${aracNumId}/arsiv`, { arsiv_nedeni: 'Komuta panelinden arşivlendi' }, { silent403: true });
     emitDataChanged(DATA_SCOPES.VEHICLE);
-    return res(200, 'ARSIVLENDI', `${a?.kod || aracId} → ARŞİV (409 salt-okunur)`);
+    return res(200, 'ARSIVLENDI', `${a?.kod || aracId} → ARŞİV (salt-okunur koruma aktif)`);
   } catch (err) {
     return normalizeApiError(err, 'ARCHIVE_FAILED');
   }
 }
 
 export async function updateUserLive(role, userIdOrObj, patch = {}) {
-  if (!can(role, 'ekip.yonet')) return res(403, 'YETKI_YOK', 'ekip.yonet yetkisi bulunmuyor');
+  if (!can(role, 'ekip.yonet')) return res(403, 'YETKI_YOK', 'Ekip ve kullanıcı yönetimi yetkiniz bulunmuyor.');
   const u = typeof userIdOrObj === 'object' ? userIdOrObj : getState().ekip.find((x) => x.id === userIdOrObj || x.user_id === Number(userIdOrObj));
   const targetId = u?.user_id || parseNumericId(userIdOrObj);
   if (!targetId) return res(404, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
@@ -81,8 +81,8 @@ export async function updateUserLive(role, userIdOrObj, patch = {}) {
       const { data } = await api.patch(`/admin/users/${targetId}/status`, { aktif_mi: nextAktif }, { silent403: true });
       emitDataChanged(DATA_SCOPES.TEAM);
       const code = nextAktif ? 'HESAP_ACILDI' : 'HESAP_DONDURULDU';
-      const tail = nextAktif ? '' : ' · sonraki istek 403 ACCOUNT_DISABLED';
-      return res(200, code, `${u?.ad || targetId} · aktif_mi = ${nextAktif} · token_v ${data?.user?.token_version ?? '++'}${tail}`);
+      const tail = nextAktif ? '' : ' · açık oturumlar sonlandırıldı';
+      return res(200, code, `${u?.ad || targetId} · hesap ${nextAktif ? 'etkinleştirildi' : 'donduruldu'} · Oturum #${data?.user?.token_version ?? '++'}${tail}`);
     }
     return res(400, 'EMPTY_PATCH', 'Güncellenecek alan belirtilmedi');
   } catch (err) {
@@ -91,7 +91,7 @@ export async function updateUserLive(role, userIdOrObj, patch = {}) {
 }
 
 export async function updateOrgLive(role, patch = {}) {
-  if (!can(role, 'org.yonet')) return res(403, 'YETKI_YOK', 'org.yonet yetkisi bulunmuyor');
+  if (!can(role, 'org.yonet')) return res(403, 'YETKI_YOK', 'Kurum profili düzenleme yetkiniz bulunmuyor.');
   const unvan = String(patch.unvan || '').trim();
   const vergiNo = String(patch.vergi_no || '').trim();
   const faturaEposta = patch.fatura_eposta !== undefined ? String(patch.fatura_eposta || '').trim().toLowerCase() : undefined;

@@ -37,7 +37,7 @@ export function prefillFromPart(p) {
     kategori: 'BAKIM',
     oncelik: over || p.ratio < 0.05 ? 'YUKSEK' : 'NORMAL',
     termin: defaultTermin(over ? 2 : Math.max(3, Math.min(30, eta))),
-    kaynak: `parca_takip · ${p.id}`,
+    kaynak: `Parça ömrü takibi · ${p.id}`,
     aciklama: `${p.parca_adi}: takılma ${nf(p.takilma_sayac)} ${u}, ömür ${nf(p.omur)} ${u}, kalan ${nf(p.kalan)} ${u} (%${nf(p.ratio * 100)}). Günlük ort. ${nf(a.gunluk_ort)} ${u}.`,
   };
 }

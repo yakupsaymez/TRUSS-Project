@@ -111,14 +111,14 @@ export default function StepUpOtpDrawer({ open, scope = 'critical_action', onVer
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="2FA Güvenlik Doğrulaması" tabIndex={-1}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">SEC-P3 · STEP-UP OTP 2FA KALKANI (HMAC-SHA256)</span>
+            <span className="dx-code">İKİ AŞAMALI GÜVENLİK DOĞRULAMASI · TEK KULLANIMLIK KOD</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeCancel} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>2FA OTURUM YÜKSELTME</h2>
             <Tag tone={statusInfo?.verified ? 'ok' : 'sig'}>{statusInfo?.verified ? 'YÜKSELTİLMİŞ' : 'DOĞRULAMA GEREKLİ'}</Tag>
           </div>
-          <p className="dx-dos__sub">Kapsam: {scopeTitle} · Tek kullanımlık 6 haneli kod · token_version bağlı 15 dk mühür</p>
+          <p className="dx-dos__sub">Kapsam: {scopeTitle} · Tek kullanımlık 6 haneli kod · Oturuma bağlı 15 dakikalık güvenlik onayı</p>
         </header>
 
         <div className="dx-dos__body dx-stack">

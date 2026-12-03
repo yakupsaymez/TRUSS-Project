@@ -105,6 +105,7 @@ export default function InspectBlueprintSvg({ isMachine = false, values = null, 
         const state = rawState === 'KRITIK' || rawState === 'KUSURLU' ? rawState : hasRecord ? 'OK' : 'NEUTRAL';
         const isDefect = state === 'KRITIK' || state === 'KUSURLU';
         const label = isMachine ? item.machLabel : item.carLabel;
+        const stateText = state === 'KRITIK' ? 'KRİTİK' : state === 'KUSURLU' ? 'KUSURLU' : state === 'OK' ? 'SAĞLAM' : 'Kayıt yok';
 
         return (
           <g
@@ -115,7 +116,7 @@ export default function InspectBlueprintSvg({ isMachine = false, values = null, 
             data-zone-state={state}
             role={interactive ? 'button' : undefined}
             tabIndex={interactive ? 0 : undefined}
-            aria-label={`${item.no}. ${label}: ${state}`}
+            aria-label={`${item.no}. ${label}: ${stateText}`}
             style={interactive ? { cursor: 'pointer' } : undefined}
             onClick={interactive ? () => handleZoneActivate(item.col) : undefined}
             onKeyDown={
@@ -129,7 +130,7 @@ export default function InspectBlueprintSvg({ isMachine = false, values = null, 
                 : undefined
             }
           >
-            <title>{`${item.no}. ${label} — ${state === 'NEUTRAL' ? 'Kayıt yok' : state}`}</title>
+            <title>{`${item.no}. ${label} — ${stateText}`}</title>
             <circle r={isDefect ? 10 : 8} style={!isDefect ? { opacity: hasRecord ? 0.78 : 0.45 } : undefined} />
             <text y="3.5" textAnchor="middle">
               {item.no}
@@ -139,7 +140,7 @@ export default function InspectBlueprintSvg({ isMachine = false, values = null, 
       })}
 
       <text x="8" y="312" className="bp-t">
-        {isMachine ? 'MACH · İŞ MAKİNESİ OZALİTİ (SMH)' : 'CAR · ŞASİ / GÖVDE OZALİTİ (KM)'}
+        {isMachine ? 'İŞ MAKİNESİ TEKNİK OZALİTİ (SMH)' : 'ARAÇ ŞASİ / GÖVDE OZALİTİ (KM)'}
       </text>
     </svg>
   );

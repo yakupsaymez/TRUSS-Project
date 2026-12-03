@@ -50,11 +50,32 @@ export default function WoDetail({ wo, asset }) {
     toast(r);
   };
 
+  const closedLabel = {
+    TAMAMLANDI: 'Tamamlandı',
+    IPTAL: 'İptal Edildi',
+    IPTAL_EDILDI: 'İptal Edildi',
+    KAPANDI: 'Kapatıldı',
+    KAPALI: 'Kapatıldı',
+  }[wo.raw_durum] || WO_LABEL[wo.durum] || 'Kapatıldı';
+  const sourceLabel = {
+    MANUEL: 'Manuel Kayıt',
+    MUAYENE: 'Zimmet Muayenesi',
+    BELGE: 'Uyumluluk Belgesi',
+    PARCA: 'Parça Ömrü',
+    SURUCU: 'Sürücü Bildirimi',
+  }[wo.kaynak] || wo.kaynak;
+  const localizeNote = (txt) => ({
+    'Is emri olusturuldu': 'İş emri oluşturuldu',
+    'Durum guncellendi': 'Durum güncellendi',
+    'Is emri tamamlandi': 'İş emri tamamlandı',
+    'Is emri iptal edildi': 'İş emri iptal edildi',
+  }[txt] || txt);
+
   return (
     <Panel
       code={wo.id}
       title={wo.baslik}
-      sub={`${CAT_LABEL[resolveWoUiCat(wo)]} · kaynak: ${wo.kaynak}`}
+      sub={`${CAT_LABEL[resolveWoUiCat(wo)]} · Kaynak: ${sourceLabel}`}
       actions={
         live && !arch && canManageWo ? (
           <div className="dx-ph__a">
@@ -101,7 +122,7 @@ export default function WoDetail({ wo, asset }) {
         )}
         {!live && (
           <span className="dx-dim">
-            Kapalı emir ({wo.raw_durum}){wo.olusulan_bakim_id ? ` · Bakım #${wo.olusulan_bakim_id}` : ''} · PATCH → 409 WORKORDER_ALREADY_CLOSED
+            Kapalı iş emri ({closedLabel}){wo.olusulan_bakim_id ? ` · Bakım Kaydı #${wo.olusulan_bakim_id}` : ''} · Salt okunur kilitli (409 WORKORDER_ALREADY_CLOSED)
           </span>
         )}
       </div>
@@ -121,7 +142,7 @@ export default function WoDetail({ wo, asset }) {
       </dl>
       {wo.aciklama && <p className="dx-note">{wo.aciklama}</p>}
       <section className="dx-sub">
-        <h3 className="dx-h3"><span>KALEMLER</span> is_emirleri.kalemler · {finance ? 'hasFinanceAccess' : '₺ ••••·•• // FİNANS KİLİTLİ'}</h3>
+        <h3 className="dx-h3"><span>KALEMLER</span> Parça ve işçilik dökümü · {finance ? 'Maliyet görünümü açık' : '₺ ••••·•• // FİNANS KİLİTLİ'}</h3>
         <table className="dx-mini" data-testid="wo-items-table">
           <thead>
             <tr>
@@ -165,28 +186,28 @@ export default function WoDetail({ wo, asset }) {
         </table>
         {live && canManageWo && !arch && (
           <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate data-testid="wo-add-item-form">
-            <Field label="kalem"><input name="kalem_ad" value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="Parça veya işçilik açıklaması" /></Field>
-            <Field label="tur">
+            <Field label="Kalem Adı"><input name="kalem_ad" value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="Parça veya işçilik açıklaması" /></Field>
+            <Field label="Kalem Türü">
               <select name="kalem_tur" value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
                 {Object.entries(COST_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </Field>
-            <Field label="miktar"><input name="kalem_miktar" inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} /></Field>
+            <Field label="Miktar"><input name="kalem_miktar" inputMode="decimal" value={k.miktar} onChange={(e) => setK((x) => ({ ...x, miktar: e.target.value }))} /></Field>
             {finance ? (
-              <Field label="birim_fiyat ₺"><input name="kalem_birim_fiyat" inputMode="decimal" value={k.birim_fiyat} placeholder="0" onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} /></Field>
+              <Field label="Birim Fiyat (₺)"><input name="kalem_birim_fiyat" inputMode="decimal" value={k.birim_fiyat} placeholder="0" onChange={(e) => setK((x) => ({ ...x, birim_fiyat: e.target.value }))} /></Field>
             ) : (
-              <div className="dx-field"><span className="dx-field__l">birim_fiyat</span><Locked>FİYAT KORUMALI</Locked></div>
+              <div className="dx-field"><span className="dx-field__l">Birim Fiyat</span><Locked>FİYAT KORUMALI</Locked></div>
             )}
             <button type="submit" className="dx-btn dx-btn--line" disabled={busy}>KALEM EKLE +</button>
           </form>
         )}
       </section>
       <section className="dx-sub">
-        <h3 className="dx-h3"><span>GEÇMİŞ</span> durum_gecmisi · Europe/Istanbul</h3>
+        <h3 className="dx-h3"><span>GEÇMİŞ</span> Durum Geçmişi · İstanbul · UTC+3</h3>
         <ol className="dx-trail" data-testid="wo-history-trail">
           {wo.gecmis.map((g, i) => (
             <li key={`${g.raw_durum || g.durum}-${g.zaman || i}`} className={g.durum === 'IPTAL' ? 'is-x' : ''}>
-              <span><b>{WO_LABEL[g.durum] || g.durum}</b>{g.ad_soyad ? ` · ${g.ad_soyad}` : ''}{g.aciklama ? ` — ${g.aciklama}` : ''}</span>
+              <span><b>{WO_LABEL[g.durum] || g.durum}</b>{g.ad_soyad ? ` · ${g.ad_soyad}` : ''}{g.aciklama ? ` — ${localizeNote(g.aciklama)}` : ''}</span>
               <span>{fmtStamp(g.zaman)}</span>
             </li>
           ))}

@@ -84,7 +84,7 @@ export async function downloadFleetIsgCsv(params = {}) {
     if (typeof window !== 'undefined') {
       window.__trussLastCsvExport = { kind: 'isg-uygunluk', filename, count, hasBom, ts: Date.now() };
     }
-    return { ok: true, status: 200, code: 'ISG_CSV_INDIRILDI', filename, count, message: `${filename} indirildi (${count} varlık · UTF-8 BOM)` };
+    return { ok: true, status: 200, code: 'ISG_CSV_INDIRILDI', filename, count, message: `${filename} indirildi (${count} varlık)` };
   } catch (err) {
     throw await normalizeBlobError(err, 'ISG_CSV_ERROR', 'Filo İSG matrisi indirilemedi.');
   }
@@ -111,7 +111,7 @@ function escapeCsvCell(val) {
 }
 
 export function exportCustodyResultsCsv(results = [], includeAmount = false) {
-  const headers = ['Satir', 'Plaka', 'Ihlal Zamani (TRT)', 'Durum', 'Zimmetli Sofor', 'Zimmet Baslangic', 'Zimmet Bitis', 'Tutanak / Referans No'];
+  const headers = ['Satır', 'Plaka', 'İhlal Zamanı (TRT)', 'Durum', 'Zimmetli Şoför', 'Zimmet Başlangıç', 'Zimmet Bitiş', 'Tutanak / Referans No'];
   if (includeAmount) headers.push('Tutar');
   const lines = [headers.map(escapeCsvCell).join(',')];
   for (const r of results) {
@@ -128,5 +128,5 @@ export function exportCustodyResultsCsv(results = [], includeAmount = false) {
   const csvContent = `\uFEFF${lines.join('\r\n')}`;
   const filename = `zimmet-sorgu-${todayIso()}.csv`;
   triggerBrowserDownload(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }), filename);
-  return { ok: true, status: 200, code: 'ZIMMET_CSV_INDIRILDI', message: `${filename} indirildi (${results.length} satır · OWASP korumalı)` };
+  return { ok: true, status: 200, code: 'ZIMMET_CSV_INDIRILDI', message: `${filename} indirildi (${results.length} satır)` };
 }
