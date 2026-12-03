@@ -127,7 +127,14 @@ export default function Fleet() {
         title="Varlık Sicili"
         sub="Satıra tıkla → Teknik Araç Dosyası"
         bodyClass="dx-pb--flush"
-        actions={canWriteAsset ? <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => setCreateOpen(true)} data-testid="btn-open-asset-create">+ YENİ VARLIK</button> : null}
+        actions={
+          canWriteAsset ? (
+            <div className="dx-ph__a">
+              <button type="button" className="dx-btn dx-btn--xs" data-testid="btn-open-fleet-import" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-fleet-import'))}>Toplu CSV Yükle</button>
+              <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => setCreateOpen(true)} data-testid="btn-open-asset-create">+ YENİ VARLIK</button>
+            </div>
+          ) : null
+        }
       >
         <div className="dx-filters">
           <label className="dx-search">
