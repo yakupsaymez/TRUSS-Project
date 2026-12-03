@@ -98,7 +98,7 @@ export async function runEvre1BP3Checks({ browser, feOrigin, pool, resetAllRateL
       return true;
     })()`);
     await w4Tab.waitFor(`window.location.pathname === '/app' && document.querySelector('.db-shell')?.dataset.liveReady === '1'`);
-    const authCalls = w4Tab.requests.filter((u) => /\/api\/(?:users|auth)\/(?:register|login)/.test(u));
+    const authCalls = w4Tab.requests.filter((u) => /\/api\/(?:users|auth)\/(?:register|login)(?:$|\?)/.test(u));
     assert.equal(authCalls.length, 1, `/register sonrası çift auth çağrısı olmamalı: ${authCalls.join(', ')}`);
 
     const orgRow = (await pool.query(`SELECT org_id FROM organizations WHERE unvan = $1`, [regUnvan])).rows[0];
