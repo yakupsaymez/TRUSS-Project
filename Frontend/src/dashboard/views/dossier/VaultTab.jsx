@@ -17,6 +17,7 @@ import {
 } from '../../data/vaultClient.js';
 
 const LazyVaultAssetUploader = lazy(() => import('../../components/dossier/VaultAssetUploader.jsx'));
+const DOC_PAGE = 40;
 
 /** S3 SigV4 / HMAC belge kasası (`belge_kasasi`): listeleme, imzalı yükleme/bağlama, imzalı erişim ve silme. */
 export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) {
@@ -24,6 +25,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
   const [docState, setDocState] = useState(null);
   const localDocs = docState?.aracId === a.arac_id ? docState.list : null;
   const vaultDocs = localDocs ?? externalDocs ?? [];
+  const [visibleCount, setVisibleCount] = useState(DOC_PAGE);
   const [signed, setSigned] = useState(null);
   const activeSigned = signed?.doc?.arac_id === a.arac_id ? signed : null;
   const [now, setNow] = useState(() => Date.now());
@@ -43,43 +45,27 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
     [S.belgeler, S.today, a.id]
   );
 
-  const entityOptions = useMemo(
-    () => buildVaultEntityOptions(effectiveType, a, S.is_emirleri),
-    [effectiveType, S.is_emirleri, a]
-  );
-
+  const entityOptions = useMemo(() => buildVaultEntityOptions(effectiveType, a, S.is_emirleri), [effectiveType, S.is_emirleri, a]);
   const effectiveVarlikId = entityOptions.some(([id]) => id === varlikId) ? varlikId : (entityOptions[0]?.[0] || '');
   const reqSeqRef = useRef(0);
 
-  const loadVault = useCallback(
-    async (signal) => {
-      const seq = ++reqSeqRef.current;
-      const targetId = a.arac_id;
-      const list = await fetchVehicleVaultDocs(targetId, { fin: finance, signal });
-      if (!signal?.aborted && seq === reqSeqRef.current) {
-        setDocState({ aracId: targetId, list });
-      }
-    },
-    [a.arac_id, finance]
-  );
+  const loadVault = useCallback(async (signal) => {
+    const seq = ++reqSeqRef.current;
+    const targetId = a.arac_id;
+    const list = await fetchVehicleVaultDocs(targetId, { fin: finance, signal });
+    if (!signal?.aborted && seq === reqSeqRef.current) setDocState({ aracId: targetId, list });
+  }, [a.arac_id, finance]);
 
   useEffect(() => {
     let ctrl = null;
-    if (externalDocs === null) {
-      ctrl = new AbortController();
-      loadVault(ctrl.signal);
-    } else {
-      setDocState(null);
-    }
-    const unsub = subscribeDataChanged([DATA_SCOPES.DOCUMENT, DATA_SCOPES.VEHICLE], () => {
+    if (externalDocs === null) { ctrl = new AbortController(); loadVault(ctrl.signal); }
+    else setDocState(null);
+    const unsub = subscribeDataChanged([DATA_SCOPES.ALL, DATA_SCOPES.DOCUMENT, DATA_SCOPES.VEHICLE], () => {
       if (ctrl) ctrl.abort();
       ctrl = new AbortController();
       loadVault(ctrl.signal);
     });
-    return () => {
-      if (ctrl) ctrl.abort();
-      unsub();
-    };
+    return () => { if (ctrl) ctrl.abort(); unsub(); };
   }, [loadVault, externalDocs]);
 
   useEffect(() => {
@@ -94,9 +80,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
     const r = await getVaultSignedAccess(doc.belge_id, { indir });
     setBusy(false);
     toast(r);
-    if (r.ok && r.data) {
-      setSigned({ doc, data: r.data, at: Date.now(), ttl: Number(r.data.expires_in || 300) });
-    }
+    if (r.ok && r.data) setSigned({ doc, data: r.data, at: Date.now(), ttl: Number(r.data.expires_in || 300) });
   };
 
   const onUploadFile = async (e) => {
@@ -107,21 +91,10 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
     try {
       const { compressFieldImage } = await import('../../../utils/compressFieldImage.js');
       const readyFile = await compressFieldImage(file);
-      const r = await uploadAndBindVaultDocument({
-        aracNumId: a.arac_id,
-        varlikTipi: effectiveType,
-        varlikId: effectiveVarlikId,
-        file: readyFile,
-      });
+      const r = await uploadAndBindVaultDocument({ aracNumId: a.arac_id, varlikTipi: effectiveType, varlikId: effectiveVarlikId, file: readyFile });
       toast(r);
-      if (r.ok) {
-        await loadVault();
-        onVaultChanged?.();
-      }
-    } finally {
-      inputEl.value = '';
-      setBusy(false);
-    }
+      if (r.ok) { await loadVault(); onVaultChanged?.(); }
+    } finally { inputEl.value = ''; setBusy(false); }
   };
 
   const onDelete = async (doc) => {
@@ -139,29 +112,21 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
 
   const left = activeSigned ? Math.max(0, activeSigned.ttl - Math.round((now - activeSigned.at) / 1000)) : 0;
   const canManageVehicleDoc = can(role, 'arac.yaz') && !isArchived;
+  const shownDocs = vaultDocs.slice(0, visibleCount);
+  const totalDocs = Math.max(vaultDocs.length, finance ? Number(a._totals?.docs ?? vaultDocs.length) : vaultDocs.length);
+  const hasMoreDocs = vaultDocs.length > shownDocs.length || totalDocs > vaultDocs.length;
 
   return (
     <div className="dx-stack">
       {canManageVehicleDoc && (
         <Suspense fallback={null}>
-          <LazyVaultAssetUploader
-            aracNumId={a.arac_id}
-            plaka={a.kod}
-            onUploaded={async () => {
-              await loadVault();
-              onVaultChanged?.();
-            }}
-          />
+          <LazyVaultAssetUploader aracNumId={a.arac_id} plaka={a.kod} onUploaded={async () => { await loadVault(); onVaultChanged?.(); }} />
         </Suspense>
       )}
       <section className="dx-sub">
-        <h3 className="dx-h3">
-          <span>YÜKLE</span> S3 SigV4 / HMAC belge kasası · POST /api/belgeler/yukleme-url
-        </h3>
+        <h3 className="dx-h3"><span>YÜKLE</span> S3 SigV4 / HMAC belge kasası · POST /api/belgeler/yukleme-url</h3>
         {isArchived ? (
-          <p className="dx-lockline" data-testid="vault-archived-readonly">
-            409 VEHICLE_ARCHIVED · Arşivli varlıkta belge yükleme kapalıdır (salt-okunur).
-          </p>
+          <p className="dx-lockline" data-testid="vault-archived-readonly">409 VEHICLE_ARCHIVED · Arşivli varlıkta belge yükleme kapalıdır (salt-okunur).</p>
         ) : !allowedTypes.length ? (
           <p className="dx-lockline">Belge yüklemek için gerekli alt modül yetkisi kapalı (salt-okunur).</p>
         ) : (
@@ -173,59 +138,50 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
             </Field>
             <Field label="hedef_kayit">
               <select value={effectiveVarlikId} onChange={(e) => setVarlikId(e.target.value)} aria-label="Belge hedef kaydı">
-                {entityOptions.length
-                  ? entityOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)
-                  : <option value="">Uygun hedef kayıt yok</option>}
+                {entityOptions.length ? entityOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>) : <option value="">Uygun hedef kayıt yok</option>}
               </select>
             </Field>
             <label className={`dx-btn dx-btn--solid dx-file ${busy || !effectiveVarlikId ? 'is-dis' : ''}`}>
               {busy ? 'YÜKLENİYOR…' : 'BELGE YÜKLE ↑'}
-              <input
-                type="file"
-                accept={effectiveType === 'zimmet' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png,image/webp'}
-                disabled={busy || !effectiveVarlikId}
-                onChange={onUploadFile}
-                data-testid="vault-file-input"
-              />
+              <input type="file" accept={effectiveType === 'zimmet' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png,image/webp'} disabled={busy || !effectiveVarlikId} onChange={onUploadFile} data-testid="vault-file-input" />
             </label>
           </div>
         )}
       </section>
 
       <section className="dx-sub">
-        <h3 className="dx-h3">
-          <span>BELGE KASASI</span> GET /api/belgeler?arac_id={a.arac_id} · {vaultDocs.length} aktif nesne
-        </h3>
+        <h3 className="dx-h3"><span>BELGE KASASI</span> GET /api/belgeler?arac_id={a.arac_id} · Gösterilen {shownDocs.length} / Toplam {totalDocs}</h3>
         <ul className="dx-vault" data-testid="vault-doc-list">
-          {vaultDocs.map((d) => (
+          {shownDocs.map((d) => (
             <li key={d.belge_id} className={activeSigned?.doc?.belge_id === d.belge_id ? 'is-on' : ''}>
               <span className="dx-vault__t">
                 <b>{d.orijinal_ad} <Tag tone="ok">{VAULT_ENTITY_LABELS[d.varlik_tipi] || d.varlik_tipi}</Tag></b>
                 <small>{d.nesne_anahtari} · {nf(Math.max(1, d.boyut_bayt / 1024), 1)} KB · {fmtStamp(d.olusturma_tarihi)} · TRT</small>
               </span>
               <span className="dx-vault__d">
-                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)} data-testid={`btn-vault-sign-${d.belge_id}`}>
-                  İMZALI BAĞLANTI
-                </button>
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={busy} onClick={() => signAccess(d, false)} data-testid={`btn-vault-sign-${d.belge_id}`}>İMZALI BAĞLANTI</button>
                 {canDeleteVaultDoc(d, { role, user, asset: a, isEmirleri: S.is_emirleri }) && (
-                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)} data-testid={`btn-vault-delete-${d.belge_id}`}>
-                    SİL
-                  </button>
+                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={() => onDelete(d)} data-testid={`btn-vault-delete-${d.belge_id}`}>SİL</button>
                 )}
               </span>
             </li>
           ))}
-          {!vaultDocs.length && <li className="dx-empty">Bu varlık için belge kasasında kayıtlı dosya yok.</li>}
+          {!shownDocs.length && <li className="dx-empty">Bu varlık için belge kasasında kayıtlı dosya yok.</li>}
         </ul>
+        {hasMoreDocs && (
+          <div className="dx-more">
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => { setVisibleCount((n) => n + DOC_PAGE); if (totalDocs > vaultDocs.length) a._loadMore?.('docs'); }} data-testid="btn-vault-load-more">
+              DAHA FAZLA YÜKLE ({shownDocs.length} / {totalDocs})
+            </button>
+          </div>
+        )}
       </section>
 
       {activeSigned && (
         <section className="dx-sig" data-testid="vault-signed-panel">
           <header>
             <span>İMZALI ERİŞİM · #{activeSigned.doc.belge_id} · {activeSigned.doc.mime_tipi}</span>
-            <b className={left < 60 ? 'is-amb' : ''}>
-              {String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}
-            </b>
+            <b className={left < 60 ? 'is-amb' : ''}>{String(Math.floor(left / 60)).padStart(2, '0')}:{String(left % 60).padStart(2, '0')}</b>
           </header>
           <p className="dx-sig__url">{activeSigned.data.erisim_url}</p>
           <dl>
@@ -233,9 +189,7 @@ export default function VaultTab({ a, S, externalDocs = null, onVaultChanged }) 
             <div><dt>orijinal_ad</dt><dd>{activeSigned.data.orijinal_ad}</dd></div>
           </dl>
           <div className="dx-sig__a">
-            <a href={activeSigned.data.erisim_url} target="_blank" rel="noreferrer" className="dx-btn dx-btn--xs dx-btn--line">
-              BELGEYİ AÇ / İNDİR ↗
-            </a>
+            <a href={activeSigned.data.erisim_url} target="_blank" rel="noreferrer" className="dx-btn dx-btn--xs dx-btn--line">BELGEYİ AÇ / İNDİR ↗</a>
             <span>Cache-Control: no-store · nosniff</span>
           </div>
         </section>

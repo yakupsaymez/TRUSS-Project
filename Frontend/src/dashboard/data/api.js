@@ -1,6 +1,6 @@
 import api from '@/services/api';
 import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
-import { getState, setState } from './store.js';
+import { getState, recordRejectedMeterAttempt } from './store.js';
 import { can } from './rbac.js';
 import { todayISO, dayDiff, addDays, isoDateTR } from './format.js';
 import { parseMeterValue } from '../lib/parseMeter.js';
@@ -103,11 +103,7 @@ export async function postMeterReading(role, aracId, input, readings = null) {
   const r = validateMeter(a, input, readings);
   if (!r.ok) {
     if (r.status === 422 && parsedCandidate !== null && Number.isFinite(parsedCandidate)) {
-      setState((S) => ({
-        assets: S.assets.map((x) =>
-          x.id === a.id ? { ...x, reddedilen: [...x.reddedilen, { tarih: input.tarih, deger: parsedCandidate, kod: r.code, status: 422 }] } : x
-        ),
-      }));
+      recordRejectedMeterAttempt(a.id, { tarih: input.tarih, deger: parsedCandidate, kod: r.code, status: 422 });
     }
     return r;
   }
@@ -139,11 +135,7 @@ export async function postMeterReading(role, aracId, input, readings = null) {
     }
     const norm = normalizeApiError(err, 'SAYAC_GUNCELLEME_HATASI');
     if (norm.status === 422 && parsedCandidate !== null && Number.isFinite(parsedCandidate)) {
-      setState((S) => ({
-        assets: S.assets.map((x) =>
-          x.id === a.id ? { ...x, reddedilen: [...x.reddedilen, { tarih: input.tarih, deger: parsedCandidate, kod: norm.code, status: 422 }] } : x
-        ),
-      }));
+      recordRejectedMeterAttempt(a.id, { tarih: input.tarih, deger: parsedCandidate, kod: norm.code, status: 422 });
     }
     return norm;
   }

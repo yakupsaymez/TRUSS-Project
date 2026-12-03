@@ -127,16 +127,16 @@ export default function TeamUserCreateDrawer({ open, onClose, onCreated }) {
           )}
           <div className="dx-grid2">
             <Field label="Ad Soyad">
-              <input value={form.ad_soyad} disabled={busy} placeholder="Örn. Emre Karahan" onChange={(e) => onPatch({ ad_soyad: e.target.value })} data-testid="input-user-fullname" />
+              <input value={form.ad_soyad} disabled={busy} placeholder="Ad ve soyad" onChange={(e) => onPatch({ ad_soyad: e.target.value })} data-testid="input-user-fullname" />
             </Field>
             <Field label={emailPreview ? `E-posta (kayıt: ${emailPreview})` : 'Kurumsal E-posta'}>
-              <input type="email" value={form.email} disabled={busy} placeholder="ornek@sirket.com.tr" onChange={(e) => onPatch({ email: e.target.value })} data-testid="input-user-email" />
+              <input type="email" value={form.email} disabled={busy} placeholder="kullanici@kurum-alan-adi.tr" onChange={(e) => onPatch({ email: e.target.value })} data-testid="input-user-email" />
             </Field>
             <Field label="Başlangıç Parolası (en az 8 kr · B/k harf + rakam)">
-              <input type="password" value={form.sifre} disabled={busy} autoComplete="new-password" placeholder="Örn. TrussGecici2026!" onChange={(e) => onPatch({ sifre: e.target.value })} data-testid="input-user-password" />
+              <input type="password" value={form.sifre} disabled={busy} autoComplete="new-password" placeholder="En az 8 karakter (B/k harf + rakam)" onChange={(e) => onPatch({ sifre: e.target.value })} data-testid="input-user-password" />
             </Field>
             <Field label="Telefon (isteğe bağlı)">
-              <input value={form.telefon} disabled={busy} placeholder="+90 532 000 00 00" onChange={(e) => onPatch({ telefon: e.target.value })} data-testid="input-user-phone" />
+              <input value={form.telefon} disabled={busy} placeholder="+90 5xx xxx xx xx" onChange={(e) => onPatch({ telefon: e.target.value })} data-testid="input-user-phone" />
             </Field>
           </div>
           <Field label="Rol & Yetki Seviyesi">

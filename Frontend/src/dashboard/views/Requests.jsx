@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag } from '../shell/ui.jsx';
+import { useStore } from '../data/store.js';
 import { useTickets, scopeTickets, acikSayisi, APP_TYPES, TYPE_LABEL, STATE_LABEL } from '../data/requests.js';
-import { relTime } from '../data/format.js';
+import { requestLoadMoreSlice } from '../data/useLiveCommandData.js';
+import { nf, relTime } from '../data/format.js';
 import { fold } from '../../lib/rand.js';
 import TicketPane, { TicketComposer } from './requests/TicketPane.jsx';
 
@@ -14,11 +16,14 @@ const stateTone = { ACIK: 'sig', INCELENIYOR: 'amb', COZULDU: 'mute' };
  */
 export default function Requests() {
   const { role, openDevFeedback } = useDash();
-  const all = scopeTickets(role, useTickets());
+  const rawTickets = useTickets();
+  const taleplerToplam = useStore((s) => s.taleplerToplam);
+  const all = scopeTickets(role, rawTickets);
   const [tur, setTur] = useState('ALL');
   const [durum, setDurum] = useState('ALL');
   const [q, setQ] = useState('');
   const [selRef, setSelRef] = useState(null);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [composing, setComposing] = useState(() => typeof window !== 'undefined' && window.location.search.includes('new=1'));
 
   useEffect(() => {
@@ -37,6 +42,14 @@ export default function Requests() {
   const sel = all.find((t) => t.ref === selRef) || rows[0] || null;
   const acik = acikSayisi(all);
   const cnt = (k) => all.filter((t) => t.tur === k && t.durum !== 'COZULDU').length;
+  const hasMoreServer = (taleplerToplam || 0) > (rawTickets?.length || 0);
+  const totalCount = Math.max(all.length, Number(taleplerToplam || all.length));
+
+  const handleLoadMore = async () => {
+    if (moreBusy || !hasMoreServer) return;
+    setMoreBusy(true);
+    try { await requestLoadMoreSlice('feedbacks'); } finally { setMoreBusy(false); }
+  };
 
   return (
     <div className="dx-view">
@@ -47,15 +60,9 @@ export default function Requests() {
         serif="Sahadan ve operasyondan gelen kurum içi destek kayıtları izole organizasyon defterinde yönetilir."
         meta={
           <>
-            <span>
-              acik_sayisi <b className={acik ? 'is-sig' : ''}>{acik}</b>
-            </span>
-            <span>
-              TOPLAM <b>{all.length}</b>
-            </span>
-            <span>
-              KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'ORGANİZASYON · YÖNETİCİ' : 'ORGANİZASYON · SALT-OKUNUR'}</b>
-            </span>
+            <span>acik_sayisi <b className={acik ? 'is-sig' : ''}>{acik}</b></span>
+            <span>GÖSTERİLEN <b>{nf(all.length)} / {nf(totalCount)}</b></span>
+            <span>KAPSAM <b>{role.rol === 'DRIVER' ? 'KENDİ TALEPLERİM' : role.rol === 'SYSTEM_ADMIN' ? 'ORGANİZASYON · YÖNETİCİ' : 'ORGANİZASYON · SALT-OKUNUR'}</b></span>
           </>
         }
       />
@@ -63,16 +70,11 @@ export default function Requests() {
         <Panel
           code="REQ.01"
           title="Talep Kutusu"
-          sub="GET /api/geri-bildirim · TRS-xxxxx"
+          sub={`GET /api/geri-bildirim · Gösterilen ${nf(rows.length)} / Toplam ${nf(totalCount)}`}
           bodyClass="dx-pb--flush"
           actions={
             <div className="dx-chips">
-              <button
-                type="button"
-                className="dx-btn dx-btn--xs dx-btn--line"
-                onClick={() => openDevFeedback?.()}
-                data-testid="btn-requests-dev-feedback"
-              >
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDevFeedback?.()} data-testid="btn-requests-dev-feedback">
                 GELİŞTİRİCİYE BİLDİR
               </button>
               <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" onClick={() => setComposing(true)}>
@@ -93,16 +95,7 @@ export default function Requests() {
             })}
           </div>
           <div className="dx-filters">
-            <Seg
-              label="Durum"
-              value={durum}
-              onChange={setDurum}
-              options={[
-                ['ALL', 'TÜMÜ'],
-                ['OPEN', 'AÇIK + İNCELENİYOR'],
-                ['COZULDU', 'ÇÖZÜLDÜ'],
-              ]}
-            />
+            <Seg label="Durum" value={durum} onChange={setDurum} options={[['ALL', 'TÜMÜ'], ['OPEN', 'AÇIK + İNCELENİYOR'], ['COZULDU', 'ÇÖZÜLDÜ']]} />
             <label className="dx-search">
               <span aria-hidden="true">⌕</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="TRS-, başlık, gönderen, mesaj…" aria-label="Taleplerde ara" />
@@ -117,21 +110,25 @@ export default function Requests() {
                     <Tag tone={t.tur === 'HATA' ? 'amb' : 'mute'}>{TYPE_LABEL[t.tur]}</Tag>
                     <Tag tone={stateTone[t.durum]}>{STATE_LABEL[t.durum]}</Tag>
                   </span>
-                  <span className="dx-req__t">
-                    {t.ziyaretci_ad} <i>·</i> {t.ziyaretci_firma}
-                  </span>
+                  <span className="dx-req__t">{t.ziyaretci_ad} <i>·</i> {t.ziyaretci_firma}</span>
                   <span className="dx-req__m">{t.mesaj}</span>
                   <span className="dx-req__f">
                     <i className="dx-src is-uygulama">UYGULAMA</i>
-                    <small>
-                      {relTime(t.olusturma)} · {(t.mesajlar || []).length} mesaj
-                    </small>
+                    <small>{relTime(t.olusturma)} · {(t.mesajlar || []).length} mesaj</small>
                   </span>
                 </button>
               </li>
             ))}
             {!rows.length && <li className="dx-empty">Bu filtrede talep yok.</li>}
           </ol>
+          <div className="dx-more" style={{ gap: 12, alignItems: 'center' }} data-testid="requests-pagination-bar">
+            <span className="dx-code">Gösterilen {nf(all.length)} / Toplam {nf(totalCount)}</span>
+            {hasMoreServer && (
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={moreBusy} onClick={handleLoadMore} data-testid="btn-load-more-requests">
+                {moreBusy ? 'YÜKLENİYOR…' : 'DAHA FAZLA YÜKLE'}
+              </button>
+            )}
+          </div>
         </Panel>
         <div className="dx-2col__r">
           {composing ? (

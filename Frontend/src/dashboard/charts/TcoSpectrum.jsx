@@ -73,7 +73,7 @@ export default function TcoSpectrum({ assets, months }) {
   }, [scopedAssets, userToggled]);
 
   useEffect(
-    () => subscribeDataChanged([DATA_SCOPES.BUDGET, DATA_SCOPES.MOVEMENT, DATA_SCOPES.VEHICLE, DATA_SCOPES.WORK_ORDER], () => setRefreshTick((n) => n + 1)),
+    () => subscribeDataChanged([DATA_SCOPES.ALL, DATA_SCOPES.BUDGET, DATA_SCOPES.MOVEMENT, DATA_SCOPES.VEHICLE, DATA_SCOPES.WORK_ORDER], () => setRefreshTick((n) => n + 1)),
     []
   );
 

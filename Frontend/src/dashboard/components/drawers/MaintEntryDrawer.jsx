@@ -151,15 +151,15 @@ export default function MaintEntryDrawer({ open, mode = 'create', assets = [], l
               <input inputMode="decimal" value={form.sayac} disabled={busy || partialLock} placeholder={selectedAsset ? `>= ${nf(selectedAsset.guncel_sayac, sayacTipi === 'SMH' ? 1 : 0)} ${sayacTipi}` : sayacTipi} onChange={(e) => onPatch({ sayac: e.target.value })} data-testid="input-maint-meter" />
             </Field>
             <Field label="Bakım türü">
-              <input list="maint-type-presets" value={form.bakim_tipi} disabled={busy || partialLock} placeholder="Örn. Periyodik Bakım" onChange={(e) => onPatch({ bakim_tipi: e.target.value })} data-testid="input-maint-type" />
+              <input list="maint-type-presets" value={form.bakim_tipi} disabled={busy || partialLock} placeholder="Bakım veya onarım sınıfı seçin…" onChange={(e) => onPatch({ bakim_tipi: e.target.value })} data-testid="input-maint-type" />
               <datalist id="maint-type-presets">{MAINT_TYPES.map((t) => <option key={t} value={t} />)}</datalist>
             </Field>
-            <Field label="Servis / Atölye adı"><input value={form.servis_adi} disabled={busy || partialLock} placeholder="Örn. Gebze Yetkili Servis" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-maint-service" /></Field>
+            <Field label="Servis / Atölye adı"><input value={form.servis_adi} disabled={busy || partialLock} placeholder="Yetkili servis veya iç atölye adı…" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-maint-service" /></Field>
             <Field label="Toplam maliyet (₺)">
-              {lockCost ? <div className="dx-lockline" data-testid="maint-amount-locked"><Locked /> · maliyet korunur</div> : <input inputMode="decimal" value={form.tutar} disabled={busy || partialLock} placeholder="Örn. 18500,00" onChange={(e) => onPatch({ tutar: e.target.value })} data-testid="input-maint-amount" />}
+              {lockCost ? <div className="dx-lockline" data-testid="maint-amount-locked"><Locked /> · maliyet korunur</div> : <input inputMode="decimal" value={form.tutar} disabled={busy || partialLock} placeholder="0,00" onChange={(e) => onPatch({ tutar: e.target.value })} data-testid="input-maint-amount" />}
             </Field>
             <Field label="Fatura No">
-              {lockCost ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Örn. BKM-2026-104" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-maint-invoice" />}
+              {lockCost ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Seri / sıra veya e-fatura no…" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-maint-invoice" />}
             </Field>
           </div>
           <Field label="Açıklama / Yapılan işlemler"><textarea rows={2} value={form.aciklama} disabled={busy || partialLock} placeholder="Değişen parçalar, servis bulguları…" onChange={(e) => onPatch({ aciklama: e.target.value })} data-testid="input-maint-notes" /></Field>

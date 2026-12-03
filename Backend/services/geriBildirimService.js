@@ -164,22 +164,54 @@ async function listFeedbacks(db, actor, query = {}) {
     conditions.push(`(gb.baslik ILIKE ${p} OR gb.mesaj ILIKE ${p} OR COALESCE(gb.ziyaretci_ad,'') ILIKE ${p} OR COALESCE(gb.ziyaretci_firma,'') ILIKE ${p} OR COALESCE(u.ad_soyad,'') ILIKE ${p} OR COALESCE(o.unvan,'') ILIKE ${p})`);
   }
 
+  let limit = 100;
+  if (query.limit !== undefined && query.limit !== null && query.limit !== '') {
+    const parsedLimit = Number(query.limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 200) {
+      throw new AppError(400, 'INVALID_PAGINATION', 'limit 1 ile 200 arasında tam sayı olmalıdır.');
+    }
+    limit = parsedLimit;
+  }
+  let offset = 0;
+  if (query.offset !== undefined && query.offset !== null && query.offset !== '') {
+    const parsedOffset = Number(query.offset);
+    if (!Number.isInteger(parsedOffset) || parsedOffset < 0) {
+      throw new AppError(400, 'INVALID_PAGINATION', 'offset 0 veya pozitif tam sayı olmalıdır.');
+    }
+    offset = parsedOffset;
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const openWhere = rbac.conditions.length > 0 ? `WHERE ${rbac.conditions.join(' AND ')} AND gb.durum = 'ACIK'` : `WHERE gb.durum = 'ACIK'`;
 
-  const [listRes, countRes] = await Promise.all([
+  const [listRes, totalRes, countRes] = await Promise.all([
     db.query(
       `SELECT gb.*, u.ad_soyad, u.email, o.unvan AS org_ad
        FROM geri_bildirimler gb
        LEFT JOIN users u ON u.user_id = gb.user_id
        LEFT JOIN organizations o ON o.org_id = gb.org_id
-       ${whereClause} ORDER BY gb.guncellenme_tarihi DESC, gb.id DESC LIMIT 100`,
+       ${whereClause} ORDER BY gb.guncellenme_tarihi DESC, gb.id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    ),
+    db.query(
+      `SELECT COUNT(*)::int AS toplam
+       FROM geri_bildirimler gb
+       LEFT JOIN users u ON u.user_id = gb.user_id
+       LEFT JOIN organizations o ON o.org_id = gb.org_id
+       ${whereClause}`,
       params
     ),
     db.query(`SELECT COUNT(*)::int AS acik_sayisi FROM geri_bildirimler gb ${openWhere}`, rbac.params),
   ]);
 
-  return { geri_bildirimler: listRes.rows, acik_sayisi: countRes.rows[0]?.acik_sayisi ?? 0 };
+  return {
+    geri_bildirimler: listRes.rows,
+    acik_sayisi: countRes.rows[0]?.acik_sayisi ?? 0,
+    toplam: totalRes.rows[0]?.toplam ?? listRes.rows.length,
+    limit,
+    offset,
+  };
 }
 
 async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {

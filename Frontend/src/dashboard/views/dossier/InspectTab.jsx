@@ -20,6 +20,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
   const fallbackRows = fallbackState?.aracId === a.arac_id ? fallbackState.rows : null;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selId, setSelId] = useState(null);
+  const [visibleLimit, setVisibleLimit] = useState(20);
   const [signedUrls, setSignedUrls] = useState({});
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
   return (
     <div className="dx-stack" data-testid="dossier-inspect-tab">
       <div className="dx-tools">
-        <span className="dx-code">OZALİT: {isMachine ? 'MACH (SMH İŞ MAKİNESİ)' : 'CAR (KM ŞASİ)'} · TUTANAK: {inspections.length}</span>
+        <span className="dx-code">OZALİT: {isMachine ? 'MACH (SMH İŞ MAKİNESİ)' : 'CAR (KM ŞASİ)'} · TUTANAK: Gösterilen {Math.min(visibleLimit, inspections.length)} / Toplam {inspections.length}</span>
         {canWrite && (
           <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" style={{ marginLeft: 'auto' }} onClick={() => setDrawerOpen(true)} data-testid="btn-open-inspection-drawer">
             + YENİ MUAYENE TUTANAĞI
@@ -87,13 +88,18 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
 
       {inspections.length > 0 && (
         <div className="dx-insp__tabs" role="tablist" aria-label="Muayene tutanakları">
-          {inspections.slice().reverse().map((m) => (
+          {inspections.slice().reverse().slice(0, visibleLimit).map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={activeIns?.id === m.id} className={activeIns?.id === m.id ? 'is-on' : ''} onClick={() => setSelId(m.id)} data-testid={`inspect-tab-${m.muayene_id}`}>
               <b>{m.muayene_tipi === 'TESLIM_ALMA' ? 'TESLİM ALMA' : 'TESLİM ETME'}</b>
               <span>{m.id} · {fmtDate(m.tarih)}</span>
               <small>{m.kusurlar.length} kusur · {Math.max(m.foto_sayisi, m.belgeler.length)} fotoğraf</small>
             </button>
           ))}
+          {(inspections.length > visibleLimit || (a._totals?.zimmets || 0) > (a.zimmet_rows?.length || 0)) && (
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => { setVisibleLimit((n) => n + 20); a._loadMore?.('zimmets'); }} data-testid="btn-inspect-load-more">
+              DAHA FAZLA YÜKLE
+            </button>
+          )}
         </div>
       )}
 

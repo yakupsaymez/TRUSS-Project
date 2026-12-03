@@ -4,7 +4,7 @@ import { Panel, Seg, Field, Forbidden } from '../../shell/ui.jsx';
 import { can } from '../../data/rbac.js';
 import { previewLedgerImport, commitLedgerImport } from '../../data/api.js';
 import { FUEL_CSV_HEADERS, BAKIM_CSV_HEADERS } from '../../data/csv.js';
-import { addDays } from '../../data/format.js';
+import { buildLedgerTemplateCsv, downloadTemplateFile } from '../../components/drawers/csvTemplateHelper.js';
 import LedgerImportPreview from './LedgerImportPreview.jsx';
 
 export const FUEL_IMPORT_PROFILES = [
@@ -16,44 +16,25 @@ export const FUEL_IMPORT_PROFILES = [
   ['TRUSS_CANONICAL', 'TRUSS STANDART CSV'],
 ];
 
-function buildSampleCsv(mode, profile, assets, today) {
-  const active = assets.filter((a) => a.durum !== 'ARSIV');
-  const a1 = active[0] || { kod: '34 TRS 101', guncel_sayac: 184300, sayac_turu: 'KM' };
-  const a2 = active[1] || a1;
-  const d1 = addDays(today, -1);
-  const d2 = addDays(today, -2);
-  const s1 = a1.sayac_turu === 'SMH' ? +(Number(a1.guncel_sayac || 100) + 4.2).toFixed(1) : Math.round(Number(a1.guncel_sayac || 1000) + 120);
-  const s2 = a2.sayac_turu === 'SMH' ? +(Number(a2.guncel_sayac || 100) + 3.5).toFixed(1) : Math.round(Number(a2.guncel_sayac || 1000) + 95);
+export const DEFAULT_LEDGER_IMPORT_DRAFT = Object.freeze({
+  mode: 'YAKIT',
+  sourceProfile: 'AUTO',
+  text: '',
+  preview: null,
+  errorOut: null,
+});
 
-  if (mode === 'BAKIM') {
-    return [
-      BAKIM_CSV_HEADERS.join(';'),
-      `${a1.kod};${d1};Periyodik Bakım;14.250,00;${s1};Gebze Yetkili Servis;BKM-90410;Filtre ve yağ değişimi`,
-      `${a2.kod};${d2};Fren Revizyonu;8.600,50;${s2};Mersin Ağır Vasıta;BKM-90411;Ön aks balata kontrolü`,
-    ].join('\n');
-  }
-  if (profile === 'UTTS_GIB') {
-    return [
-      'TTB No;UTTS Fiş No;Araç Plaka;İşlem Tarihi;Litre;Birim Fiyat;KDV Dahil Tutar;Kilometre;İstasyon Adı',
-      `TTB-2026-101;UTTS-88210;${a1.kod};${d1};285,40;47,00;13.413,80;${s1};Opet Gebze İstasyonu`,
-      `TTB-2026-102;UTTS-88211;${a2.kod};${d2};190,00;47,00;8.930,00;${s2};Shell Mersin Liman`,
-    ].join('\n');
-  }
-  return [
-    FUEL_CSV_HEADERS.join(';'),
-    `${a1.kod};${d1};285,4;13.413,80;${s1};Opet Gebze İstasyonu;YKT-88210`,
-    `${a2.kod};${d2};190,0;8.930,00;${s2};Shell Mersin Liman;YKT-88211`,
-  ].join('\n');
-}
-
-export default function LedgerImport({ assets, today, onDone = null }) {
+export default function LedgerImport({ onDone = null, draft = null, onDraftChange = null }) {
   const { role, toast } = useDash();
-  const [mode, setMode] = useState('YAKIT');
-  const [sourceProfile, setSourceProfile] = useState('AUTO');
-  const [text, setText] = useState('');
-  const [preview, setPreview] = useState(null);
-  const [errorOut, setErrorOut] = useState(null);
+  const [localDraft, setLocalDraft] = useState(DEFAULT_LEDGER_IMPORT_DRAFT);
   const [busy, setBusy] = useState(false);
+
+  const state = draft || localDraft;
+  const { mode, sourceProfile, text, preview, errorOut } = state;
+  const patchDraft = (patch) => {
+    const apply = typeof onDraftChange === 'function' ? onDraftChange : setLocalDraft;
+    apply((prev) => ({ ...(prev || DEFAULT_LEDGER_IMPORT_DRAFT), ...patch }));
+  };
 
   const headers = mode === 'BAKIM' ? BAKIM_CSV_HEADERS : FUEL_CSV_HEADERS;
   const endpointSub = mode === 'BAKIM'
@@ -70,32 +51,26 @@ export default function LedgerImport({ assets, today, onDone = null }) {
 
   const switchMode = (nextMode) => {
     if (busy || nextMode === mode) return;
-    setMode(nextMode);
-    setPreview(null);
-    setErrorOut(null);
+    patchDraft({ mode: nextMode, preview: null, errorOut: null });
   };
 
   const runPreview = async (csvInput = text, targetMode = mode, targetProfile = sourceProfile) => {
     if (busy || !String(csvInput || '').trim()) return;
     setBusy(true);
-    setErrorOut(null);
+    patchDraft({ errorOut: null });
     const r = await previewLedgerImport(role, targetMode, csvInput, { sourceProfile: targetProfile });
     setBusy(false);
     if (r.ok) {
-      setPreview(r.data);
-      setErrorOut(null);
+      patchDraft({ preview: r.data, errorOut: null });
     } else {
-      setPreview(r.data?.satirlar ? r.data : null);
-      setErrorOut(r);
+      patchDraft({ preview: r.data?.satirlar ? r.data : null, errorOut: r });
       toast(r);
     }
   };
 
   const onProfileChange = (e) => {
     const nextProfile = e.target.value;
-    setSourceProfile(nextProfile);
-    setPreview(null);
-    setErrorOut(null);
+    patchDraft({ sourceProfile: nextProfile, preview: null, errorOut: null });
     if (text.trim() && !busy) runPreview(text, mode, nextProfile);
   };
 
@@ -103,9 +78,14 @@ export default function LedgerImport({ assets, today, onDone = null }) {
     const file = e.target.files?.[0];
     if (!file) return;
     const t = await file.text();
-    setText(t);
+    patchDraft({ text: t, preview: null, errorOut: null });
     e.target.value = '';
     await runPreview(t, mode, sourceProfile);
+  };
+
+  const onDownloadTemplate = () => {
+    const slug = mode === 'BAKIM' ? 'bakim-toplu' : `yakit-${sourceProfile.toLowerCase()}`;
+    downloadTemplateFile(slug, buildLedgerTemplateCsv(mode, sourceProfile), 'csv');
   };
 
   const commit = async () => {
@@ -116,17 +96,18 @@ export default function LedgerImport({ assets, today, onDone = null }) {
     setBusy(false);
     toast(r);
     if (r.ok) {
-      setPreview(null);
-      setErrorOut(null);
-      setText('');
+      patchDraft({ text: '', preview: null, errorOut: null });
       if (typeof onDone === 'function') onDone(r.data);
     } else {
-      setErrorOut(r);
-      if (r.data?.satirlar) setPreview(r.data);
+      patchDraft({ errorOut: r, ...(r.data?.satirlar ? { preview: r.data } : {}) });
     }
   };
 
   const gecerliCount = preview?.ozet?.gecerli ?? 0;
+  const templateHeader = buildLedgerTemplateCsv(mode, sourceProfile).trimEnd();
+  const formatHint = mode === 'BAKIM'
+    ? `${templateHeader}\n<PLAKA>;<YYYY-AA-GG>;<BAKIM_TURU>;<TUTAR>;<SAYAC>;<SERVIS>;<FATURA_NO>;<NOT>`
+    : `${templateHeader}\n<PLAKA>;<YYYY-AA-GG>;<LITRE>;<TUTAR>;<SAYAC>;<ISTASYON>;<FATURA_NO>`;
 
   return (
     <Panel
@@ -174,14 +155,10 @@ export default function LedgerImport({ assets, today, onDone = null }) {
           <textarea
             data-testid="ledger-csv-textarea"
             value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setPreview(null);
-              setErrorOut(null);
-            }}
+            onChange={(e) => patchDraft({ text: e.target.value, preview: null, errorOut: null })}
             rows={8}
             spellCheck={false}
-            placeholder={`${headers.join(';')}\n${mode === 'BAKIM' ? `34 TRS 101;${today};Periyodik Bakım;14250;184500;Gebze Servis;BKM-901;Yağ & filtre` : `34 TRS 101;${today};285,4;13413,80;184500;Opet Gebze;YKT-881`}`}
+            placeholder={formatHint}
             aria-label="CSV içeriği"
           />
           <div className="dx-imp__a">
@@ -191,15 +168,12 @@ export default function LedgerImport({ assets, today, onDone = null }) {
             </label>
             <button
               type="button"
+              data-testid="ledger-template-btn"
               className="dx-btn dx-btn--xs dx-btn--ghost"
               disabled={busy}
-              onClick={() => {
-                const sample = buildSampleCsv(mode, sourceProfile, assets, today);
-                setText(sample);
-                runPreview(sample, mode, sourceProfile);
-              }}
+              onClick={onDownloadTemplate}
             >
-              ÖRNEK {mode} CSV
+              BOŞ ŞABLON İNDİR (.CSV)
             </button>
             <button
               type="button"

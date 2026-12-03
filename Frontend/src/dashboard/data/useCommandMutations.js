@@ -76,11 +76,6 @@ export async function updateUserLive(role, userIdOrObj, patch = {}) {
       emitDataChanged(DATA_SCOPES.TEAM);
       return res(200, 'ROL_GUNCELLENDI', `${u?.ad || targetId} · rol → ${data?.user?.role || patch.rol}`);
     }
-    if (patch.finans !== undefined) {
-      await api.put(`/admin/users/${targetId}/permissions`, { yetkiler: { finans: Boolean(patch.finans) } }, { silent403: true });
-      emitDataChanged(DATA_SCOPES.TEAM);
-      return res(200, 'FINANS_YETKISI_GUNCELLENDI', `${u?.ad || targetId} · hasFinanceAccess = ${Boolean(patch.finans)}`);
-    }
     if (patch.aktif_mi !== undefined) {
       const nextAktif = Boolean(patch.aktif_mi);
       const { data } = await api.patch(`/admin/users/${targetId}/status`, { aktif_mi: nextAktif }, { silent403: true });
@@ -149,7 +144,7 @@ export async function changeMyPasswordLive({ mevcut_sifre, yeni_sifre }) {
       const curUser = useAuthStore.getState().user;
       useAuthStore.getState().setSession(data.token, curUser ? { ...curUser, token_version: data.token_version ?? curUser.token_version } : null);
     }
-    emitDataChanged(DATA_SCOPES.PROFILE);
+    emitDataChanged(DATA_SCOPES.PROFILE, { action: 'password' });
     return res(200, 'SIFRE_GUNCELLENDI', data?.message || 'Şifreniz güncellendi.');
   } catch (err) {
     return normalizeApiError(err, 'PASSWORD_UPDATE_FAILED');

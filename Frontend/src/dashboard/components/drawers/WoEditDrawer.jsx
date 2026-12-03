@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Field, Locked, Seg, Tag } from '../../shell/ui.jsx';
-import { COST_LABEL } from '../../data/derive.js';
+import { CAT_LABEL, COST_LABEL, resolveWoUiCat } from '../../data/derive.js';
 import { updateWorkOrderDetailedLive } from '../../data/workOrderMutations.js';
 
 const buildWoForm = (wo) => ({
   baslik: wo?.baslik || '',
+  kategori: resolveWoUiCat(wo),
   oncelik: wo?.oncelik || 'NORMAL',
   durum: wo?.raw_durum === 'serviste' ? 'serviste' : 'acik',
   servis_adi: wo?.servis_adi || '',
@@ -112,6 +113,11 @@ export default function WoEditDrawer({ open, wo, asset, onClose }) {
               <span className="dx-field__l">Öncelik</span>
               <Seg label="Öncelik" value={form.oncelik} onChange={(v) => onPatch({ oncelik: v })} options={[['KRITIK', 'KRİTİK'], ['YUKSEK', 'YÜKSEK'], ['NORMAL', 'NORMAL'], ['DUSUK', 'DÜŞÜK']]} />
             </div>
+            <Field label="Kategori">
+              <select value={form.kategori} disabled={busy} onChange={(e) => onPatch({ kategori: e.target.value })} data-testid="select-wo-edit-category">
+                {Object.entries(CAT_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </Field>
             <Field label="Ara durum">
               <select value={form.durum} disabled={busy} onChange={(e) => onPatch({ durum: e.target.value })} data-testid="select-wo-edit-status">
                 <option value="acik">Açık</option>
@@ -119,7 +125,7 @@ export default function WoEditDrawer({ open, wo, asset, onClose }) {
               </select>
             </Field>
             <Field label="Servis / Atanan atölye">
-              <input value={form.servis_adi} disabled={busy} placeholder="Örn. Gebze Merkez Atölye" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-wo-edit-service" />
+              <input value={form.servis_adi} disabled={busy} placeholder="Yetkili servis veya iç atölye adı…" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-wo-edit-service" />
             </Field>
             <Field label="Planlanan termin (UTC+3)">
               <input type="date" value={form.termin} disabled={busy} onChange={(e) => onPatch({ termin: e.target.value })} data-testid="input-wo-edit-termin" />

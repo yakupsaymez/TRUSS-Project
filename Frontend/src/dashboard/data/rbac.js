@@ -5,9 +5,9 @@
  * arayüz bunları deterministik maskeye (₺ ••••·•• // FİNANS KİLİTLİ) çevirir.
  */
 export const ROLES = [
-  { rol: 'SYSTEM_ADMIN', etiket: 'SYSTEM_ADMIN', alt: 'TAM YETKİ', kisa: 'ADMIN', kullanici: 'USR-01' },
-  { rol: 'FLEET_MANAGER', etiket: 'FLEET_MANAGER', alt: 'FİLO YÖNETİMİ', kisa: 'FM', kullanici: 'USR-03' },
-  { rol: 'DRIVER', etiket: 'DRIVER', alt: 'ZİMMET KAPSAMI', kisa: 'SÜRÜCÜ', kullanici: 'USR-07', surucu_id: 'DRV-03' },
+  { rol: 'SYSTEM_ADMIN', etiket: 'SYSTEM_ADMIN', alt: 'TAM YETKİ', kisa: 'ADMIN' },
+  { rol: 'FLEET_MANAGER', etiket: 'FLEET_MANAGER', alt: 'FİLO YÖNETİMİ', kisa: 'FM' },
+  { rol: 'DRIVER', etiket: 'DRIVER', alt: 'ZİMMET KAPSAMI', kisa: 'SÜRÜCÜ', surucu_id: null },
 ];
 export const ROLE_IDS = ROLES.map((r) => r.rol);
 
@@ -37,7 +37,7 @@ const PERMS = {
     'is_emri.ac', 'is_emri.yonet', 'hareket.ice_aktar', 'hareket.disa_aktar',
     'talep.ac', 'ekip.oku', 'ekip.yonet', 'ekip',
   ],
-  DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'yakit.ekle', 'is_emri.ac', 'hareket.disa_aktar', 'talep.ac'],
+  DRIVER: ['arac.oku', 'sayac.yaz', 'belge.imzala', 'yakit.ekle', 'is_emri.ac', 'talep.ac'],
 };
 
 const PERM_FLAG_GUARD = {
@@ -55,7 +55,7 @@ const PERM_FLAG_GUARD = {
 
 export const can = (role, perm) => {
   if (!role?.rol) return false;
-  if (perm === 'finans') {
+  if (perm === 'finans' || perm === 'hareket.disa_aktar') {
     if (role.rol === 'SYSTEM_ADMIN') return true;
     if (role.rol === 'DRIVER') return false;
     return Boolean(role.finans || role.hasFinanceAccess);

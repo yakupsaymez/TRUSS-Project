@@ -1,6 +1,7 @@
 export const DATA_CHANGED_EVENT = 'truss:data-changed';
 
 export const DATA_SCOPES = Object.freeze({
+  ALL: 'ALL',
   VEHICLE: 'vehicle',
   MOVEMENT: 'movement',
   COMPONENT: 'component',
@@ -49,7 +50,7 @@ export function subscribeDataChanged(scopes, handler, { ignoreSource } = {}) {
     if (ignoreSource && event?.detail?.source === ignoreSource) return;
     if (scopeSet) {
       const s = event?.detail?.scope;
-      if (!s || !scopeSet.has(s)) return;
+      if (!s || (s !== DATA_SCOPES.ALL && !scopeSet.has(s))) return;
     }
     handler(event?.detail || {}, event);
   };

@@ -57,6 +57,7 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
   const S = useStore((s) => s);
   const canReview = can(role, 'finans');
   const [durumFilter, setDurumFilter] = useState('acik');
+  const [visibleLimit, setVisibleLimit] = useState(16);
   const [scanBanner, setScanBanner] = useState(null);
   const [scanBusy, setScanBusy] = useState(false);
   const scanBusyRef = useRef(false);
@@ -90,10 +91,10 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
           )}
         </div>
         <b className={openCount ? 'is-sig' : ''}>{String(openCount).padStart(2, '0')}</b>
-        <small>durum = acik · beklenen eşik aşımı</small>
+        <small>durum = acik · Gösterilen {Math.min(visibleLimit, visibleItems.length)} / Toplam {visibleItems.length}</small>
       </header>
       <div data-testid="seg-anomaly-filter">
-        <Seg label="Anomali durum filtresi" value={durumFilter} onChange={setDurumFilter} options={STATUS_TABS} />
+        <Seg label="Anomali durum filtresi" value={durumFilter} onChange={(v) => { setDurumFilter(v); setVisibleLimit(16); }} options={STATUS_TABS} />
       </div>
       {scanBanner && (
         <div className="dx-panel fig" role="status" data-testid="anomaly-scan-banner">
@@ -101,7 +102,7 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
         </div>
       )}
       <ul className="dx-vault" data-testid="anomaly-rail-list">
-        {visibleItems.slice(0, 16).map((it) => {
+        {visibleItems.slice(0, visibleLimit).map((it) => {
           const isOpen = it.durum === 'acik';
           return (
             <li
@@ -136,6 +137,13 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
         })}
         {!visibleItems.length && <li className="dx-empty">Seçili filtrede yakıt anomalisi yok.</li>}
       </ul>
+      {visibleItems.length > visibleLimit && (
+        <div className="dx-more">
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => setVisibleLimit((n) => n + 32)} data-testid="btn-load-more-anomalies">
+            DAHA FAZLA YÜKLE ({Math.min(visibleLimit, visibleItems.length)} / {visibleItems.length})
+          </button>
+        </div>
+      )}
       {reviewTarget && (
         <Suspense fallback={null}>
           <LazyAnomalyReviewDrawer key={reviewTarget.anomali_id} anomaly={reviewTarget} open={Boolean(reviewTarget)} onClose={() => setReviewTarget(null)} />

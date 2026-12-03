@@ -213,7 +213,7 @@ function PaletteBox({ onClose }) {
               setSel(0);
             }}
             onKeyDown={onKey}
-            placeholder="Plaka (34 TRS 101), hızlı oluştur, görünüm, talep (TRS-) veya eylem…"
+            placeholder="Plaka kodu, hızlı oluştur, görünüm, talep (TRS-) veya eylem…"
             aria-label="Komut ara"
             aria-activedescendant={items[sel] ? `pal-${items[sel].id}` : undefined}
             aria-controls="dx-pal-list"

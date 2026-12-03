@@ -117,7 +117,7 @@ export default function MeterChrono({ asset, preview, readings }) {
             </g>
             {asset.durum !== 'ARSIV' && (
               <text x={(xr - 4).toFixed(1)} y={Math.max(m.t + 10, yCap + 12).toFixed(1)} textAnchor="end" className="c-note is-lim">
-                SINIR {lim} {unit}/g
+                UYARI KONİSİ {lim} {unit}/g
               </text>
             )}
             {pts.length >= 2 && (
@@ -175,7 +175,7 @@ export default function MeterChrono({ asset, preview, readings }) {
           </>
         ) : (
           <>
-            Son doğrulanmış: <b>{fmtDate(last.tarih)}</b> · {nf(last.deger)} {unit} · gölgeli alan = izinli sonraki okuma penceresi
+            Son doğrulanmış: <b>{fmtDate(last.tarih)}</b> · {nf(last.deger)} {unit} · gölgeli alan = {lim} {unit}/gün uyarı konisi (geri gidiş → 422 sert ret)
           </>
         )}
       </p>

@@ -13,22 +13,25 @@ export function FuelTab({ a, focus, onHistorySaved }) {
   const ref = useRef(null);
   const [drawerState, setDrawerState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [visibleLimit, setVisibleLimit] = useState(50);
 
   const writable = a.durum !== 'ARSIV';
   const showCreate = canCreateFuel(role) && writable;
   const showManage = canManageFuel(role) && writable;
+  const rows = a.dolumlar.slice().reverse();
+  const focusIdx = focus ? rows.findIndex((f) => f.id === focus) : -1;
+  const effLimit = focusIdx >= visibleLimit ? focusIdx + 5 : visibleLimit;
+  const shownRows = rows.slice(0, effLimit);
 
   useEffect(() => {
     if (focus) ref.current?.querySelector(`[data-fill="${focus}"]`)?.scrollIntoView({ block: 'center' });
   }, [focus]);
 
-  const rows = a.dolumlar.slice().reverse();
-
   return (
     <div className="dx-stack" ref={ref}>
       <div className="dx-dos__top">
         <p className="dx-axcap">
-          Hedef tüketim <b>{a.sinif.baz != null ? `${nf(a.sinif.baz, 1)} ${consUnit(a)}` : 'tanımlanmadı'}</b> · beklenen eşik{' '}
+          Gösterilen <b>{shownRows.length}</b> / Toplam <b>{rows.length}</b> · Hedef tüketim <b>{a.sinif.baz != null ? `${nf(a.sinif.baz, 1)} ${consUnit(a)}` : 'tanımlanmadı'}</b> · beklenen eşik{' '}
           <b>{a.sinif.beklenen_esik != null ? `${nf(a.sinif.beklenen_esik, 1)} ${consUnit(a)}` : 'sunucu kuralı'}</b>
         </p>
         {showCreate && (
@@ -54,14 +57,14 @@ export function FuelTab({ a, focus, onHistorySaved }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((f) => {
+          {shownRows.map((f) => {
             const pct = Number.isFinite(Number(f.sapma_yuzdesi)) ? Number(f.sapma_yuzdesi) : null;
             const entryPayload = { ...f, kod: a.kod, arac_num_id: a.arac_id };
             return (
               <tr key={f.id} data-fill={f.id} className={`${f.id === focus ? 'is-focus' : ''} ${f.aktif_anomali ? 'is-hi' : ''}`}>
                 <td>
                   {fmtDate(f.tarih)}
-                  <small className="dx-sub">{f.istasyon}</small>
+                  <small className="dx-sub">{f.istasyon || f.yakit_tipi || '—'}</small>
                 </td>
                 <td className="c-num">{nf(f.litre, 1)}</td>
                 <td className="c-num">{f.tuketim != null ? nf(f.tuketim, 1) : '—'}</td>
@@ -110,7 +113,7 @@ export function FuelTab({ a, focus, onHistorySaved }) {
               </tr>
             );
           })}
-          {!rows.length && (
+          {!shownRows.length && (
             <tr>
               <td colSpan={showManage ? 6 : 5} className="dx-empty">
                 Kayıtlı yakıt dolumu bulunmuyor.
@@ -119,6 +122,13 @@ export function FuelTab({ a, focus, onHistorySaved }) {
           )}
         </tbody>
       </table>
+      {rows.length > shownRows.length && (
+        <div className="dx-more">
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => setVisibleLimit((n) => n + 50)} data-testid="btn-dossier-fuel-load-more">
+            DAHA FAZLA YÜKLE ({shownRows.length} / {rows.length})
+          </button>
+        </div>
+      )}
 
       {drawerState && (
         <Suspense fallback={null}>

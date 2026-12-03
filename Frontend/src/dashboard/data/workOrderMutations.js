@@ -190,6 +190,7 @@ export async function updateWorkOrderDetailedLive(role, wo, draft) {
       `/is-emirleri/${woNumId}`,
       {
         baslik,
+        kategori: toBackendWoCategory(draft.kategori || wo.raw_kategori || wo.kategori),
         aciklama: String(draft.aciklama || '').trim() || null,
         oncelik: toBackendWoPriority(draft.oncelik),
         durum: draft.durum === 'serviste' || draft.durum === 'acik' ? draft.durum : undefined,

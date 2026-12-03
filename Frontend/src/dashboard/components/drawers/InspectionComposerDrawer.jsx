@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Field, Tag } from '../../shell/ui.jsx';
+import { can } from '../../data/rbac.js';
 import { nf, todayIso } from '../../data/format.js';
 import InspectBlueprintSvg from '../dossier/InspectBlueprintSvg.jsx';
 import {
@@ -11,9 +12,10 @@ import {
 } from '../dossier/inspectionClient.js';
 
 export default function InspectionComposerDrawer({ open, asset, activeAssignment, onClose, onSaved }) {
-  const { toast } = useDash();
+  const { role, toast } = useDash();
   const isMachine = asset?.sayac_turu === 'SMH' || asset?.tip !== 'ARAC';
   const sayacTipi = asset?.sayac_turu === 'SMH' ? 'SMH' : 'KM';
+  const canCloseZimmet = role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && can(role, 'zimmet.devret'));
   const defaultType = activeAssignment?.hasTeslimAlma && !activeAssignment?.hasTeslimEtme ? 'TESLIM_ETME' : 'TESLIM_ALMA';
 
   const [muayeneTipi, setMuayeneTipi] = useState(defaultType);
@@ -22,6 +24,7 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
   const [items, setItems] = useState(() => createDefaultInspectionItems());
   const [notlar, setNotlar] = useState('');
   const [autoWo, setAutoWo] = useState(true);
+  const [kapatZimmet, setKapatZimmet] = useState(true);
   const [photoFiles, setPhotoFiles] = useState([]);
   const [createdInspection, setCreatedInspection] = useState(null);
   const [errBanner, setErrBanner] = useState(null);
@@ -60,6 +63,7 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
         form: {
           muayene_tipi: muayeneTipi, muayene_tarihi: muayeneTarihi, sayac_degeri: sayacDegeri,
           items, notlar, otomatik_is_emri: defectCount > 0 ? autoWo : false,
+          kapat_zimmet: muayeneTipi === 'TESLIM_ETME' && canCloseZimmet ? Boolean(kapatZimmet) : false,
         },
         photoFiles, createdInspection, onInspectionCreated: setCreatedInspection,
       });
@@ -115,6 +119,14 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
                 <span>{defectCount > 0 ? 'Kusurlar İçin Otomatik İş Emri Aç' : 'Kusur seçildiğinde aktifleşir'}</span>
               </label>
             </Field>
+            {muayeneTipi === 'TESLIM_ETME' && canCloseZimmet && (
+              <Field label="Zimmet kapanış kararı" className="is-span">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 34, fontFamily: 'var(--f-mono)', fontSize: 11 }}>
+                  <input type="checkbox" checked={kapatZimmet} disabled={busy || partialLock} onChange={(e) => setKapatZimmet(e.target.checked)} style={{ width: 16, height: 16, minHeight: 16 }} data-testid="chk-inspect-close-zimmet" />
+                  <span>İade muayenesiyle birlikte aktif zimmeti sonlandır</span>
+                </label>
+              </Field>
+            )}
           </div>
 
           <div className="dx-insp">

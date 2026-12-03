@@ -30,9 +30,13 @@ function adaptRawVaultRows(docRows = [], fin = false) {
       durum: d.durum,
       yukleyen_user_id: d.yukleyen_user_id != null ? Number(d.yukleyen_user_id) : null,
       yukleyen_ad: d.yukleyen_ad || 'Sistem',
-      olusturma_tarihi: d.olusturma_tarihi || new Date().toISOString(),
+      olusturma_tarihi: d.olusturma_tarihi || '',
     }));
 }
+
+const DOC_STEP = 100;
+const ZIMMET_STEP = 100;
+const METER_STEP = 250;
 
 /**
  * ADD-25: Seçili varlık için LIMIT 250 küresel sayfalamadan bağımsız tam tarihçeyi
@@ -41,18 +45,20 @@ function adaptRawVaultRows(docRows = [], fin = false) {
 export function useDossierHistory(asset, { finance = false } = {}) {
   const aracNumId = asset?.arac_id;
   const [snap, setSnap] = useState(null);
+  const [limits, setLimits] = useState({ docs: DOC_STEP, zimmets: ZIMMET_STEP, meters: METER_STEP });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const reqSeqRef = useRef(0);
   const ctrlRef = useRef(null);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (customLimits = null) => {
     if (!aracNumId) return;
     if (ctrlRef.current) ctrlRef.current.abort();
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     const seq = ++reqSeqRef.current;
     const cfg = { signal: ctrl.signal, silent403: true };
+    const lim = customLimits || limits;
     setLoading(true);
     setError(null);
 
@@ -61,20 +67,26 @@ export function useDossierHistory(asset, { finance = false } = {}) {
         api.get(`/yakitlar/arac/${aracNumId}`, cfg),
         api.get(`/bakimlar/arac/${aracNumId}`, cfg),
         api.get(`/parcalar/arac/${aracNumId}`, cfg),
-        api.get(`/araclar/${aracNumId}/sayac-gecmisi?limit=500`, cfg),
-        api.get(`/belgeler?arac_id=${aracNumId}&limit=200`, cfg),
-        api.get(`/zimmetler?arac_id=${aracNumId}&limit=100`, cfg).catch(() => ({ data: { zimmetler: [] } })),
+        api.get(`/araclar/${aracNumId}/sayac-gecmisi?limit=${lim.meters}`, cfg),
+        api.get(`/belgeler?arac_id=${aracNumId}&limit=${lim.docs}&offset=0`, cfg),
+        api.get(`/zimmetler?arac_id=${aracNumId}&limit=${lim.zimmets}&offset=0`, cfg).catch(() => ({ data: { zimmetler: [], toplam: 0 } })),
       ]);
       if (ctrl.signal.aborted || seq !== reqSeqRef.current) return;
 
+      const meterRows = Array.isArray(mRes.data?.okumalar) ? mRes.data.okumalar : [];
+      const docRows = Array.isArray(dRes.data?.belgeler) ? dRes.data.belgeler : [];
+      const zimmetRows = Array.isArray(zRes.data?.zimmetler) ? zRes.data.zimmetler : [];
       setSnap({
         aracNumId,
         yakitRows: Array.isArray(yRes.data?.yakitlar) ? yRes.data.yakitlar : [],
         bakimRows: Array.isArray(bRes.data?.bakimlar) ? bRes.data.bakimlar : [],
         parcaRows: Array.isArray(pRes.data?.parcalar) ? pRes.data.parcalar : [],
-        meterRows: Array.isArray(mRes.data?.okumalar) ? mRes.data.okumalar : [],
-        docRows: Array.isArray(dRes.data?.belgeler) ? dRes.data.belgeler : [],
-        zimmetRows: Array.isArray(zRes.data?.zimmetler) ? zRes.data.zimmetler : [],
+        meterRows,
+        meterHasMore: meterRows.length >= lim.meters && lim.meters < 500,
+        docRows,
+        docTotal: Number(dRes.data?.toplam ?? docRows.length),
+        zimmetRows,
+        zimmetTotal: Number(zRes.data?.toplam ?? zimmetRows.length),
       });
       setLoading(false);
     } catch (err) {
@@ -86,14 +98,25 @@ export function useDossierHistory(asset, { finance = false } = {}) {
         message: err?.response?.data?.message || 'Varlık tam tarihçesi yüklenemedi.',
       });
     }
+  }, [aracNumId, limits]);
+
+  const loadMoreDossier = useCallback((kind) => {
+    setLimits((prev) => ({
+      ...prev,
+      docs: kind === 'docs' ? Math.min(200, prev.docs + DOC_STEP) : prev.docs,
+      zimmets: kind === 'zimmets' ? Math.min(200, prev.zimmets + ZIMMET_STEP) : prev.zimmets,
+      meters: kind === 'meters' ? Math.min(500, prev.meters + METER_STEP) : prev.meters,
+    }));
+  }, []);
+
+  useEffect(() => {
+    setLimits({ docs: DOC_STEP, zimmets: ZIMMET_STEP, meters: METER_STEP });
   }, [aracNumId]);
 
   useEffect(() => {
-    setSnap(null);
-    setError(null);
     loadAll();
     const unsub = subscribeDataChanged(
-      [DATA_SCOPES.VEHICLE, DATA_SCOPES.MOVEMENT, DATA_SCOPES.FUEL_ANOMALY, DATA_SCOPES.COMPONENT, DATA_SCOPES.DOCUMENT, DATA_SCOPES.WORK_ORDER, DATA_SCOPES.HANDOVER],
+      [DATA_SCOPES.ALL, DATA_SCOPES.VEHICLE, DATA_SCOPES.MOVEMENT, DATA_SCOPES.FUEL_ANOMALY, DATA_SCOPES.COMPONENT, DATA_SCOPES.DOCUMENT, DATA_SCOPES.WORK_ORDER, DATA_SCOPES.HANDOVER],
       () => { loadAll(); }
     );
     return () => {
@@ -167,10 +190,19 @@ export function useDossierHistory(asset, { finance = false } = {}) {
       .sort((x, y) => x.tarih.localeCompare(y.tarih) || x.deger - y.deger);
 
     return {
-      enrichedAsset: { ...asset, dolumlar, bakim_gecmisi, parca_takip, okumalar, zimmet_rows: snap.zimmetRows },
+      enrichedAsset: {
+        ...asset,
+        dolumlar,
+        bakim_gecmisi,
+        parca_takip,
+        okumalar,
+        zimmet_rows: snap.zimmetRows,
+        _totals: { docs: snap.docTotal, zimmets: snap.zimmetTotal, meterHasMore: snap.meterHasMore },
+        _loadMore: loadMoreDossier,
+      },
       vaultDocs: adaptRawVaultRows(snap.docRows, finance),
     };
-  }, [asset, snap, finance]);
+  }, [asset, snap, finance, loadMoreDossier]);
 
   return {
     enrichedAsset: projected.enrichedAsset,

@@ -174,7 +174,7 @@ export default function Settings() {
             <form className="dx-woform" onSubmit={savePassword} noValidate>
               <Field label="mevcut_sifre"><input type="password" value={pwd.mevcut_sifre} autoComplete="current-password" onChange={(e) => setPwd((x) => ({ ...x, mevcut_sifre: e.target.value }))} /></Field>
               <Field label="yeni_sifre (en az 6 krk)"><input type="password" value={pwd.yeni_sifre} autoComplete="new-password" onChange={(e) => setPwd((x) => ({ ...x, yeni_sifre: e.target.value }))} /></Field>
-              <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--line" disabled={busy || !pwd.mevcut_sifre || !pwd.yeni_sifre}>PAROLAYI GÜNCELLE ↵</button></div>
+              <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--line" disabled={busy || pwd.mevcut_sifre.length < 1 || pwd.yeni_sifre.length < 6}>PAROLAYI GÜNCELLE ↵</button></div>
             </form>
           </Panel>
           <Panel code="SET.02B" title="Atmosfer & Oturum Mührü" sub="ADR-45 birleşik WebGL Stage · JWT RBAC kilidi">
@@ -203,8 +203,8 @@ export default function Settings() {
           <form className="dx-woform" onSubmit={saveOrg} noValidate>
             <Field label="unvan" className="is-span"><input name="org_unvan" value={orgForm.unvan} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('unvan', e.target.value)} /></Field>
             <Field label="vergi_no (10-11 hane)"><input name="org_vergi_no" value={orgForm.vergi_no} readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('vergi_no', e.target.value)} /></Field>
-            <Field label="fatura_eposta (kurumsal e-fatura)"><input name="org_fatura_eposta" type="email" value={orgForm.fatura_eposta} placeholder="muhasebe@kurum.com.tr" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('fatura_eposta', e.target.value)} data-testid="input-org-billing-email" /></Field>
-            <Field label="adres (kurumsal merkez & tebligat)" className="is-span"><input name="org_adres" value={orgForm.adres} placeholder="Organize Sanayi Bölgesi…" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('adres', e.target.value)} data-testid="input-org-address" /></Field>
+            <Field label="fatura_eposta (kurumsal e-fatura)"><input name="org_fatura_eposta" type="email" value={orgForm.fatura_eposta} placeholder="fatura@kurum-alan-adi.tr" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('fatura_eposta', e.target.value)} data-testid="input-org-billing-email" /></Field>
+            <Field label="adres (kurumsal merkez & tebligat)" className="is-span"><input name="org_adres" value={orgForm.adres} placeholder="İl / ilçe / açık kurumsal tebligat adresi…" readOnly={!canOrg} disabled={!canOrg || busy} onChange={(e) => setOrgField('adres', e.target.value)} data-testid="input-org-address" /></Field>
             <Field label="plan_tipi"><input value={org.plan_tipi || 'ENTERPRISE'} readOnly disabled /></Field>
             <Field label="saat_dilimi"><input value={org.saat_dilimi} readOnly disabled /></Field>
             {canOrg && (<div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-org-btn">KURUMU KAYDET ↵</button></div>)}
@@ -212,11 +212,25 @@ export default function Settings() {
           <ul className="dx-routes">{VIEWS.slice(0, 5).map((v) => (<li key={v.idx}><button type="button" className="dx-linkbtn" onClick={() => go(v.key)}><b>{v.idx}</b> {v.kisa}</button></li>))}</ul>
         </Panel>
         <div className="dx-stack">
-          <Panel code="SET.05" title="KVKK · 6698" sub={`Aydınlatma metni ${org.kvkk.metin_surumu}`} actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => navigate('/kvkk')}>YASAL METİNLER →</button>}>
-            <dl className="dx-kunye">
-              {[['veri_sorumlusu', org.unvan || org.kvkk.veri_sorumlusu], ['kvkk_irtibat', org.kvkk.irtibat], ['kep_adresi', org.kvkk.kep], ['saklama_suresi', org.kvkk.saklama]].map(([k, v]) => (<div key={k}><dt>{k}</dt><dd><span>{v}</span><Copy text={v} label={`${k} kopyala`} /></dd></div>))}
+          <Panel code="SET.05" title="KVKK · 6698" sub="6698 KVKK Md. 7 / Md. 12 · Kurumsal Veri Sorumlusu Künyesi" actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => navigate('/kvkk')}>YASAL METİNLER →</button>}>
+            <dl className="dx-kunye" data-testid="settings-kvkk-kunye">
+              {[
+                ['veri_sorumlusu', org.unvan || 'Tanımlanmadı'],
+                ['vergi_kimlik_no', org.vergi_no || 'Tanımlanmadı'],
+                ['kurumsal_eposta', org.fatura_eposta || 'Tanımlanmadı'],
+                ['tebligat_adresi', org.adres || 'Tanımlanmadı'],
+                ['kvkk_durumu', '6698 KVKK Md. 7 Silme/Anonimleştirme & Md. 12 Kiracı İzolasyonu Aktif'],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>
+                    <span>{v}</span>
+                    {v !== 'Tanımlanmadı' && <Copy text={v} label={`${k} kopyala`} />}
+                  </dd>
+                </div>
+              ))}
             </dl>
-            <p className="dx-axcap">md. 11 hakları: bilgi talebi · düzeltme · silme · itiraz — başvurular 30 gün içinde yanıtlanır.</p>
+            <p className="dx-axcap">6698 KVKK Md. 7 saklama/anonimleştirme, Md. 11 ilgili kişi başvuru hakları ve Md. 12 org_id veri güvenliği uygulanır.</p>
           </Panel>
           {canBudget && (<Suspense fallback={null}><LazySettingsBudgetSection /></Suspense>)}
         </div>

@@ -6,11 +6,18 @@ import { createEmptyLiveState } from './liveAdapter.js';
  * Depo her zaman boş canlı kabukla başlar ve yalnız PostgreSQL 16 API yanıtlarıyla doldurulur.
  */
 let S = null;
+let rejectedMetersByVehicle = {};
 const subs = new Set();
+
+const attachRejectedMeters = (assets) =>
+  assets.map((a) => {
+    const kept = rejectedMetersByVehicle[a.id];
+    return kept && kept.length > 0 ? { ...a, reddedilen: kept } : a;
+  });
 
 export const getState = () => {
   if (!S) {
-    S = createEmptyLiveState();
+    S = { ...createEmptyLiveState(), rejectedMetersByVehicle };
   }
   return S;
 };
@@ -18,11 +25,31 @@ export const getState = () => {
 export function setState(fn) {
   const cur = getState();
   const patch = typeof fn === 'function' ? fn(cur) : fn;
-  S = { ...cur, ...patch };
+  const nextAssets = Array.isArray(patch?.assets) ? attachRejectedMeters(patch.assets) : undefined;
+  S = {
+    ...cur,
+    ...patch,
+    ...(nextAssets ? { assets: nextAssets } : {}),
+    rejectedMetersByVehicle,
+  };
+  subs.forEach((f) => f());
+}
+
+export function recordRejectedMeterAttempt(aracId, attempt) {
+  if (!aracId || !attempt) return;
+  const nextList = [...(rejectedMetersByVehicle[aracId] || []), attempt];
+  rejectedMetersByVehicle = { ...rejectedMetersByVehicle, [aracId]: nextList };
+  const cur = getState();
+  S = {
+    ...cur,
+    rejectedMetersByVehicle,
+    assets: cur.assets.map((x) => (x.id === aracId ? { ...x, reddedilen: nextList } : x)),
+  };
   subs.forEach((f) => f());
 }
 
 export function resetLiveStore() {
+  rejectedMetersByVehicle = {};
   S = null;
   subs.forEach((f) => f());
 }

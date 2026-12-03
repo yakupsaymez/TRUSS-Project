@@ -4,7 +4,7 @@ const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const { parseArsivDahil, safePct, resolveReportDateWindow } = require('./raporPeriodHelpers');
 const { getButceAnalizi: getButceAnaliziCore, updateOrgBudgetTx } = require('./butceService');
 
-const buildTrendSelectSql = (monthsCte, clause, arsivSql, yDateSql, bDateSql) => `
+const buildTrendSelectSql = (monthsCte, clause, arsivSql, yDateSql, bDateSql, kDateSql) => `
   WITH ${monthsCte},
   erisebilir AS NOT MATERIALIZED (
     SELECT a.arac_id, a.sayac_tipi FROM araclar a WHERE (${clause}) ${arsivSql}
@@ -35,6 +35,26 @@ const buildTrendSelectSql = (monthsCte, clause, arsivSql, yDateSql, bDateSql) =>
       FROM bakimlar b2 WHERE b2.arac_id = ea.arac_id AND ${bDateSql} OFFSET 0
     ) b
     GROUP BY 1
+  ),
+  sayac_noktalari AS (
+    SELECT ea.arac_id, ea.sayac_tipi, nokta.tarih,
+           ROUND(GREATEST(0, nokta.deger - LAG(nokta.deger) OVER (PARTITION BY ea.arac_id ORDER BY nokta.tarih ASC, nokta.deger ASC)), 1)::numeric AS delta
+    FROM erisebilir ea
+    CROSS JOIN LATERAL (
+      SELECT y3.tarih::date AS tarih, y3.km::numeric AS deger FROM yakitlar y3 WHERE y3.arac_id = ea.arac_id AND y3.km IS NOT NULL AND y3.km > 0
+      UNION ALL
+      SELECT b3.tarih::date AS tarih, b3.km::numeric AS deger FROM bakimlar b3 WHERE b3.arac_id = ea.arac_id AND b3.km IS NOT NULL AND b3.km > 0
+      UNION ALL
+      SELECT so3.okuma_tarihi::date AS tarih, so3.sayac_degeri::numeric AS deger FROM sayac_okumalari so3 WHERE so3.arac_id = ea.arac_id AND so3.sayac_degeri IS NOT NULL AND so3.sayac_degeri > 0
+    ) nokta
+  ),
+  kullanim_aylik AS (
+    SELECT TO_CHAR(date_trunc('month', sn.tarih), 'YYYY-MM') AS ay,
+           ROUND(COALESCE(SUM(sn.delta) FILTER (WHERE sn.sayac_tipi <> 'SMH'), 0), 1)::numeric AS km_kullanim,
+           ROUND(COALESCE(SUM(sn.delta) FILTER (WHERE sn.sayac_tipi = 'SMH'), 0), 1)::numeric AS smh_kullanim
+    FROM sayac_noktalari sn
+    WHERE ${kDateSql}
+    GROUP BY 1
   )
   SELECT m.ay,
          COALESCE(y.toplam_yakit, 0)::numeric AS toplam_yakit,
@@ -44,10 +64,16 @@ const buildTrendSelectSql = (monthsCte, clause, arsivSql, yDateSql, bDateSql) =>
          COALESCE(y.km_yakit, 0)::numeric AS km_yakit,
          COALESCE(b.km_bakim, 0)::numeric AS km_bakim,
          COALESCE(y.km_litre, 0)::numeric AS km_litre,
+         COALESCE(k.km_kullanim, 0)::numeric AS km_kullanim,
          COALESCE(y.smh_yakit, 0)::numeric AS smh_yakit,
          COALESCE(b.smh_bakim, 0)::numeric AS smh_bakim,
-         COALESCE(y.smh_litre, 0)::numeric AS smh_litre
-  FROM months m LEFT JOIN yakit_aylik y ON y.ay = m.ay LEFT JOIN bakim_aylik b ON b.ay = m.ay ORDER BY m.ay ASC`;
+         COALESCE(y.smh_litre, 0)::numeric AS smh_litre,
+         COALESCE(k.smh_kullanim, 0)::numeric AS smh_kullanim
+  FROM months m
+  LEFT JOIN yakit_aylik y ON y.ay = m.ay
+  LEFT JOIN bakim_aylik b ON b.ay = m.ay
+  LEFT JOIN kullanim_aylik k ON k.ay = m.ay
+  ORDER BY m.ay ASC`;
 
 const queryAylikTrend = async (actor, { monthsCount = 6, arsivDahil = false, baslangic = null, bitis = null } = {}, db = pool) => {
   const { clause, params } = buildVehicleAccessFilter(actor, 1);
@@ -57,7 +83,10 @@ const queryAylikTrend = async (actor, { monthsCount = 6, arsivDahil = false, bas
     const eIdx = sIdx + 1;
     const sql = buildTrendSelectSql(
       `months AS (SELECT TO_CHAR(gs, 'YYYY-MM') AS ay FROM generate_series(date_trunc('month', $${sIdx}::date), date_trunc('month', $${eIdx}::date), interval '1 month') AS gs)`,
-      clause, arsivSql, `y2.tarih >= $${sIdx}::date AND y2.tarih <= $${eIdx}::date`, `b2.tarih >= $${sIdx}::date AND b2.tarih <= $${eIdx}::date`
+      clause, arsivSql,
+      `y2.tarih >= $${sIdx}::date AND y2.tarih <= $${eIdx}::date`,
+      `b2.tarih >= $${sIdx}::date AND b2.tarih <= $${eIdx}::date`,
+      `sn.tarih >= $${sIdx}::date AND sn.tarih <= $${eIdx}::date`
     );
     return (await db.query(sql, [...params, baslangic, bitis])).rows;
   }
@@ -67,7 +96,7 @@ const queryAylikTrend = async (actor, { monthsCount = 6, arsivDahil = false, bas
   const cutoff = `date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - ($${lbIdx} || ' months')::interval)::date`;
   const sql = buildTrendSelectSql(
     `months AS (SELECT TO_CHAR(date_trunc('month', (NOW() AT TIME ZONE 'Europe/Istanbul')::date - (n || ' months')::interval), 'YYYY-MM') AS ay FROM generate_series(0, $${lbIdx}::int) AS n)`,
-    clause, arsivSql, `y2.tarih >= ${cutoff}`, `b2.tarih >= ${cutoff}`
+    clause, arsivSql, `y2.tarih >= ${cutoff}`, `b2.tarih >= ${cutoff}`, `sn.tarih >= ${cutoff}`
   );
   return (await db.query(sql, [...params, lookback])).rows;
 };

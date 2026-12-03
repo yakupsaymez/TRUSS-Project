@@ -96,7 +96,9 @@ export async function saveInspectionWithPhotosLive({
     }
     const payload = {
       muayene_tipi: form.muayene_tipi, muayene_tarihi: form.muayene_tarihi || todayIso(),
-      sayac_degeri: parsedMeter, ...form.items, notlar: String(form.notlar || '').trim() || null, otomatik_is_emri: Boolean(form.otomatik_is_emri),
+      sayac_degeri: parsedMeter, ...form.items, notlar: String(form.notlar || '').trim() || null,
+      otomatik_is_emri: Boolean(form.otomatik_is_emri),
+      ...(form.kapat_zimmet === true ? { kapat_zimmet: true } : {}),
     };
     const queueOfflineInspection = async (idemKey) => {
       try {
@@ -138,6 +140,7 @@ export async function saveInspectionWithPhotosLive({
   }
 
   emitDataChanged(DATA_SCOPES.HANDOVER);
+  if (form.kapat_zimmet === true) emitDataChanged(DATA_SCOPES.VEHICLE);
   const woNote = state.isEmri ? ` · İş Emri İE-${state.isEmri.is_emri_id} açıldı` : '';
   return { ok: true, status: 201, code: 'ZIMMET_MUAYENE_EKLENDI', message: `Muayene tutanağı #${state.muayeneId} kaydedildi${woNote}`, muayeneId: state.muayeneId, isEmri: state.isEmri };
 }

@@ -40,7 +40,7 @@ export default function DriverFieldCockpit() {
       fetchAssetHandoversLive(myAsset.arac_id, ctrl.signal).then((rows) => { if (alive && !ctrl.signal.aborted) setZimmetRows(rows); }).catch(() => null);
     };
     pull();
-    const unsub = subscribeDataChanged([DATA_SCOPES.HANDOVER, DATA_SCOPES.VEHICLE, DATA_SCOPES.WORK_ORDER], pull);
+    const unsub = subscribeDataChanged([DATA_SCOPES.ALL, DATA_SCOPES.HANDOVER, DATA_SCOPES.VEHICLE, DATA_SCOPES.WORK_ORDER], pull);
     return () => { alive = false; ctrl.abort(); unsub(); };
   }, [myAsset?.arac_id]);
 
