@@ -169,7 +169,20 @@ export default function Fleet() {
             </thead>
             <tbody>
               {rows.map(({ a, al, last, tco }) => {
+                const DOC_LABEL = {
+                  MUAYENE: 'Muayene',
+                  SIGORTA: 'Trafik Sigortası',
+                  TRAFIK_SIGORTASI: 'Trafik Sigortası',
+                  KASKO: 'Kasko',
+                  RUHSAT: 'Ruhsat',
+                  EGZOZ: 'Egzoz Emisyon',
+                  TAKO: 'Takograf',
+                  TAKOGRAF: 'Takograf',
+                  CE_MUAYENE: 'Periyodik Muayene',
+                  OPERATORLUK: 'Operatörlük Belgesi',
+                };
                 const ago = last?.tarih ? dayDiff(last.tarih, S.today) : null;
+                const worstDocLabel = al.worstDoc ? (DOC_LABEL[al.worstDoc.belge_turu] || al.worstDoc.belge_turu) : '';
                 return (
                   <tr key={a.id} className={`${a.durum === 'ARSIV' ? 'is-arch' : ''} ${al.level ? `is-${al.level}` : ''}`} onClick={() => openVehicle(a.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && openVehicle(a.id)}>
                     <td><span className="dx-cell-id"><b>{a.kod}</b><small>{assetLabel(a)}</small></span></td>
@@ -188,7 +201,7 @@ export default function Fleet() {
                     <td className="c-h2">{a.zimmetli_surucu.ad}</td>
                     <td>
                       <span className="dx-alerts">
-                        {al.worstDoc && al.worstDoc.days <= 30 && <Tag tone={al.worstDoc.days < 0 ? 'sig' : 'amb'} title={`${al.worstDoc.belge_turu} ${fmtDate(al.worstDoc.bitis_tarihi)}`}>B {al.worstDoc.days}g</Tag>}
+                        {al.worstDoc && al.worstDoc.days <= 30 && <Tag tone={al.worstDoc.days < 0 ? 'sig' : 'amb'} title={`${worstDocLabel} · ${fmtDate(al.worstDoc.bitis_tarihi)}`}>{worstDocLabel} {al.worstDoc.days}g</Tag>}
                         {al.hasFuelAlarm && <Tag tone="sig" title="Açık yakıt anomalisi">Y {al.maxSapma != null ? sapmaLabel(al.maxSapma) : 'AÇIK'}</Tag>}
                         {al.minPart && al.minPart.kalan / al.minPart.omur < 0.1 && <Tag tone={al.minPart.kalan <= 0 ? 'sig' : 'amb'} title={al.minPart.parca_adi}>P {al.minPart.kalan <= 0 ? 'AŞIM' : `%${nf((al.minPart.kalan / al.minPart.omur) * 100)}`}</Tag>}
                         {!al.level && <span className="dx-dim">—</span>}

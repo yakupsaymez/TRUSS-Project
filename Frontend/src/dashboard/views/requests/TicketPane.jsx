@@ -86,14 +86,14 @@ export default function TicketPane({ t }) {
   };
 
   return (
-    <Panel code={t.ref} title={`${TYPE_LABEL[t.tur]} · ${t.ziyaretci_ad}`} sub={`PATCH /api/geri-bildirim/${t.id || t.ref}/durum`} actions={<Copy text={t.ref} label="Referansı kopyala" />}>
+    <Panel code={t.ref} title={`${TYPE_LABEL[t.tur]} · ${t.ziyaretci_ad}`} sub={`Talep inceleme ve durum yönetimi · Kayıt ${t.ref}`} actions={<Copy text={t.ref} label="Referansı kopyala" />}>
       <dl className="dx-kunye">
-        {[['ziyaretci_ad', t.ziyaretci_ad], ['ziyaretci_firma', t.ziyaretci_firma], [`ziyaretci_iletisim · ${t.iletisim_turu}`, t.ziyaretci_iletisim]].map(([k, v]) => (
+        {[['Bildiren Ad Soyad', t.ziyaretci_ad], ['Kurum / Birim', t.ziyaretci_firma], [`İletişim (${t.iletisim_turu})`, t.ziyaretci_iletisim]].map(([k, v]) => (
           <div key={k}><dt>{k}</dt><dd><span>{v}</span><Copy text={v} label={`${k} kopyala`} /></dd></div>
         ))}
-        <div><dt>kaynak · oluşturma (UTC+3)</dt><dd><i className="dx-src is-uygulama">UYGULAMA</i> {fmtStamp(t.olusturma)}</dd></div>
-        {t.kullanici_id && (<div><dt>kullanici_id</dt><dd className="c-mono">{t.kullanici_id}{t.surucu_id ? ` · ${t.surucu_id}` : ''}</dd></div>)}
-        <div data-testid="ticket-admin-note-display"><dt>yonetici_notu</dt><dd><span>{t.yonetici_notu || 'Henüz yönetici inceleme notu eklenmedi.'}</span></dd></div>
+        <div><dt>Kaynak · Oluşturma (UTC+3)</dt><dd><i className="dx-src is-uygulama">UYGULAMA</i> {fmtStamp(t.olusturma)}</dd></div>
+        {t.kullanici_id && (<div><dt>Kullanıcı Kaydı</dt><dd className="c-mono">{t.kullanici_id}{t.surucu_id ? ` · ${t.surucu_id}` : ''}</dd></div>)}
+        <div data-testid="ticket-admin-note-display"><dt>Yönetici İnceleme Notu</dt><dd><span>{t.yonetici_notu || 'Henüz yönetici inceleme notu eklenmedi.'}</span></dd></div>
       </dl>
 
       {reviewBanner && (
@@ -105,10 +105,10 @@ export default function TicketPane({ t }) {
       {canManage ? (
         <form className="dx-woform" onSubmit={onSaveReview} noValidate style={{ marginBottom: 14 }}>
           <div className="dx-field is-span">
-            <span className="dx-field__l">durum · yönetici incelemesi (SYSTEM_ADMIN)</span>
+            <span className="dx-field__l">Durum · Yönetici İncelemesi (Sistem Yöneticisi)</span>
             <Seg label="Talep durumu" value={durumDraft} onChange={onStateChange} options={TICKET_STATES} />
           </div>
-          <Field label="yonetici_notu (en fazla 500 krk)" className="is-span">
+          <Field label="Yönetici İnceleme Notu (en fazla 500 karakter)" className="is-span">
             <textarea rows={2} maxLength={500} disabled={busy} value={adminNote} onChange={(e) => { noteDirtyRef.current = true; noteRef.current = e.target.value; setAdminNote(e.target.value); }} placeholder="Talep sahibi ve yöneticilerin göreceği resmi inceleme/çözüm notu…" data-testid="input-ticket-admin-note" />
           </Field>
           <div className="dx-woform__a is-span">
@@ -120,12 +120,12 @@ export default function TicketPane({ t }) {
       ) : (
         <div className="dx-chips" style={{ marginBottom: 14 }} data-testid="ticket-readonly-badge">
           <Tag tone={STATE_TONE[t.durum] || 'mute'}>{STATE_LABEL[t.durum] || t.durum}</Tag>
-          <Tag tone="mute">SALT-OKUNUR · YÖNETİCİ İNCELEMESİ (SYSTEM_ADMIN)</Tag>
+          <Tag tone="mute">SALT-OKUNUR · YÖNETİCİ İNCELEMESİ (Sistem Yöneticisi)</Tag>
         </div>
       )}
 
       <section className="dx-sub">
-        <h3 className="dx-h3"><span>MESAJLAR</span> JSONB yazışma dizisi · {msgCount}/30 kayıt</h3>
+        <h3 className="dx-h3"><span>MESAJLAR</span> Talep yazışma geçmişi · {msgCount}/30 kayıt</h3>
         <ol className="dx-thread">
           {(t.mesajlar || []).map((m, i) => (
             <li key={m.id || `${m.zaman}-${i}`} className={`is-${m.rol}`}>
@@ -140,7 +140,7 @@ export default function TicketPane({ t }) {
             <button type="submit" className="dx-btn dx-btn--solid dx-btn--xs" disabled={busy || atLimit || !reply.trim()}>{busy ? 'GÖNDERİLİYOR…' : 'YANITLA ↵'}</button>
           </form>
         ) : (
-          <p className="dx-axcap">Mesaj ekleme yetkisi talep sahibi ve Sistem Yöneticisi (SYSTEM_ADMIN) ile sınırlıdır.</p>
+          <p className="dx-axcap">Mesaj ekleme yetkisi talep sahibi ve Sistem Yöneticisi ile sınırlıdır.</p>
         )}
       </section>
     </Panel>
@@ -154,6 +154,7 @@ export function TicketComposer({ onDone }) {
   const [mesaj, setMesaj] = useState('');
   const [busy, setBusy] = useState(false);
   useOverlayStack(true, () => { if (!busy) onDone(null); });
+  const roleLabel = { SYSTEM_ADMIN: 'Sistem Yöneticisi', FLEET_MANAGER: 'Filo Yöneticisi', DRIVER: 'Sürücü / Operatör' }[role.rol] || role.etiket;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -166,12 +167,12 @@ export function TicketComposer({ onDone }) {
   };
 
   return (
-    <Panel code="REQ.NEW" title="Yeni uygulama içi talep" sub="POST /api/geri-bildirim · TRS-000xx" actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => onDone(null)}>VAZGEÇ ×</button>}>
+    <Panel code="REQ.NEW" title="Yeni uygulama içi talep" sub="Kurum içi destek ve saha geri bildirim kaydı" actions={<button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => onDone(null)}>VAZGEÇ ×</button>}>
       <form className="dx-woform" onSubmit={submit} noValidate>
-        <div className="dx-field is-span"><span className="dx-field__l">tur</span><Seg label="Talep türü" value={tur} onChange={setTur} options={APP_TYPES.map((k) => [k, TYPE_LABEL[k]])} /></div>
-        <Field label="künye (oturumdan)" className="is-span"><input value={user ? `${user.ad} · ${user.eposta} · ${role.etiket}` : role.etiket} readOnly /></Field>
-        <Field label="baslik (3..140 krk)" className="is-span"><input value={baslik} onChange={(e) => setBaslik(e.target.value)} placeholder="ör. Saha GPS telemetri gecikmesi" /></Field>
-        <Field label="mesaj (10..2000 krk)" className="is-span"><textarea rows={5} value={mesaj} onChange={(e) => setMesaj(e.target.value)} placeholder="Modül, adım, beklenen ve gerçekleşen davranış…" /></Field>
+        <div className="dx-field is-span"><span className="dx-field__l">Talep Türü</span><Seg label="Talep türü" value={tur} onChange={setTur} options={APP_TYPES.map((k) => [k, TYPE_LABEL[k]])} /></div>
+        <Field label="Başvuru Sahibi (Oturumdan)" className="is-span"><input value={user ? `${user.ad} · ${user.eposta} · ${roleLabel}` : roleLabel} readOnly /></Field>
+        <Field label="Konu Başlığı (3–140 karakter)" className="is-span"><input value={baslik} onChange={(e) => setBaslik(e.target.value)} placeholder="ör. Saha GPS telemetri gecikmesi" /></Field>
+        <Field label="Detaylı Açıklama (10–2000 karakter)" className="is-span"><textarea rows={5} value={mesaj} onChange={(e) => setMesaj(e.target.value)} placeholder="Modül, adım, beklenen ve gerçekleşen davranış…" /></Field>
         <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy}>{busy ? 'GÖNDERİLİYOR…' : 'TALEBİ GÖNDER ↵'}</button></div>
       </form>
     </Panel>

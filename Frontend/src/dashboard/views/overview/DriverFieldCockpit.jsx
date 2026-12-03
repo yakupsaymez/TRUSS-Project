@@ -131,7 +131,11 @@ export default function DriverFieldCockpit() {
               {lastInsp ? (
                 <div className="dx-stack">
                   <p className="dx-verdict">
-                    <b>{lastInsp.id} · {fmtDate(lastInsp.tarih)}</b> Sonuç: <Tag tone={lastInsp.genel_sonuc === 'KRITIK' ? 'sig' : lastInsp.genel_sonuc === 'KUSURLU' ? 'amb' : 'ok'}>{lastInsp.genel_sonuc}</Tag>
+                    <b>
+                      {lastInsp.id} · {fmtDate(lastInsp.tarih)}
+                      {(lastInsp.muayene_tipi || lastInsp.tur) ? ` · ${{ TESLIM_ALMA: 'Teslim Alma', TESLIM_ETME: 'Teslim Etme', TESLIM: 'Teslim Alma', IADE: 'Teslim Etme' }[lastInsp.muayene_tipi || lastInsp.tur] || lastInsp.muayene_tipi || lastInsp.tur}` : ''}
+                    </b>{' '}
+                    Sonuç: <Tag tone={lastInsp.genel_sonuc === 'KRITIK' ? 'sig' : lastInsp.genel_sonuc === 'KUSURLU' ? 'amb' : 'ok'}>{{ TEMIZ: 'TEMİZ', SAGLAM: 'SAĞLAM', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK' }[lastInsp.genel_sonuc] || lastInsp.genel_sonuc}</Tag>
                     {lastInsp.sayac_degeri != null ? ` · Sayaç: ${nf(lastInsp.sayac_degeri, myAsset.sayac_turu === 'SMH' ? 1 : 0)} ${myAsset.sayac_turu}` : ''}
                   </p>
                   <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openVehicle(myAsset.id, { tab: 'zimmet' })}>OZALİT VE FOTOĞRAFLARI GÖRÜNTÜLE →</button>

@@ -87,7 +87,7 @@ export default function Calendar() {
               7 GÜN <b>{week}</b>
             </span>
             <span>
-              SAAT DİLİMİ <b>Europe/Istanbul · UTC+3</b>
+              SAAT DİLİMİ <b>İstanbul · UTC+3</b>
             </span>
           </>
         }

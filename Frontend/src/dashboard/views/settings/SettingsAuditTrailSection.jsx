@@ -89,12 +89,43 @@ export default function SettingsAuditTrailSection() {
   const canLoadMore = offset === 0 && rows.length < toplam && limit < 200 && !loading;
   const resetPaging = () => { setOffset(0); setLimit(PAGE_SIZE); };
 
+  const AUDIT_ROLE_LABEL = {
+    SYSTEM_ADMIN: 'Sistem Yöneticisi',
+    FLEET_MANAGER: 'Filo Yöneticisi',
+    DRIVER: 'Sürücü / Operatör',
+    SYSTEM: 'Sistem',
+  };
+  const AUDIT_ENTITY_LABEL = {
+    arac: 'Araç', araclar: 'Araç',
+    is_emri: 'İş Emri', is_emirleri: 'İş Emri',
+    yakit: 'Yakıt Kaydı', yakit_kayitlari: 'Yakıt Kaydı',
+    bakim: 'Bakım Kaydı', bakim_kayitlari: 'Bakım Kaydı',
+    sayac: 'Sayaç Okuması', sayac_okumalari: 'Sayaç Okuması',
+    parca: 'Parça Takibi', parca_takip: 'Parça Takibi',
+    belge: 'Belge', belgeler: 'Belge', belge_kasasi: 'Belge Kasası',
+    kullanici: 'Kullanıcı', kullanicilar: 'Kullanıcı',
+    organizasyon: 'Organizasyon', organizasyonlar: 'Organizasyon',
+    butce: 'Bütçe', organizasyon_butce: 'Bütçe',
+    geri_bildirim: 'Destek Talebi', geri_bildirimler: 'Destek Talebi', talep: 'Destek Talebi',
+    zimmet: 'Zimmet', zimmet_atamalari: 'Zimmet', zimmet_muayeneleri: 'Zimmet Muayenesi',
+    denetim_kayitlari: 'Denetim Kaydı', telematik: 'Telematik',
+  };
+  const formatEntity = (v) => {
+    const key = String(v || '').trim().toLowerCase();
+    return AUDIT_ENTITY_LABEL[key] || (v ? String(v).replace(/_/g, ' ') : 'Kayıt');
+  };
+  const formatAction = (v) => {
+    if (!v) return '—';
+    const s = String(v);
+    return /^[a-z0-9_.]+$/.test(s) ? s.replace(/[_.]/g, ' ').toUpperCase() : s;
+  };
+
   return (
     <div data-testid="audit-trail-section">
       <Panel
         code="SET.07"
-        title="Denetim İzi (Audit Trail)"
-        sub={`GET /api/denetim-kayitlari · Gösterilen ${nf(rows.length)} / Toplam ${nf(toplam)} · ADR-13 değişmez kiracı denetim defteri`}
+        title="Kurumsal Denetim İzi"
+        sub={`Gösterilen ${nf(rows.length)} / Toplam ${nf(toplam)} · Değişmez kurumsal işlem ve güvenlik defteri`}
         bodyClass="dx-pb--flush"
         actions={<Tag tone="sig">{nf(toplam)} KAYIT</Tag>}
       >
@@ -102,12 +133,12 @@ export default function SettingsAuditTrailSection() {
           <label className="dx-select">
             <select aria-label="Denetim eylem tipi filtresi" value={eylem} onChange={(e) => { resetPaging(); setEylem(e.target.value); }} data-testid="select-audit-action">
               <option value="">TÜM EYLEMLER</option>
-              {actions.map((act) => (<option key={act} value={act}>{act}</option>))}
+              {actions.map((act) => (<option key={act} value={act}>{formatAction(act)}</option>))}
             </select>
           </label>
           <label className="dx-search">
             <span aria-hidden="true">⌕</span>
-            <input value={q} onChange={(e) => { resetPaging(); setQ(e.target.value); }} placeholder="Özet, eylem, e-posta veya varlık ID ara…" aria-label="Denetim izinde ara" data-testid="input-audit-search" />
+            <input value={q} onChange={(e) => { resetPaging(); setQ(e.target.value); }} placeholder="Özet, eylem, e-posta veya varlık no ara…" aria-label="Denetim izinde ara" data-testid="input-audit-search" />
           </label>
           <input type="date" aria-label="Denetim başlangıç tarihi" value={baslangic} onChange={(e) => { resetPaging(); setBaslangic(e.target.value); }} data-testid="input-audit-from" style={{ height: 30, padding: '0 8px', border: '1px solid var(--well-border)', background: 'var(--well)', color: 'var(--ink)', fontSize: 12 }} />
           <input type="date" aria-label="Denetim bitiş tarihi" value={bitis} onChange={(e) => { resetPaging(); setBitis(e.target.value); }} data-testid="input-audit-to" style={{ height: 30, padding: '0 8px', border: '1px solid var(--well-border)', background: 'var(--well)', color: 'var(--ink)', fontSize: 12 }} />
@@ -131,9 +162,9 @@ export default function SettingsAuditTrailSection() {
               {rows.map((r) => (
                 <tr key={r.denetim_id} data-testid="audit-trail-row">
                   <td className="c-mono">{fmtStamp(r.olusturma_tarihi)}</td>
-                  <td><span className="dx-cell-id"><b>{r.kullanici_ad_soyad || r.kullanici_eposta || 'Sistem'}</b><small>{r.kullanici_eposta || '—'} · {r.kullanici_rol || 'SYSTEM'}</small></span></td>
-                  <td><Tag tone="amb">{r.eylem}</Tag></td>
-                  <td className="c-mono">{r.varlik_tipi}{r.varlik_id != null ? ` #${r.varlik_id}` : ''}</td>
+                  <td><span className="dx-cell-id"><b>{r.kullanici_ad_soyad || r.kullanici_eposta || 'Sistem'}</b><small>{r.kullanici_eposta || '—'} · {AUDIT_ROLE_LABEL[r.kullanici_rol] || r.kullanici_rol || 'Sistem'}</small></span></td>
+                  <td><Tag tone="amb">{formatAction(r.eylem)}</Tag></td>
+                  <td className="c-mono">{formatEntity(r.varlik_tipi)}{r.varlik_id != null ? ` #${r.varlik_id}` : ''}</td>
                   <td className="c-wrap" title={r.ozet}>{r.ozet}</td>
                 </tr>
               ))}

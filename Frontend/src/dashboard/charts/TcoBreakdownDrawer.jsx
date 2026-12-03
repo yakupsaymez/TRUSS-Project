@@ -90,7 +90,7 @@ export default function TcoBreakdownDrawer({
       >
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">GET /api/raporlar/arac-maliyet · SQL NUMERIC AYRI HAVUZ</span>
+            <span className="dx-code">ARAÇ BAZLI MALİYET RAPORU · AYRI BİRİM HAVUZU</span>
             <button type="button" className="dx-iconbtn" onClick={onClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">

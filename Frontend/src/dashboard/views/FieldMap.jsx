@@ -160,7 +160,7 @@ export default function FieldMap() {
       <Drawer open={orphanDrawer} onClose={() => setOrphanDrawer(false)} label="Koordinatsız araçlar">
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">COORD GUARD · (0,0) · null · ARALIK_DISI</span>
+            <span className="dx-code">KONUM DOĞRULAMA KALKANI · GEÇERSİZ VEYA EKSİK KOORDİNAT</span>
             <button type="button" className="dx-iconbtn" onClick={() => setOrphanDrawer(false)} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title"><h2>Koordinatsız Araçlar ({orphans.length})</h2></div>

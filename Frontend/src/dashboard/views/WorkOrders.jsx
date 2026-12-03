@@ -144,7 +144,7 @@ export default function WorkOrders() {
         <Panel
           code="WO.01"
           title="Emir Kuyruğu"
-          sub={`GET /api/is-emirleri · Gösterilen ${nf(rows.length)} / Toplam ${nf(tab === 'TUMU' && prio === 'ALL' && cat === 'ALL' && !f ? totalServer : Math.max(rows.length, rows.length + (hasMoreServer ? totalServer - list.length : 0)))}`}
+          sub={`Aktif ve geçmiş iş emirleri · Gösterilen ${nf(rows.length)} / Toplam ${nf(tab === 'TUMU' && prio === 'ALL' && cat === 'ALL' && !f ? totalServer : Math.max(rows.length, rows.length + (hasMoreServer ? totalServer - list.length : 0)))}`}
           bodyClass="dx-pb--flush"
           actions={
             <div className="dx-ph__a">

@@ -42,12 +42,18 @@ export default function Team() {
           meta={<span>AKTİF ZİMMET <b>{myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'BOŞTA'}</b></span>}
         />
         <Forbidden perm="ekip.oku">
-          DRIVER rolü organizasyon ekip listesini göremez (`/api/admin/users` çağrılmaz). Aktif oturum: {me ? `${me.ad} (${me.eposta})` : '—'} · Zimmetli varlık:{' '}
+          Sürücü / Operatör rolü organizasyon ekip listesini görüntüleyemez. Aktif oturum: {me ? `${me.ad} (${me.eposta})` : '—'} · Zimmetli varlık:{' '}
           {myAssets.length ? myAssets.map((a) => a.kod).join(', ') : 'Atanmadı'}.
         </Forbidden>
       </div>
     );
   }
+
+  const ROLE_LABEL = {
+    SYSTEM_ADMIN: 'Sistem Yöneticisi',
+    FLEET_MANAGER: 'Filo Yöneticisi',
+    DRIVER: 'Sürücü / Operatör',
+  };
 
   const patch = async (u, p) => {
     if (inFlightRef.current.has(u.id)) return;
@@ -80,7 +86,7 @@ export default function Team() {
         meta={
           <>
             <span>KULLANICI <b>{ekip.length}</b></span>
-            <span>AKTİF SYSTEM_ADMIN <b className={admins <= 1 ? 'is-sig' : ''}>{admins}</b></span>
+            <span>AKTİF SİSTEM YÖNETİCİSİ <b className={admins <= 1 ? 'is-sig' : ''}>{admins}</b></span>
             <span>DONDURULMUŞ <b>{frozen}</b></span>
             <span>MOD <b>{admin ? 'YÖNETİM' : 'SALT-OKUNUR'}</b></span>
           </>
@@ -89,7 +95,7 @@ export default function Team() {
       <Panel
         code="TEAM.01"
         title="Hesaplar"
-        sub="POST /api/admin/users · PUT role / permissions / password · PATCH status · token_version++"
+        sub="Kurumsal kullanıcı hesapları, rol atamaları, modül izinleri ve oturum güvenliği"
         bodyClass="dx-pb--flush"
         actions={
           admin ? (
@@ -99,7 +105,7 @@ export default function Team() {
           ) : null
         }
       >
-        {!admin && <p className="dx-lockline">ekip.yonet yetkisi kapalı · tablo salt-okunur modda</p>}
+        {!admin && <p className="dx-lockline">Ekip yönetim yetkisi kapalı · tablo salt-okunur modda</p>}
         <div className="dx-tablewrap">
           <table className="dx-table">
             <thead>
@@ -107,8 +113,8 @@ export default function Team() {
                 <th>Kullanıcı</th>
                 <th>Rol</th>
                 <th>Yetkiler (6)</th>
-                <th>aktif_mi</th>
-                <th className="c-num c-h1">token_v</th>
+                <th>Hesap Durumu</th>
+                <th className="c-num c-h1">Oturum Sürümü</th>
                 <th className="c-h2">Kayıt tarihi</th>
                 <th className="c-act"><span className="dx-sr">Eylem</span></th>
               </tr>
@@ -140,11 +146,11 @@ export default function Team() {
                         <label className="dx-select dx-select--xs">
                           <span className="dx-sr">{u.ad} rolü</span>
                           <select value={u.rol} disabled={rowBusy || isAnon} onChange={(e) => patch(u, { rol: e.target.value })}>
-                            {assignableRoles.map((r) => <option key={r} value={r}>{r}</option>)}
+                            {assignableRoles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] || r}</option>)}
                           </select>
                         </label>
                       ) : (
-                        <Tag tone={roleTone[u.rol]}>{u.rol}</Tag>
+                        <Tag tone={roleTone[u.rol]}>{ROLE_LABEL[u.rol] || u.rol}</Tag>
                       )}
                       {last && <small className="dx-sub is-sig">409 LAST_SYSTEM_ADMIN korumalı</small>}
                     </td>
@@ -195,19 +201,19 @@ export default function Team() {
           </table>
         </div>
       </Panel>
-      <Panel code="TEAM.02" title="Yetki Matrisi" sub="Rol → izin · finans rolden bağımsız bayraktır (hasFinanceAccess)" bodyClass="dx-pb--flush">
+      <Panel code="TEAM.02" title="Yetki Matrisi" sub="Rol bazlı erişim matrisi · Finans erişimi rolden bağımsız yetki bayrağıdır" bodyClass="dx-pb--flush">
         <div className="dx-tablewrap">
           <table className="dx-table dx-matrix">
             <thead>
               <tr>
                 <th>İzin</th>
-                {ROLES.map((r) => <th key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>{r.etiket}</th>)}
+                {ROLES.map((r) => <th key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>{ROLE_LABEL[r.rol] || r.etiket}</th>)}
               </tr>
             </thead>
             <tbody>
               {PERM_CATALOG.map(([p, l]) => (
                 <tr key={p}>
-                  <td><span className="dx-cell-id"><b>{l}</b><small className="c-mono">{p}</small></span></td>
+                  <td><span className="dx-cell-id"><b>{l}</b></span></td>
                   {ROLES.map((r) => (
                     <td key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}>
                       <i className={`dx-perm ${mark(r.rol, p) ? 'is-yes' : ''}`}>{mark(r.rol, p) ? '■' : '·'}</i>
@@ -216,7 +222,7 @@ export default function Team() {
                 </tr>
               ))}
               <tr>
-                <td><span className="dx-cell-id"><b>Maliyet alanları (TL)</b><small className="c-mono">hasFinanceAccess</small></span></td>
+                <td><span className="dx-cell-id"><b>Maliyet alanları (TL)</b><small>Finansal görünürlük yetkisi</small></span></td>
                 {ROLES.map((r) => <td key={r.rol} className={`c-ctr ${role.rol === r.rol ? 'is-on' : ''}`}><i className="dx-perm is-flag">BAYRAK</i></td>)}
               </tr>
             </tbody>
