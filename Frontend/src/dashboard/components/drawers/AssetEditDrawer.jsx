@@ -172,7 +172,7 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`Varlık düzenle ${asset.kod}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">VARLIK & YASAL VADE DÜZENLE · PUT /api/araclar/{asset.arac_id}</span>
+            <span className="dx-code">VARLIK &amp; YASAL VADE DÜZENLEME · KAYIT #{asset.arac_id}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Düzenleme çekmecesini kapat">
               ×
             </button>

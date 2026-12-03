@@ -6,17 +6,14 @@ import { Tag } from '../../shell/ui.jsx';
 import { downloadVehicleIsgHtml, fetchVehicleIsgDossier } from '../drawers/custodyIsgClient.js';
 
 const VERDICT_META = {
-  SAHA_GIRIS_UYGUN: { tone: 'ok', label: 'SAHA GİRİŞİNE UYGUN' },
-  SARTLI_UYARI: { tone: 'amb', label: 'ŞARTLI UYARI' },
-  SAHA_GIRIS_ENGELLI: { tone: 'sig', label: 'SAHA GİRİŞİ ENGELLİ' },
+  SAHA_GIRIS_UYGUN: { tone: 'ok', label: 'Saha Girişine Uygun' },
+  SARTLI_UYARI: { tone: 'amb', label: 'Şartlı Uyarı' },
+  SAHA_GIRIS_ENGELLI: { tone: 'sig', label: 'Saha Girişi Engelli' },
 };
 
-const DATE_TONE = {
-  GECERLI: 'ok',
-  YAKLASIYOR_30G: 'amb',
-  SURESI_DOLMUS: 'sig',
-  TANIMSIZ: 'mute',
-};
+const DATE_TONE = { GECERLI: 'ok', YAKLASIYOR_30G: 'amb', SURESI_DOLMUS: 'sig', TANIMSIZ: 'mute' };
+const DATE_TEXT = { GECERLI: 'Geçerli', YAKLASIYOR_30G: 'Yaklaşıyor (≤30g)', SURESI_DOLMUS: 'Süresi Dolmuş', TANIMSIZ: 'Tanımsız' };
+const INSP_TEXT = { TEMIZ: 'TEMİZ', SAGLAM: 'SAĞLAM', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK', TESLIM_ALMA: 'Teslim Alma', TESLIM_ETME: 'Teslim Etme' };
 
 const DATE_ROWS = [
   ['muayene', 'Zorunlu Araç Muayenesi'],
@@ -80,12 +77,12 @@ export default function IsgComplianceDrawer({ asset, open, onClose }) {
       toast(errObj);
     } finally {
       setDlBusy(false);
-    }
+    };
   };
 
   if (!open || typeof document === 'undefined') return null;
   const host = document.querySelector('.dx.db-shell') || document.body;
-  const vm = VERDICT_META[dossier?.gateVerdict] || { tone: 'mute', label: 'YÜKLENİYOR…' };
+  const vm = VERDICT_META[dossier?.gateVerdict] || { tone: 'mute', label: 'Yükleniyor…' };
 
   return createPortal(
     <div className="dx-drawer is-open" style={{ zIndex: 60 }} data-testid="drawer-isg-compliance">
@@ -100,12 +97,12 @@ export default function IsgComplianceDrawer({ asset, open, onClose }) {
       >
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">GET /api/araclar/{aracNumId}/isg-dosyasi · ŞANTİYE KAPI KONTROLÜ</span>
+            <span className="dx-code">ŞANTİYE İSG &amp; KAPI UYGUNLUK KONTROLÜ</span>
             <button type="button" className="dx-iconbtn" onClick={safeClose} aria-label="İSG çekmecesini kapat">×</button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 0' }}>
             <strong style={{ fontSize: 18, letterSpacing: '0.02em' }}>{asset?.kod} · İSG UYGUNLUK DOSYASI</strong>
-            <Tag tone={vm.tone} data-testid="isg-gate-verdict">{dossier?.gateVerdict || vm.label}</Tag>
+            <Tag tone={vm.tone} data-testid="isg-gate-verdict">{vm.label}</Tag>
             <button
               type="button"
               className="dx-btn dx-btn--xs dx-btn--solid"
@@ -144,7 +141,7 @@ export default function IsgComplianceDrawer({ asset, open, onClose }) {
 
               <dl className="dx-facts dx-facts--3">
                 <div><dt>Aktif Zimmet</dt><dd>{dossier.activeCustody ? dossier.activeCustody.driverName : 'Havuzda'}</dd></div>
-                <div><dt>Son 8-Madde Muayene</dt><dd>{dossier.lastInspection ? `${dossier.lastInspection.muayeneTarihi} · ${dossier.lastInspection.genelSonuc}` : 'Kayıt yok'}</dd></div>
+                <div><dt>Son 8-Madde Muayene</dt><dd>{dossier.lastInspection ? `${dossier.lastInspection.muayeneTarihi} · ${INSP_TEXT[dossier.lastInspection.genelSonuc] || dossier.lastInspection.genelSonuc}` : 'Kayıt yok'}</dd></div>
                 <div><dt>Belge Kasası Kanıtı</dt><dd data-testid="isg-vault-count">{dossier.vaultSummary.totalCount} aktif belge</dd></div>
               </dl>
 
@@ -161,7 +158,7 @@ export default function IsgComplianceDrawer({ asset, open, onClose }) {
                           <td><b>{label}</b></td>
                           <td>{d.date || '—'}</td>
                           <td>{d.daysRemaining === null ? '—' : `${d.daysRemaining} g`}</td>
-                          <td><Tag tone={DATE_TONE[d.status] || 'mute'}>{d.status}</Tag></td>
+                          <td><Tag tone={DATE_TONE[d.status] || 'mute'}>{DATE_TEXT[d.status] || d.status}</Tag></td>
                         </tr>
                       );
                     })}

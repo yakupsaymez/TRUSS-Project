@@ -208,7 +208,8 @@ export async function reviewFuelAnomalyLive(anomaliId, { durum, inceleme_notu })
       { silent403: true }
     );
     emitDataChanged(DATA_SCOPES.FUEL_ANOMALY);
-    return okOut(200, 'ANOMALI_KARARI_KAYDEDILDI', `Anomali durumu "${durum.toUpperCase()}" olarak kaydedildi.`, { anomali: data?.anomali });
+    const durumLabel = { incelendi: 'İNCELENDİ', yoksayildi: 'YOKSAYILDI', acik: 'AÇIK' }[durum] || String(durum || '').toLocaleUpperCase('tr-TR');
+    return okOut(200, 'ANOMALI_KARARI_KAYDEDILDI', `Anomali durumu "${durumLabel}" olarak kaydedildi.`, { anomali: data?.anomali });
   } catch (err) {
     return errOut(err, 'ANOMALY_REVIEW_FAILED');
   }

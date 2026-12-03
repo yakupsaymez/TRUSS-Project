@@ -97,12 +97,12 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`Yakıt anomalisi incele ${anomaly.plaka}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">PATCH /api/yakitlar/anomaliler/{anomaliId} · DENETİM İZİ ZORUNLU</span>
+            <span className="dx-code">YAKIT ANOMALİSİ DENETİM KARARI · KAYIT #{anomaliId}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{anomaly.plaka} · ANOMALİ KARARI</h2>
-            <Tag tone={anomaly.durum === 'acik' ? 'sig' : 'mute'}>{(anomaly.durum || 'acik').toUpperCase()}</Tag>
+            <Tag tone={anomaly.durum === 'acik' ? 'sig' : 'mute'}>{{ acik: 'AÇIK', incelendi: 'İNCELENDİ', yoksayildi: 'YOKSAYILDI' }[anomaly.durum] || 'AÇIK'}</Tag>
           </div>
           <p className="dx-dos__sub">{RULE_LABELS[anomaly.tip] || anomaly.tip} · {fmtDate(anomaly.yakit_tarih)}</p>
         </header>
@@ -132,13 +132,13 @@ export default function AnomalyReviewDrawer({ anomaly, open, onClose, onSaved })
           </dl>
           {anomaly.aciklama && <p className="dx-note">{anomaly.aciklama}</p>}
 
-          <Field label="Denetim kararı (durum)">
+          <Field label="Denetim Kararı">
             <div data-testid="seg-anomaly-decision">
               <Seg label="Denetim kararı" value={durum} onChange={(v) => { dirtyRef.current = true; setDurum(v); }} options={options} />
             </div>
           </Field>
 
-          <Field label="İnceleme notu (inceleme_notu · maks 500 karakter)">
+          <Field label="İnceleme Notu (Maks. 500 karakter)">
             <textarea
               rows={3}
               maxLength={500}

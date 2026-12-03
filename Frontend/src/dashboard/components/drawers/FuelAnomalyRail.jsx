@@ -91,7 +91,7 @@ export default function FuelAnomalyRail({ assets, fills, mode, hot, setHot }) {
           )}
         </div>
         <b className={openCount ? 'is-sig' : ''}>{String(openCount).padStart(2, '0')}</b>
-        <small>durum = acik · Gösterilen {Math.min(visibleLimit, visibleItems.length)} / Toplam {visibleItems.length}</small>
+        <small>Açık kayıtlar · Gösterilen {Math.min(visibleLimit, visibleItems.length)} / Toplam {visibleItems.length}</small>
       </header>
       <div data-testid="seg-anomaly-filter">
         <Seg label="Anomali durum filtresi" value={durumFilter} onChange={(v) => { setDurumFilter(v); setVisibleLimit(16); }} options={STATUS_TABS} />

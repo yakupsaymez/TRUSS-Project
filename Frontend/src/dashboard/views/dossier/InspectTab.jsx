@@ -75,10 +75,15 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
     if (res.ok && res.data?.erisim_url) setSignedUrls((prev) => ({ ...prev, [belgeId]: res.data.erisim_url }));
   };
 
+  const tipLabel = (t) => (t === 'TESLIM_ALMA' || t === 'TESLIM' ? 'Teslim Alma' : t === 'TESLIM_ETME' || t === 'IADE' ? 'Teslim Etme' : t);
+  const sonucLabel = (s) => ({ TEMIZ: 'TEMİZ', SAGLAM: 'SAĞLAM', KUSURLU: 'KUSURLU', KRITIK: 'KRİTİK', OK: 'SAĞLAM' }[s] || s);
+  const woDurumLabel = (s) => ({ acik: 'AÇIK', onay_bekliyor: 'ONAY BEKLİYOR', serviste: 'SERVİSTE', tamamlandi: 'TAMAMLANDI', iptal: 'İPTAL' }[String(s || 'acik').toLowerCase()] || 'AÇIK');
+  const woOncelikLabel = (s) => ({ dusuk: 'DÜŞÜK', normal: 'NORMAL', yuksek: 'YÜKSEK', kritik: 'KRİTİK' }[String(s || 'yuksek').toLowerCase()] || 'YÜKSEK');
+
   return (
     <div className="dx-stack" data-testid="dossier-inspect-tab">
       <div className="dx-tools">
-        <span className="dx-code">OZALİT: {isMachine ? 'MACH (SMH İŞ MAKİNESİ)' : 'CAR (KM ŞASİ)'} · TUTANAK: Gösterilen {Math.min(visibleLimit, inspections.length)} / Toplam {inspections.length}</span>
+        <span className="dx-code">OZALİT: {isMachine ? 'İŞ MAKİNESİ (SMH)' : 'ARAÇ ŞASİSİ (KM)'} · TUTANAK: Gösterilen {Math.min(visibleLimit, inspections.length)} / Toplam {inspections.length}</span>
         {canWrite && (
           <button type="button" className="dx-btn dx-btn--xs dx-btn--solid" style={{ marginLeft: 'auto' }} onClick={() => setDrawerOpen(true)} data-testid="btn-open-inspection-drawer">
             + YENİ MUAYENE TUTANAĞI
@@ -90,7 +95,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
         <div className="dx-insp__tabs" role="tablist" aria-label="Muayene tutanakları">
           {inspections.slice().reverse().slice(0, visibleLimit).map((m) => (
             <button key={m.id} type="button" role="tab" aria-selected={activeIns?.id === m.id} className={activeIns?.id === m.id ? 'is-on' : ''} onClick={() => setSelId(m.id)} data-testid={`inspect-tab-${m.muayene_id}`}>
-              <b>{m.muayene_tipi === 'TESLIM_ALMA' ? 'TESLİM ALMA' : 'TESLİM ETME'}</b>
+              <b>{tipLabel(m.muayene_tipi)}</b>
               <span>{m.id} · {fmtDate(m.tarih)}</span>
               <small>{m.kusurlar.length} kusur · {Math.max(m.foto_sayisi, m.belgeler.length)} fotoğraf</small>
             </button>
@@ -113,12 +118,12 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
           ) : (
             <>
               <dl className="dx-facts dx-facts--2">
-                <div><dt>Sürücü · Tür</dt><dd>{activeIns.surucu} · <i>{activeIns.muayene_tipi}</i></dd></div>
+                <div><dt>Sürücü · Tür</dt><dd>{activeIns.surucu} · <i>{tipLabel(activeIns.muayene_tipi)}</i></dd></div>
                 <div>
                   <dt>Sayaç · Genel Sonuç</dt>
                   <dd className="mono-s">
                     {activeIns.sayac_degeri != null ? `${nf(activeIns.sayac_degeri, a.sayac_turu === 'SMH' ? 1 : 0)} ${a.sayac_turu}` : '—'} ·{' '}
-                    <Tag tone={activeIns.genel_sonuc === 'KRITIK' ? 'sig' : activeIns.genel_sonuc === 'KUSURLU' ? 'amb' : 'ok'}>{activeIns.genel_sonuc}</Tag>
+                    <Tag tone={activeIns.genel_sonuc === 'KRITIK' ? 'sig' : activeIns.genel_sonuc === 'KUSURLU' ? 'amb' : 'ok'}>{sonucLabel(activeIns.genel_sonuc)}</Tag>
                   </dd>
                 </div>
               </dl>
@@ -126,7 +131,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
               {activeIns.olusmus_is_emri_id && (
                 <div className="dx-verdict is-err" data-testid="inspect-linked-wo">
                   <b>ATOMİK KUSUR İŞ EMRİ · İE-{activeIns.olusmus_is_emri_id}</b>{' '}
-                  ({(activeIns.is_emri_durum || 'acik').toUpperCase()} · {(activeIns.is_emri_oncelik || 'yuksek').toUpperCase()}){' '}
+                  ({woDurumLabel(activeIns.is_emri_durum)} · {woOncelikLabel(activeIns.is_emri_oncelik)}){' '}
                   <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => { closeVehicle?.(); go('is-emirleri'); }}>İŞ EMRİNE GİT →</button>
                 </div>
               )}
@@ -138,9 +143,9 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
                   return (
                     <li key={item.col}>
                       <i className={`dx-num ${st === 'KRITIK' ? 'is-sig' : st === 'KUSURLU' ? 'is-amb' : ''}`}>{item.no}</i>
-                      <span><b>{label}</b><small>{item.col} · {STATE_TEXT[st]}</small></span>
+                      <span><b>{label}</b><small>{STATE_TEXT[st]}</small></span>
                       {st !== 'OK' && !activeIns.olusmus_is_emri_id && canOpenWo ? (
-                        <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => compose({ arac_id: a.id, baslik: `${label} kusuru (${activeIns.id})`, kategori: 'MUAYENE_KUSURU', oncelik: st === 'KRITIK' ? 'KRITIK' : 'YUKSEK', aciklama: activeIns.notlar || `${label}: ${st}` })}>İŞ EMRİ →</button>
+                        <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => compose({ arac_id: a.id, baslik: `${label} kusuru (${activeIns.id})`, kategori: 'MUAYENE_KUSURU', oncelik: st === 'KRITIK' ? 'KRITIK' : 'YUKSEK', aciklama: activeIns.notlar || `${label}: ${STATE_TEXT[st]}` })}>İŞ EMRİ →</button>
                       ) : (
                         <Tag tone={STATE_TONE[st]}>{STATE_TEXT[st]}</Tag>
                       )}
@@ -152,7 +157,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
               {activeIns.notlar && <p className="dx-note">{activeIns.notlar}</p>}
 
               <section className="dx-sub" data-testid="inspect-vault-photos">
-                <h3 className="dx-h3"><span>SAHA FOTOĞRAFLARI</span> belge_kasasi (varlik_tipi = zimmet · /erisim)</h3>
+                <h3 className="dx-h3"><span>SAHA FOTOĞRAFLARI</span> İmzalı zimmet görselleri</h3>
                 {photos.length > 0 ? (
                   <ul className="dx-vault">
                     {photos.map((doc) => {
@@ -161,7 +166,7 @@ export default function InspectTab({ a, vaultDocs = null, onHistorySaved = null 
                         <li key={doc.belge_id} data-testid="inspect-photo-row">
                           <span className="dx-vault__t">
                             <b>{doc.orijinal_ad}</b>
-                            <small>/api/belgeler/{doc.belge_id}/erisim · {Math.max(1, Math.round(Number(doc.boyut_bayt || 0) / 1024))} KB</small>
+                            <small>Belge #{doc.belge_id} · {Math.max(1, Math.round(Number(doc.boyut_bayt || 0) / 1024))} KB</small>
                           </span>
                           <span className="dx-vault__d">
                             {url && <a href={url} target="_blank" rel="noopener noreferrer" className="dx-btn dx-btn--xs dx-btn--solid" data-testid="link-inspect-photo-erisim">ÖNİZLE / AÇ ↗</a>}

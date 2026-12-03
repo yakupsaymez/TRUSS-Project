@@ -50,6 +50,7 @@ export default function CustodyLookupDrawer({ open, onClose }) {
 
   if (!open || typeof document === 'undefined') return null;
   const host = document.querySelector('.dx.db-shell') || document.body;
+  const statusLabel = { MATCHED: 'Eşleşti', UNASSIGNED_AT_TIMESTAMP: 'Zimmet Boşluğu', VEHICLE_NOT_FOUND: 'Araç Bulunamadı', INVALID_TIMESTAMP: 'Geçersiz Tarih/Saat', INVALID_PLATE: 'Geçersiz Plaka' };
 
   return createPortal(
     <div className="dx-drawer is-open" style={{ zIndex: 60 }} data-testid="drawer-custody-lookup">
@@ -57,7 +58,7 @@ export default function CustodyLookupDrawer({ open, onClose }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="Trafik Cezası ve HGS Tarih-Saat Şoför Zimmet Sorgulayıcı" tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">POST /api/raporlar/zimmet-sorgu · EUROPE/ISTANBUL ZİMMET EŞLEŞTİRİCİ</span>
+            <span className="dx-code">TARİH VE SAAT BAZLI ZİMMET EŞLEŞTİRİCİ (TRT)</span>
             <button type="button" className="dx-iconbtn" onClick={safeClose} aria-label="Sorgu çekmecesini kapat">×</button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 0' }}>
@@ -145,7 +146,7 @@ export default function CustodyLookupDrawer({ open, onClose }) {
                     <tr key={`${r.rowNo}-${idx}`}>
                       <td><b>{r.plaka || r.plakaInput || '—'}</b></td>
                       <td>{r.violationDisplayTr || r.violationTimestamp || '—'}</td>
-                      <td><Tag tone={STATUS_TONE[r.matchStatus] || 'mute'}>{r.matchStatus}</Tag></td>
+                      <td><Tag tone={STATUS_TONE[r.matchStatus] || 'mute'}>{statusLabel[r.matchStatus] || r.matchStatus}</Tag></td>
                       <td>
                         {r.matchStatus === 'MATCHED' ? <b>{r.driverName}</b> : r.matchStatus === 'UNASSIGNED_AT_TIMESTAMP' ? (
                           <small className="dx-dim">

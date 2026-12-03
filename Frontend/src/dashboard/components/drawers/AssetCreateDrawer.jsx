@@ -149,7 +149,7 @@ export default function AssetCreateDrawer({ open, onClose, onCreated }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="Yeni varlık oluştur" tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">YENİ VARLIK KAYDI · POST /api/araclar/ekle</span>
+            <span className="dx-code">YENİ VARLIK KAYDI · KURUMSAL ENVANTER</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">
               ×
             </button>

@@ -6,6 +6,7 @@ import { Panel, Field, Tag } from '../../shell/ui.jsx';
 import { resetLiveStore } from '../../data/store.js';
 
 const CONFIRM_PHRASE = 'HESABIMI SIL';
+const isValidConfirmPhrase = (val) => String(val || '').trim().replace(/İ/g, 'I').toUpperCase() === CONFIRM_PHRASE;
 
 export default function SettingsKvkkDeleteCard() {
   const { navigate, toast } = useDash();
@@ -14,7 +15,7 @@ export default function SettingsKvkkDeleteCard() {
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
 
-  const canSubmit = password.length > 0 && phrase.trim() === CONFIRM_PHRASE && !busy;
+  const canSubmit = password.length > 0 && isValidConfirmPhrase(phrase) && !busy;
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -23,7 +24,7 @@ export default function SettingsKvkkDeleteCard() {
     setBanner(null);
     try {
       await api.delete('/users/settings/account', {
-        data: { mevcut_sifre: password, onay_metni: phrase.trim() },
+        data: { mevcut_sifre: password, onay_metni: CONFIRM_PHRASE },
         silent403: true,
       });
       useAuthStore.getState().clearLocalSession();
@@ -48,16 +49,15 @@ export default function SettingsKvkkDeleteCard() {
       <Panel
         code="SET.08"
         title="KVKK Hesap Kapatma & Anonimleştirme"
-        sub="DELETE /api/users/settings/account · Çift onaylı (Parola + HESABIMI SIL) kalıcı hesap kapatma"
+        sub="Parola ve onay ifadesiyle çift doğrulamalı kalıcı hesap kapatma"
         actions={<Tag tone="sig">TEHLİKELİ BÖLGE · KVKK 6698</Tag>}
       >
         <div className="dx-panel fig" style={{ marginBottom: 12 }}>
           <div className="dx-pb">
             <p className="dx-verdict">
               <b>6698 KVKK md. 7 &amp; VUK Saklama Dengesi:</b> Hesabınız kapatıldığında kişisel kimlik verileriniz
-              (<code>ad_soyad</code>, <code>email</code>, <code>telefon</code>, <code>yetkiler</code>) atomik olarak
-              anonimleştirilir (<code>deleted.&lt;id&gt;@anon.truss.local</code>) ve tüm aktif JWT oturumlarınız anında
-              iptal edilir (<code>token_version++</code>); kurumsal filo, yakıt/bakım fatura ve zimmet tutanak kayıtları
+              (ad soyad, e-posta, telefon ve yetki tanımları) atomik olarak anonim kimliğe dönüştürülür ve tüm aktif
+              oturumlarınız anında sonlandırılır; kurumsal filo, yakıt/bakım fatura ve zimmet tutanak kayıtları
               yasal saklama süresi boyunca korunur.
             </p>
           </div>
@@ -74,7 +74,7 @@ export default function SettingsKvkkDeleteCard() {
         )}
 
         <form className="dx-woform" onSubmit={onSubmit} noValidate>
-          <Field label="mevcut_sifre (doğrulama zorunlu)">
+          <Field label="Mevcut Parola (Doğrulama Zorunlu)">
             <input
               type="password"
               autoComplete="current-password"
@@ -85,14 +85,14 @@ export default function SettingsKvkkDeleteCard() {
               data-testid="input-kvkk-password"
             />
           </Field>
-          <Field label='onay_metni (birebir "HESABIMI SIL" yazın)'>
+          <Field label='Onay İfadesi ("HESABIMI SİL" yazın)'>
             <input
               type="text"
               autoComplete="off"
               disabled={busy}
               value={phrase}
               onChange={(e) => setPhrase(e.target.value)}
-              placeholder="HESABIMI SIL"
+              placeholder="HESABIMI SİL"
               data-testid="input-kvkk-confirm-phrase"
             />
           </Field>

@@ -212,7 +212,7 @@ function ZimmetRow({ a, busy, runExclusive }) {
 
   return (
     <form className="dx-assign" onSubmit={submit}>
-      <span className="dx-code">ZİMMET DEVRİ · POST /api/admin/assign</span>
+      <span className="dx-code">AKTİF SÜRÜCÜ ZİMMET DEVRİ</span>
       <label className="dx-select">
         <span className="dx-sr">Yeni zimmet sürücüsü</span>
         <select value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} aria-label="Yeni zimmet sürücüsü">

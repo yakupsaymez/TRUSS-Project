@@ -48,10 +48,10 @@ export default function VaultAssetUploader({ aracNumId, plaka, onUploaded }) {
   return (
     <section className="dx-sub" data-testid="vault-vehicle-uploader">
       <h3 className="dx-h3">
-        <span>ARAÇ BELGESİ</span> Doğrudan varlık kasası · varlik_tipi = arac · {plaka}
+        <span>ARAÇ BELGESİ</span> Doğrudan varlık kasası · {plaka}
       </h3>
       <div className="dx-mform">
-        <Field label="belge_etiketi">
+        <Field label="Belge Etiketi">
           <select
             value={docTag}
             disabled={busy}
@@ -66,8 +66,8 @@ export default function VaultAssetUploader({ aracNumId, plaka, onUploaded }) {
             ))}
           </select>
         </Field>
-        <Field label="kapsam">
-          <input value={`ARAC #${aracNumId} · PDF / JPG / PNG / WEBP`} readOnly />
+        <Field label="Kapsam">
+          <input value={`ARAÇ #${aracNumId} · PDF / JPG / PNG / WEBP`} readOnly />
         </Field>
         <label
           className={`dx-btn dx-btn--solid dx-file ${busy ? 'is-dis' : ''}`}

@@ -134,7 +134,7 @@ export default function SettingsNotifMatrix() {
     <Panel
       code="SET.03B"
       title="Bildirim Tercih Matrisi (7 Kategori)"
-      sub="GET · PUT /api/users/settings/notifications · kategori bazlı canlı uyarı matrisi"
+      sub="Kategori bazlı kurumsal e-posta ve uyarı tercihleri"
       actions={(
         <span className="dx-chips" style={{ alignItems: 'center' }}>
           {!smsGatewayReady && (
@@ -165,7 +165,7 @@ export default function SettingsNotifMatrix() {
                   <b>{title}</b>
                   <small style={{ display: 'block', color: 'var(--ink-3)', fontSize: 11 }}>{desc}</small>
                 </div>
-                <code>{key}</code>
+                <Tag tone={isOn ? 'ok' : 'mute'}>{isOn ? 'E-POSTA AÇIK' : 'KAPALI'}</Tag>
                 <button
                   type="button"
                   role="switch"

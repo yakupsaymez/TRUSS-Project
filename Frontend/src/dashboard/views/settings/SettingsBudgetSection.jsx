@@ -109,7 +109,7 @@ export default function SettingsBudgetSection() {
     <Panel
       code="SET.06"
       title="Kurumsal Filo Bütçesi"
-      sub="GET · PUT /api/raporlar/butce · SQL NUMERIC cari ay takibi · BUTCE_GUNCELLENDI denetim izi"
+      sub="Aylık yakıt ve bakım bütçe limitleri · cari ay harcama takibi ve denetim izi"
       actions={<Tag tone={remaining < 0 && previewTotal > 0 ? 'sig' : 'ok'}>DOLULUK %{nf(pct, 1)}</Tag>}
     >
       {banner && (
@@ -122,15 +122,15 @@ export default function SettingsBudgetSection() {
         </div>
       )}
       <dl className="dx-kunye">
-        <div><dt>toplam_aylik_butce</dt><dd data-testid="org-budget-total-preview"><Money v={previewTotal} /></dd></div>
-        <div><dt>cari_ay_gerceklesen ({mtd.ay || 'UTC+3'})</dt><dd><Money v={spent} /></dd></div>
-        <div><dt>kalan_butce</dt><dd><span style={remaining < 0 && previewTotal > 0 ? { color: 'var(--sig)', fontWeight: 700 } : undefined}><Money v={remaining} /></span></dd></div>
+        <div><dt>Toplam Aylık Bütçe</dt><dd data-testid="org-budget-total-preview"><Money v={previewTotal} /></dd></div>
+        <div><dt>Cari Ay Gerçekleşen ({mtd.ay || 'UTC+3'})</dt><dd><Money v={spent} /></dd></div>
+        <div><dt>Kalan Bütçe</dt><dd><span style={remaining < 0 && previewTotal > 0 ? { color: 'var(--sig)', fontWeight: 700 } : undefined}><Money v={remaining} /></span></dd></div>
       </dl>
       <form className="dx-woform" onSubmit={onSave} noValidate data-testid="form-org-budget" data-loaded={loaded ? '1' : '0'}>
-        <Field label="aylik_yakit_butcesi (₺)">
+        <Field label="Aylık Yakıt Bütçesi (₺)">
           <input name="aylik_yakit_butcesi" inputMode="decimal" disabled={busy} value={yakitInput} onChange={(e) => { dirtyRef.current = true; setYakitInput(e.target.value); }} data-testid="input-org-monthly-budget" />
         </Field>
-        <Field label="aylik_bakim_butcesi (₺)">
+        <Field label="Aylık Bakım Bütçesi (₺)">
           <input name="aylik_bakim_butcesi" inputMode="decimal" disabled={busy} value={bakimInput} onChange={(e) => { dirtyRef.current = true; setBakimInput(e.target.value); }} data-testid="input-org-maint-budget" />
         </Field>
         <div className="dx-woform__a is-span">
