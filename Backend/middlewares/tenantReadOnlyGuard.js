@@ -18,6 +18,7 @@ const ALLOWED_MUTATION_PATHS = new Set([
   '/api/users/step-up/verify',
   '/api/geri-bildirim/gelistirici',
   '/api/raporlar/zimmet-sorgu',
+  '/api/raporlar/efatura-mutabakat',
   '/api/araclar/toplu-onizleme',
   '/api/yakitlar/toplu-onizleme',
   '/api/bakimlar/toplu-onizleme',
