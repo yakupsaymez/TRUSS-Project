@@ -15,6 +15,8 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
   const { role, toast } = useDash();
   const isEmirleri = useStore((s) => s.is_emirleri);
   const isDriver = role.rol === 'DRIVER';
+  const activeAssets = useMemo(() => assets.filter((x) => x.durum !== 'ARSIV'), [assets]);
+  const archivedAssets = useMemo(() => assets.filter((x) => x.durum === 'ARSIV'), [assets]);
   const [f, setF] = useState(() => ({
     arac_id: prefill?.arac_id || '',
     surucu_id: prefill?.surucu_id || null,
@@ -25,7 +27,7 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
     kategori: prefill?.kategori || 'ARIZA',
     oncelik: prefill?.oncelik || 'NORMAL',
     termin: prefill?.termin || defaultTermin(7),
-    atanan: prefill?.atanan || ATANAN[0],
+    atanan: prefill?.atanan || '',
     aciklama: prefill?.aciklama || '',
     kaynak: prefill?.kaynak || '',
   }));
@@ -103,12 +105,24 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
         <Field label="arac_id · varlık" error={errs.arac_id} className={pre('arac_id')}>
           <select value={f.arac_id} onChange={set('arac_id')} aria-label="İş emri varlık seçimi">
             <option value="">{f.surucu_id ? 'Sürücü belgesi (varlıksız)' : 'Varlık seçin…'}</option>
-            {assets.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.durum === 'ARSIV' ? '⊘ ' : ''}
-                {x.kod} · {assetLabel(x)} · {x.sayac_turu}
-              </option>
-            ))}
+            {activeAssets.length > 0 && (
+              <optgroup label="Aktif Varlıklar">
+                {activeAssets.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.kod} · {assetLabel(x)} · {x.sayac_turu}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {archivedAssets.length > 0 && (
+              <optgroup label="Arşivdeki Varlıklar (Salt Okunur — İş Emri Açılamaz)">
+                {archivedAssets.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.kod} — [ARŞİV] · {assetLabel(x)} · {x.sayac_turu}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </Field>
         <Field label="baslik" error={errs.baslik} className={`is-span ${pre('baslik')}`}>
@@ -139,11 +153,18 @@ export default function WoComposer({ prefill, assets, onDone, inOverlayDrawer = 
         )}
         {!isDriver && (
           <Field label="atanan">
-            <select value={f.atanan} onChange={set('atanan')}>
+            <input
+              list="wo-atanan-presets"
+              value={f.atanan}
+              onChange={set('atanan')}
+              placeholder="Servis, atölye veya saha ekibi adı…"
+              data-testid="input-wo-atanan"
+            />
+            <datalist id="wo-atanan-presets">
               {ATANAN.map((x) => (
-                <option key={x}>{x}</option>
+                <option key={x} value={x} />
               ))}
-            </select>
+            </datalist>
           </Field>
         )}
         <Field label="aciklama" className={`is-span ${pre('aciklama')}`}>

@@ -156,9 +156,9 @@ export default function LocationUpdateDrawer({
           )}
           <div className="dx-grid2">
             <label className="dx-field">
-              <span className="dx-field__l">Lojistik / Şantiye Şablonu</span>
+              <span className="dx-field__l">Bölge Koordinat Şablonu (İsteğe Bağlı)</span>
               <select value={hubCode} disabled={busy} onChange={(e) => { const c = e.target.value; setHubCode(c); const h = TR_REFERENCE_HUBS.find((x) => x.id === c); if (h) applySitePreset(h); }} data-testid="select-loc-hub-template">
-                <option value="">Şablon merkez seç…</option>
+                <option value="">Bölge şablonu seç…</option>
                 {TR_REFERENCE_HUBS.map((h) => <option key={h.id} value={h.id}>{h.ad}</option>)}
               </select>
             </label>
@@ -175,16 +175,16 @@ export default function LocationUpdateDrawer({
           <div className="dx-grid2">
             <label className="dx-field">
               <span className="dx-field__l">Enlem (°K / -90..90)</span>
-              <input value={enlem} disabled={busy} onChange={(e) => { dirtyRef.current = true; setEnlem(e.target.value); setErrBanner(null); }} placeholder="40,8028" data-testid="input-loc-lat" />
+              <input value={enlem} disabled={busy} onChange={(e) => { dirtyRef.current = true; setEnlem(e.target.value); setErrBanner(null); }} placeholder="Ondalık enlem (ör. 39,9255)" data-testid="input-loc-lat" />
             </label>
             <label className="dx-field">
               <span className="dx-field__l">Boylam (°D / -180..180)</span>
-              <input value={boylam} disabled={busy} onChange={(e) => { dirtyRef.current = true; setBoylam(e.target.value); setErrBanner(null); }} placeholder="29,4307" data-testid="input-loc-lng" />
+              <input value={boylam} disabled={busy} onChange={(e) => { dirtyRef.current = true; setBoylam(e.target.value); setErrBanner(null); }} placeholder="Ondalık boylam (ör. 32,8662)" data-testid="input-loc-lng" />
             </label>
           </div>
           <label className="dx-field">
             <span className="dx-field__l">Saha / Konum Etiketi (İsteğe Bağlı)</span>
-            <input value={konumAdi} disabled={busy} maxLength={160} onChange={(e) => { dirtyRef.current = true; setKonumAdi(e.target.value); }} placeholder="Ör. Bursa Nilüfer Lojistik Sahası" data-testid="input-loc-label" />
+            <input value={konumAdi} disabled={busy} maxLength={160} onChange={(e) => { dirtyRef.current = true; setKonumAdi(e.target.value); }} placeholder="Saha, depo veya şantiye adı…" data-testid="input-loc-label" />
           </label>
           <div className="dx-flow__a">
             <button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="btn-submit-location">{busy ? 'KAYDEDİLİYOR…' : 'KONUMU KAYDET ↵'}</button>

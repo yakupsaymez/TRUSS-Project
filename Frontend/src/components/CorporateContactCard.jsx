@@ -24,12 +24,16 @@ export default function CorporateContactCard() {
     return (
       <dl className="v3-kunye" data-testid="corporate-contact-neutral">
         <div className="v3-kunye__row">
+          <dt>veri_sorumlusu</dt>
+          <dd>İlgili kiracı organizasyonun <strong>09 Ayarlar → SET.06 Kurumsal Profil</strong> kaydındaki tüzel kişilik esas alınır.</dd>
+        </div>
+        <div className="v3-kunye__row">
           <dt>erisim_ve_parola</dt>
-          <dd>Kurum içi filo operasyon sorumlunuz veya İK / kurumsal yöneticiniz üzerinden kimlik doğrulamasıyla yürütülür.</dd>
+          <dd>Parola sıfırlama (/forgot-password OTP) veya kurum içi Sistem Yöneticisi (SYSTEM_ADMIN) doğrulamasıyla yürütülür.</dd>
         </div>
         <div className="v3-kunye__row">
           <dt>destek_kanali</dt>
-          <dd>Aktif oturumlarda Komuta Paneli içerisindeki Talep Konsolu üzerinden kurumsal destek kaydı iletilebilir.</dd>
+          <dd>{config.inAppChannel} üzerinden kimlik doğrulamalı kurumsal destek kaydı iletilebilir.</dd>
         </div>
       </dl>
     );

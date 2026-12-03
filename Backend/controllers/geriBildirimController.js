@@ -125,11 +125,15 @@ const addMessage = async (req, res, next) => {
 
 const list = async (req, res, next) => {
   try {
-    const { geri_bildirimler, acik_sayisi } = await listFeedbacks(pool, req.user, req.query);
+    const { geri_bildirimler, acik_sayisi, toplam, limit, offset } = await listFeedbacks(pool, req.user, req.query);
+    res.setHeader('X-Total-Count', String(toplam));
     return res.status(200).json({
       message: 'Geri bildirimler listelendi.',
       geri_bildirimler,
       acik_sayisi,
+      toplam,
+      limit,
+      offset,
     });
   } catch (err) {
     return next(err);

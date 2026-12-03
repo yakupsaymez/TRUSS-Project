@@ -57,10 +57,10 @@ export default function AssetFormFields({
             </select>
           </Field>
           <Field label="Marka Adı *">
-            <input name="marka" value={form.marka} disabled={disabled} placeholder="Örn. Mercedes-Benz, CAT" onChange={(e) => onPatch({ marka: e.target.value })} data-testid="input-asset-marka" />
+            <input name="marka" value={form.marka} disabled={disabled} placeholder="Üretici / marka adı" onChange={(e) => onPatch({ marka: e.target.value })} data-testid="input-asset-marka" />
           </Field>
           <Field label="Model Adı *">
-            <input name="model" value={form.model} disabled={disabled} placeholder="Örn. Actros 1851, 336 Next Gen" onChange={(e) => onPatch({ model: e.target.value })} data-testid="input-asset-model" />
+            <input name="model" value={form.model} disabled={disabled} placeholder="Model / seri adı" onChange={(e) => onPatch({ model: e.target.value })} data-testid="input-asset-model" />
           </Field>
         </div>
       </section>
@@ -71,7 +71,7 @@ export default function AssetFormFields({
         </h3>
         <div className="dx-woform">
           <Field label={`Plaka * ${platePreview ? `→ ${platePreview}` : ''}`}>
-            <input name="plaka" value={form.plaka} disabled={disabled} maxLength={20} placeholder="34 TRS 101" onChange={(e) => onPatch({ plaka: e.target.value })} data-testid="input-asset-plaka" />
+            <input name="plaka" value={form.plaka} disabled={disabled} maxLength={20} placeholder="İl kodu + harf + rakam" onChange={(e) => onPatch({ plaka: e.target.value })} data-testid="input-asset-plaka" />
           </Field>
           <Field label="Model Yılı *">
             <input type="number" name="yil" min="1950" max="2100" value={form.yil} disabled={disabled} onChange={(e) => onPatch({ yil: e.target.value })} data-testid="input-asset-yil" />
@@ -88,7 +88,13 @@ export default function AssetFormFields({
             </div>
           </Field>
           <Field label={`Sayaç Değeri (${isSmh ? 'SMH · 1 ondalık' : 'KM · tam sayı'})`}>
-            <input name="sayac" inputMode="decimal" value={form.sayac} disabled={disabled} placeholder={isSmh ? '6420.4' : '125000'} onChange={(e) => onPatch({ sayac: e.target.value })} data-testid="input-asset-meter" />
+            <input name="sayac" inputMode="decimal" value={form.sayac} disabled={disabled} placeholder={isSmh ? '0,0' : '0'} onChange={(e) => onPatch({ sayac: e.target.value })} data-testid="input-asset-meter" />
+          </Field>
+          <Field label="Depo Kapasitesi · Litre (İsteğe Bağlı)">
+            <input name="depo_kapasitesi_l" inputMode="decimal" value={form.depo_kapasitesi_l ?? ''} disabled={disabled} placeholder="İsteğe bağlı litre kapasitesi" onChange={(e) => onPatch({ depo_kapasitesi_l: e.target.value })} data-testid="input-asset-tank" />
+          </Field>
+          <Field label={`Hedef Tüketim · ${isSmh ? 'L/SMH' : 'L/100 KM'} (İsteğe Bağlı)`}>
+            <input name="hedef_tuketim" inputMode="decimal" value={form.hedef_tuketim ?? ''} disabled={disabled} placeholder={isSmh ? 'Saatlik litre hedefi' : '100 KM litre hedefi'} onChange={(e) => onPatch({ hedef_tuketim: e.target.value })} data-testid="input-asset-target-cons" />
           </Field>
           <Field label="Mülkiyet Tipi">
             <select value={form.mulkiyet_tipi} disabled={disabled} onChange={(e) => onPatch({ mulkiyet_tipi: e.target.value })} data-testid="select-asset-mulkiyet">
@@ -96,7 +102,7 @@ export default function AssetFormFields({
             </select>
           </Field>
           <Field label="Saha / Konum Adı">
-            <input name="son_konum_adi" value={form.son_konum_adi} disabled={disabled} placeholder="Örn. Gebze Lojistik Üssü" onChange={(e) => onPatch({ son_konum_adi: e.target.value })} data-testid="input-asset-konum" />
+            <input name="son_konum_adi" value={form.son_konum_adi} disabled={disabled} placeholder="Saha, depo veya şantiye adı…" onChange={(e) => onPatch({ son_konum_adi: e.target.value })} data-testid="input-asset-konum" />
           </Field>
         </div>
       </section>

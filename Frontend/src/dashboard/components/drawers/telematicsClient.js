@@ -9,25 +9,11 @@ export const TELEMATICS_PROVIDER_OPTIONS = Object.freeze([
 ]);
 
 export const TELEMATICS_SAMPLE_BY_PROVIDER = Object.freeze({
-  AUTO: 'Plaka;ToplamKm;CalismaSaati;Enlem;Boylam;Adres\n34 TRS 101;142850;;41.015137;28.979530;İstanbul Kuzey Saha',
-  ARVENTO: JSON.stringify([
-    { CihazNo: 'ARV-9001', Plaka: '34 TRS 101', ToplamKm: 142850, Enlem: 41.015137, Boylam: 28.97953, Adres: 'İkitelli OSB' },
-  ], null, 2),
-  TRIO_MOBIL: JSON.stringify({
-    vehicles: [
-      { vehiclePlate: '34 TRS 101', odometerKm: 142850, latitude: 40.8021, longitude: 29.4307, geofence: 'Gebze Lojistik Üssü' },
-    ],
-  }, null, 2),
-  MOBILIZ: JSON.stringify({
-    records: [
-      { plaka: '06 TRS 302', motorSaati: 1842.5, koordinatLat: 39.9255, koordinatLon: 32.8662, konumAdi: 'Ankara Şantiye' },
-    ],
-  }, null, 2),
-  TRUSS_JSON: JSON.stringify({
-    records: [
-      { plaka: '34 TRS 101', km: 142850, lat: 41.015137, lng: 28.97953, konum_adi: 'Merkez Garaj' },
-    ],
-  }, null, 2),
+  AUTO: 'Plaka;ToplamKm;CalismaSaati;Enlem;Boylam;TarihSaat;Adres',
+  ARVENTO: 'CihazNo;Plaka;ToplamKm;CalismaSaati;Enlem;Boylam;TarihSaat;Adres',
+  TRIO_MOBIL: '{ "vehicles": [{ "vehiclePlate": "", "odometerKm": null, "latitude": null, "longitude": null, "geofence": "" }] }',
+  MOBILIZ: '{ "records": [{ "plaka": "", "motorSaati": null, "koordinatLat": null, "koordinatLon": null, "konumAdi": "" }] }',
+  TRUSS_JSON: '{ "records": [{ "plaka": "", "km": null, "lat": null, "lng": null, "konum_adi": "" }] }',
 });
 
 export async function fetchTelematicsWebhookConfig(signal) {

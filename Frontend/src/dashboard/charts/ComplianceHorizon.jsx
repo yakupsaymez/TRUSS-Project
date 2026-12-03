@@ -31,9 +31,10 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
   const woByDoc = useMemo(() => new Map(workOrders.filter((x) => x.belge_id && WO_LIVE(x)).map((x) => [x.belge_id, x])), [workOrders]);
 
   const mobile = w < 520;
+  const laneCount = DOC_LANES.length;
   const laneH = 32;
   const m = { l: mobile ? 70 : 112, r: mobile ? 26 : 40, t: 30, b: 30 };
-  const H = m.t + laneH * 4 + m.b;
+  const H = m.t + laneH * laneCount + m.b;
   const pw = Math.max(10, w - m.l - m.r);
   const x = piecewise(
     DOM,
@@ -57,11 +58,11 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
 
   const onMove = (e) => {
     const p = localPoint(e, e.currentTarget);
-    if (p.x < m.l || p.x > m.l + pw || p.y < m.t - 4 || p.y > m.t + laneH * 4) {
+    if (p.x < m.l || p.x > m.l + pw || p.y < m.t - 4 || p.y > m.t + laneH * laneCount) {
       setHover(null);
       return;
     }
-    const lane = clamp(Math.floor((p.y - m.t) / laneH), 0, 3);
+    const lane = clamp(Math.floor((p.y - m.t) / laneH), 0, Math.max(0, laneCount - 1));
     let best = null;
     let bd = 8;
     for (const d of marks) {
@@ -95,9 +96,9 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
       <div className="dx-plot" ref={wrapRef}>
         {w > 0 && (
           <svg width={w} height={H} className={`dx-svg ${hovDoc ? 'is-pointer' : ''}`} role="img" aria-label="Yasal uyumluluk ufku: belge bitiş tarihlerinin UTC+3 takvim günü dağılımı" onPointerMove={onMove} onPointerLeave={() => setHover(null)} onClick={() => setSelId(hovDoc ? hovDoc.id : null)}>
-            <rect x={x(-30)} y={m.t} width={x(0) - x(-30)} height={laneH * 4} className="c-z-over" />
-            <rect x={x(0)} y={m.t} width={x(15) - x(0)} height={laneH * 4} className="c-z-crit" />
-            <rect x={x(15)} y={m.t} width={x(30) - x(15)} height={laneH * 4} className="c-z-up" />
+            <rect x={x(-30)} y={m.t} width={x(0) - x(-30)} height={laneH * laneCount} className="c-z-over" />
+            <rect x={x(0)} y={m.t} width={x(15) - x(0)} height={laneH * laneCount} className="c-z-crit" />
+            <rect x={x(15)} y={m.t} width={x(30) - x(15)} height={laneH * laneCount} className="c-z-up" />
             {[
               [-30, 0, 'GECİKMİŞ'],
               [0, 15, 'KRİTİK'],
@@ -121,12 +122,12 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
                 )}
               </g>
             ))}
-            <line x1={m.l} x2={m.l + pw} y1={px(laneY(4))} y2={px(laneY(4))} className="c-base" />
+            <line x1={m.l} x2={m.l + pw} y1={px(laneY(laneCount))} y2={px(laneY(laneCount))} className="c-base" />
             {AXIS.map((d) => (
               <g key={d}>
-                <line x1={px(x(d))} x2={px(x(d))} y1={laneY(4)} y2={laneY(4) + (d % 15 === 0 ? 6 : 3)} className="c-tick" />
+                <line x1={px(x(d))} x2={px(x(d))} y1={laneY(laneCount)} y2={laneY(laneCount) + (d % 15 === 0 ? 6 : 3)} className="c-tick" />
                 {(!mobile || d % 30 === 0 || d === 15) && (
-                  <text x={x(d)} y={laneY(4) + 18} textAnchor="middle" className="c-ax">
+                  <text x={x(d)} y={laneY(laneCount) + 18} textAnchor="middle" className="c-ax">
                     {d > 0 ? `+${d}` : d === 0 ? '0' : `−${Math.abs(d)}`}
                   </text>
                 )}
@@ -135,11 +136,11 @@ export default function ComplianceHorizon({ docs, workOrders, today }) {
             {marks.map((d) => (
               <rect key={d.id} x={d.mx - 1.5} y={laneY(d.lane) + laneH / 2 - 8 + d.jit} width="3" height="16" className={`c-doc c-doc--${toneOf[d.bucket]} ${selId === d.id ? 'is-sel' : ''} ${hover?.doc === d.id ? 'is-hov' : ''}`} />
             ))}
-            <line x1={px(x(0))} x2={px(x(0))} y1={m.t - 4} y2={laneY(4) + 6} className="c-today" />
+            <line x1={px(x(0))} x2={px(x(0))} y1={m.t - 4} y2={laneY(laneCount) + 6} className="c-today" />
             {hover && (
               <g className="c-cross" pointerEvents="none">
-                <line x1={px(hover.x)} x2={px(hover.x)} y1={m.t} y2={laneY(4)} className="c-hair" />
-                <g transform={`translate(${clamp(hover.x, m.l + 46, m.l + pw - 46)} ${laneY(4) + 4})`}>
+                <line x1={px(hover.x)} x2={px(hover.x)} y1={m.t} y2={laneY(laneCount)} className="c-hair" />
+                <g transform={`translate(${clamp(hover.x, m.l + 46, m.l + pw - 46)} ${laneY(laneCount) + 4})`}>
                   <rect x="-46" width="92" height="16" className="c-tag" />
                   <text y="11.5" textAnchor="middle" className="c-tag-t">
                     {fmtShort(addDays(today, hover.days))} · {hover.days > 0 ? '+' : ''}

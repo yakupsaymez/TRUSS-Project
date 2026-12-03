@@ -1,15 +1,35 @@
 import { useCallback, useEffect, useRef } from 'react';
 import useAuthStore from '@/store/useAuthStore';
-import { DATA_SCOPES, subscribeDataChanged } from '@/utils/dataEvents';
+import { subscribeDataChanged } from '@/utils/dataEvents';
 import { setState } from './store.js';
 import { adaptLiveCommandData, createEmptyLiveState } from './liveAdapter.js';
 import { todayISO } from './format.js';
 import {
+  appendNextRawPage,
   buildLiveLoadError,
   createEmptyRawCache,
   isAbortError,
   runScopedLiveFetch,
 } from './liveScopeFetchers.js';
+
+let activeLoadMoreHandler = null;
+
+export async function requestLoadMoreSlice(kind) {
+  if (typeof activeLoadMoreHandler !== 'function') return false;
+  return activeLoadMoreHandler(kind);
+}
+
+function commitAdaptedState(nextCache, verifiedUser) {
+  const adapted = adaptLiveCommandData(nextCache, { user: verifiedUser, today: todayISO() });
+  setState({
+    ...adapted,
+    isEmirleriToplam: Number(nextCache.isEmirleriToplam ?? adapted.is_emirleri.length),
+    taleplerToplam: Number(nextCache.geriBildirimToplam ?? adapted.talepler.length),
+    yakitYukluSayisi: nextCache.yakitlar.length,
+    bakimYukluSayisi: nextCache.bakimlar.length,
+    loadError: null,
+  });
+}
 
 export function useLiveCommandData(authUser, token, navigate) {
   const reqSeqRef = useRef(0);
@@ -30,15 +50,11 @@ export function useLiveCommandData(authUser, token, navigate) {
     rawCacheRef.current = createEmptyRawCache();
 
     const executeFetch = async (scope = 'ALL', detail = null) => {
-      if (scope === DATA_SCOPES.DOCUMENT) return;
-      if (scope === DATA_SCOPES.PROFILE) {
+      if (scope === 'profile' && detail?.action !== 'password') {
         const curUser = useAuthStore.getState().user;
-        if (curUser && rawCacheRef.current) {
-          setState(adaptLiveCommandData(rawCacheRef.current, { user: curUser, today: todayISO() }));
-        }
+        if (curUser && rawCacheRef.current) commitAdaptedState(rawCacheRef.current, curUser);
         return;
       }
-
       if (activeCtrlRef.current) activeCtrlRef.current.abort();
       const controller = new AbortController();
       activeCtrlRef.current = controller;
@@ -86,8 +102,7 @@ export function useLiveCommandData(authUser, token, navigate) {
         rawCacheRef.current = nextCache;
         await runScopedLiveFetch(scope, nextCache, verifiedUser, controller.signal, detail);
         if (unmounted || controller.signal.aborted || seq !== reqSeqRef.current) return;
-        const adapted = adaptLiveCommandData(nextCache, { user: verifiedUser, today: todayISO() });
-        setState({ ...adapted, loadError: null });
+        commitAdaptedState(nextCache, verifiedUser);
       } catch (err) {
         if (unmounted || controller.signal.aborted || seq !== reqSeqRef.current || isAbortError(err)) return;
         const status = err?.response?.status;
@@ -101,6 +116,15 @@ export function useLiveCommandData(authUser, token, navigate) {
       }
     };
 
+    activeLoadMoreHandler = async (kind) => {
+      const curUser = useAuthStore.getState().user;
+      const cache = rawCacheRef.current;
+      if (!curUser || !cache || unmounted) return false;
+      await appendNextRawPage(kind, cache, { silent403: true });
+      if (!unmounted) commitAdaptedState(cache, curUser);
+      return true;
+    };
+
     reloadFnRef.current = () => executeFetch('ALL');
     executeFetch('ALL');
 
@@ -110,6 +134,7 @@ export function useLiveCommandData(authUser, token, navigate) {
 
     return () => {
       unmounted = true;
+      activeLoadMoreHandler = null;
       reloadFnRef.current = null;
       if (activeCtrlRef.current) activeCtrlRef.current.abort();
       unsubscribe();

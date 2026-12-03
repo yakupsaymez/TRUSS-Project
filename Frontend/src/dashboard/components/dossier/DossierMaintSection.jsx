@@ -11,16 +11,18 @@ export default function DossierMaintSection({ a, onHistorySaved }) {
   const { role } = useDash();
   const [drawerState, setDrawerState] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [visibleLimit, setVisibleLimit] = useState(50);
 
   const writable = a.durum !== 'ARSIV';
   const showManage = canManageBakim(role) && writable;
   const rows = (a.bakim_gecmisi || []).slice().reverse();
+  const shownRows = rows.slice(0, visibleLimit);
 
   return (
     <div className="dx-stack">
       <div className="dx-dos__top">
         <p className="dx-axcap">
-          Kayıtlı bakım sicili <b>{rows.length}</b> · sayaç birimi <b>{a.sayac_turu}</b>
+          Gösterilen <b>{shownRows.length}</b> / Toplam <b>{rows.length}</b> · sayaç birimi <b>{a.sayac_turu}</b>
         </p>
         {showManage && (
           <button
@@ -44,7 +46,7 @@ export default function DossierMaintSection({ a, onHistorySaved }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((b) => {
+          {shownRows.map((b) => {
             const payload = { ...b, kod: a.kod, arac_num_id: a.arac_id };
             return (
               <tr key={b.id}>
@@ -87,7 +89,7 @@ export default function DossierMaintSection({ a, onHistorySaved }) {
               </tr>
             );
           })}
-          {!rows.length && (
+          {!shownRows.length && (
             <tr>
               <td colSpan={showManage ? 5 : 4} className="dx-empty">
                 Kayıtlı bakım işlemi bulunmuyor.
@@ -96,6 +98,13 @@ export default function DossierMaintSection({ a, onHistorySaved }) {
           )}
         </tbody>
       </table>
+      {rows.length > shownRows.length && (
+        <div className="dx-more">
+          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => setVisibleLimit((n) => n + 50)} data-testid="btn-dossier-maint-load-more">
+            DAHA FAZLA YÜKLE ({shownRows.length} / {rows.length})
+          </button>
+        </div>
+      )}
 
       {drawerState && (
         <Suspense fallback={null}>

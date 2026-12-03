@@ -1,8 +1,12 @@
 import api from '@/services/api';
 import { DATA_SCOPES } from '@/utils/dataEvents';
 import { resolveHasFinanceAccess } from './liveAdapter.js';
+import { adaptWorkOrders, parseNumericId } from './liveOpsAdapter.js';
+import { todayISO } from './format.js';
 
 export const DEFAULT_MOVEMENT_LIMIT = 250;
+export const DEFAULT_WO_LIMIT = 100;
+export const DEFAULT_FEEDBACK_LIMIT = 100;
 
 export function isAbortError(err) {
   return Boolean(err && (err.name === 'CanceledError' || err.name === 'AbortError' || err.code === 'ERR_CANCELED'));
@@ -13,11 +17,7 @@ export function buildLiveLoadError(err) {
   const data = err?.response?.data || {};
   const code =
     data.code ||
-    (status === 429
-      ? 'RATE_LIMITED'
-      : status >= 500
-        ? 'SERVER_ERROR'
-        : 'NETWORK_ERROR');
+    (status === 429 ? 'RATE_LIMITED' : status >= 500 ? 'SERVER_ERROR' : 'NETWORK_ERROR');
   const message =
     data.message ||
     (status === 429
@@ -58,7 +58,9 @@ export function createEmptyRawCache() {
     parcalar: [],
     zimmetler: [],
     isEmirleri: [],
+    isEmirleriToplam: 0,
     geriBildirimler: [],
+    geriBildirimToplam: 0,
     bildirimler: [],
     aksiyonMerkezi: null,
     notifSettings: null,
@@ -79,19 +81,31 @@ function getRoleGates(user) {
   return { role, isMgr, canFin };
 }
 
+const dedupeBy = (prev, next, keyFn) => {
+  const seen = new Set(prev.map(keyFn));
+  const out = [...prev];
+  for (const r of next) {
+    const k = keyFn(r);
+    if (!seen.has(k)) { seen.add(k); out.push(r); }
+  }
+  return out;
+};
+
 async function loadAraclar(cache, cfg) {
   const d = await getSlice('/araclar?arsiv=dahil', cfg);
   cache.araclar = d?.araclar || [];
 }
 
 async function loadYakitlar(cache, cfg) {
-  const { rows, total } = await getSlice(`/yakitlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=0`, cfg, { withTotal: true });
+  const limit = Math.max(DEFAULT_MOVEMENT_LIMIT, cache.yakitlar?.length || 0);
+  const { rows, total } = await getSlice(`/yakitlar?limit=${limit}&offset=0`, cfg, { withTotal: true });
   cache.yakitlar = rows;
   cache.yakitToplam = total;
 }
 
 async function loadBakimlar(cache, cfg) {
-  const { rows, total } = await getSlice(`/bakimlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=0`, cfg, { withTotal: true });
+  const limit = Math.max(DEFAULT_MOVEMENT_LIMIT, cache.bakimlar?.length || 0);
+  const { rows, total } = await getSlice(`/bakimlar?limit=${limit}&offset=0`, cfg, { withTotal: true });
   cache.bakimlar = rows;
   cache.bakimToplam = total;
 }
@@ -107,13 +121,15 @@ async function loadZimmetler(cache, cfg) {
 }
 
 async function loadIsEmirleri(cache, cfg) {
-  const d = await getSlice('/is-emirleri', cfg);
+  const d = await getSlice(`/is-emirleri?limit=${DEFAULT_WO_LIMIT}&offset=0`, cfg);
   cache.isEmirleri = d?.is_emirleri || [];
+  cache.isEmirleriToplam = Number(d?.toplam ?? cache.isEmirleri.length);
 }
 
 async function loadGeriBildirimler(cache, cfg) {
-  const d = await getSlice('/geri-bildirim', cfg);
+  const d = await getSlice(`/geri-bildirim?limit=${DEFAULT_FEEDBACK_LIMIT}&offset=0`, cfg);
   cache.geriBildirimler = d?.geri_bildirimler || d?.kayitlar || [];
+  cache.geriBildirimToplam = Number(d?.toplam ?? cache.geriBildirimler.length);
 }
 
 async function loadBildirimler(cache, cfg) {
@@ -175,6 +191,44 @@ async function loadAuditPreview(cache, cfg, gates) {
   cache.denetimOnizleme = d || null;
 }
 
+export async function appendNextRawPage(kind, cache, cfg = { silent403: true }) {
+  if (kind === 'movements') {
+    const tasks = [];
+    if (cache.yakitToplam > cache.yakitlar.length) {
+      tasks.push(getSlice(`/yakitlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=${cache.yakitlar.length}`, cfg, { withTotal: true }).then(({ rows, total }) => {
+        cache.yakitlar = dedupeBy(cache.yakitlar, rows, (r) => Number(r.yakit_id));
+        cache.yakitToplam = total;
+      }));
+    }
+    if (cache.bakimToplam > cache.bakimlar.length) {
+      tasks.push(getSlice(`/bakimlar?limit=${DEFAULT_MOVEMENT_LIMIT}&offset=${cache.bakimlar.length}`, cfg, { withTotal: true }).then(({ rows, total }) => {
+        cache.bakimlar = dedupeBy(cache.bakimlar, rows, (r) => Number(r.bakim_id));
+        cache.bakimToplam = total;
+      }));
+    }
+    await Promise.all(tasks);
+  } else if (kind === 'workorders') {
+    const d = await getSlice(`/is-emirleri?limit=${DEFAULT_WO_LIMIT}&offset=${cache.isEmirleri.length}`, cfg);
+    cache.isEmirleri = dedupeBy(cache.isEmirleri, d?.is_emirleri || [], (r) => Number(r.is_emri_id));
+    cache.isEmirleriToplam = Number(d?.toplam ?? cache.isEmirleri.length);
+  } else if (kind === 'feedbacks') {
+    const d = await getSlice(`/geri-bildirim?limit=${DEFAULT_FEEDBACK_LIMIT}&offset=${cache.geriBildirimler.length}`, cfg);
+    cache.geriBildirimler = dedupeBy(cache.geriBildirimler, d?.geri_bildirimler || [], (r) => Number(r.id));
+    cache.geriBildirimToplam = Number(d?.toplam ?? cache.geriBildirimler.length);
+  }
+}
+
+export async function fetchSingleWorkOrderLive(idOrCode, { fin = false, today = todayISO() } = {}, signal) {
+  const numId = parseNumericId(idOrCode);
+  if (!numId) return null;
+  try {
+    const { data } = await api.get(`/is-emirleri/${numId}`, { signal, silent403: true });
+    return data?.is_emri ? adaptWorkOrders([data.is_emri], { fin, today })[0] || null : null;
+  } catch {
+    return null;
+  }
+}
+
 export const SCOPE_FETCHERS = Object.freeze({
   ALL: (c, cfg, g) => Promise.all([
     loadAraclar(c, cfg), loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg),
@@ -182,22 +236,22 @@ export const SCOPE_FETCHERS = Object.freeze({
     loadFinansAnalytics(c, cfg, g), loadAdminTeam(c, cfg, g), loadAdminOrg(c, cfg, g),
     loadNotifSettings(c, cfg), loadAuditPreview(c, cfg, g),
   ]),
-  [DATA_SCOPES.PROFILE]: () => Promise.resolve(),
-  [DATA_SCOPES.DOCUMENT]: () => Promise.resolve(),
+  [DATA_SCOPES.PROFILE]: (c, cfg, g) => loadAuditPreview(c, cfg, g),
+  [DATA_SCOPES.DOCUMENT]: (c, cfg, g) => Promise.all([loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
   [DATA_SCOPES.NOTIFICATION]: (c, cfg) => loadBildirimler(c, cfg),
   [DATA_SCOPES.SUPPORT]: (c, cfg, g) => Promise.all([loadGeriBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
   [DATA_SCOPES.ORG]: (c, cfg, g) => Promise.all([loadAdminOrg(c, cfg, g), loadAuditPreview(c, cfg, g)]),
   [DATA_SCOPES.TEAM]: (c, cfg, g) => Promise.all([loadAdminTeam(c, cfg, g), loadAraclar(c, cfg), loadZimmetler(c, cfg), loadAuditPreview(c, cfg, g)]),
-  [DATA_SCOPES.HANDOVER]: (c, cfg, g) => Promise.all([loadZimmetler(c, cfg), loadAraclar(c, cfg), loadIsEmirleri(c, cfg), loadAdminTeam(c, cfg, g)]),
-  [DATA_SCOPES.COMPONENT]: (c, cfg) => Promise.all([loadParcalar(c, cfg), loadAraclar(c, cfg)]),
-  [DATA_SCOPES.WORK_ORDER]: (c, cfg, g) => Promise.all([loadIsEmirleri(c, cfg), loadAraclar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+  [DATA_SCOPES.HANDOVER]: (c, cfg, g) => Promise.all([loadZimmetler(c, cfg), loadAraclar(c, cfg), loadIsEmirleri(c, cfg), loadAdminTeam(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.COMPONENT]: (c, cfg, g) => Promise.all([loadParcalar(c, cfg), loadAraclar(c, cfg), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.WORK_ORDER]: (c, cfg, g) => Promise.all([loadIsEmirleri(c, cfg), loadAraclar(c, cfg), loadBakimlar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
   [DATA_SCOPES.MOVEMENT]: (c, cfg, g, detail) =>
     detail?.entity === 'yakit'
-      ? Promise.all([loadYakitlar(c, cfg), loadAraclar(c, cfg), loadFinansAnalytics(c, cfg, g)])
-      : Promise.all([loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadAraclar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g)]),
-  [DATA_SCOPES.FUEL_ANOMALY]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
-  [DATA_SCOPES.BUDGET]: (c, cfg, g) => loadFinansAnalytics(c, cfg, g),
-  [DATA_SCOPES.VEHICLE]: (c, cfg, g) => Promise.all([loadAraclar(c, cfg), loadParcalar(c, cfg), loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadFinansAnalytics(c, cfg, g)]),
+      ? Promise.all([loadYakitlar(c, cfg), loadAraclar(c, cfg), loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)])
+      : Promise.all([loadYakitlar(c, cfg), loadBakimlar(c, cfg), loadAraclar(c, cfg), loadParcalar(c, cfg), loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.FUEL_ANOMALY]: (c, cfg, g) => Promise.all([loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.BUDGET]: (c, cfg, g) => Promise.all([loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
+  [DATA_SCOPES.VEHICLE]: (c, cfg, g) => Promise.all([loadAraclar(c, cfg), loadParcalar(c, cfg), loadZimmetler(c, cfg), loadIsEmirleri(c, cfg), loadFinansAnalytics(c, cfg, g), loadBildirimler(c, cfg), loadAuditPreview(c, cfg, g)]),
 });
 
 export async function runScopedLiveFetch(scope, rawCache, user, signal, detail = null) {

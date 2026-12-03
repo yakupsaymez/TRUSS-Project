@@ -3,7 +3,7 @@ import { useDash } from '../../shell/context.js';
 import { Panel, Tag, Money, Field, Locked } from '../../shell/ui.jsx';
 import { transitionWorkOrder, addCostItem, removeCostItem } from '../../data/api.js';
 import { canManageBakim } from '../../data/rbac.js';
-import { WO_LABEL, WO_FLOW, WO_LIVE, WO_TONE, PRIO_LABEL, CAT_LABEL, COST_LABEL, woTotal, assetLabel } from '../../data/derive.js';
+import { WO_LABEL, WO_FLOW, WO_LIVE, WO_TONE, PRIO_LABEL, CAT_LABEL, COST_LABEL, resolveWoUiCat, woTotal, assetLabel } from '../../data/derive.js';
 import { dayDiff, fmtDate, fmtStamp, nf, todayISO } from '../../data/format.js';
 
 const LazyWoCompleteDrawer = lazy(() => import('../../components/drawers/WoCompleteDrawer.jsx'));
@@ -54,7 +54,7 @@ export default function WoDetail({ wo, asset }) {
     <Panel
       code={wo.id}
       title={wo.baslik}
-      sub={`${CAT_LABEL[wo.kategori]} · kaynak: ${wo.kaynak}`}
+      sub={`${CAT_LABEL[resolveWoUiCat(wo)]} · kaynak: ${wo.kaynak}`}
       actions={
         live && !arch && canManageWo ? (
           <div className="dx-ph__a">
@@ -165,7 +165,7 @@ export default function WoDetail({ wo, asset }) {
         </table>
         {live && canManageWo && !arch && (
           <form className="dx-mform dx-mform--4" onSubmit={addItem} noValidate data-testid="wo-add-item-form">
-            <Field label="kalem"><input name="kalem_ad" value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="ör. Fren Balata Seti" /></Field>
+            <Field label="kalem"><input name="kalem_ad" value={k.ad} onChange={(e) => setK((x) => ({ ...x, ad: e.target.value }))} placeholder="Parça veya işçilik açıklaması" /></Field>
             <Field label="tur">
               <select name="kalem_tur" value={k.tur} onChange={(e) => setK((x) => ({ ...x, tur: e.target.value }))}>
                 {Object.entries(COST_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}

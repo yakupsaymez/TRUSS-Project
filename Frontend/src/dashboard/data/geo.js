@@ -1,6 +1,5 @@
 /** Koordinat koruması: (0,0) "Null Island", null ve operasyon bölgesi dışı konumlar haritaya çizilmez. */
 export const TR_BOUNDS = { latMin: 35.8, latMax: 42.2, lonMin: 25.6, lonMax: 44.9 };
-export const MAP_BOUNDS = { latMin: 40.7, latMax: 41.32, lonMin: 28.58, lonMax: 29.66 };
 
 export const COORD_REASON = {
   KOORDINAT_YOK: 'Konum verisi yok (null) — cihaz hiç bildirmedi',

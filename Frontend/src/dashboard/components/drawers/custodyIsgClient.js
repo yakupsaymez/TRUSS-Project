@@ -1,4 +1,5 @@
 import api from '@/services/api';
+import { todayIso } from '../../data/format.js';
 
 const FORMULA_LEAD_RE = /^(?:[\t\r\n]|\s*[=+\-@])/;
 const QUOTE_NEEDED_RE = /[",\r\n]/;
@@ -125,7 +126,7 @@ export function exportCustodyResultsCsv(results = [], includeAmount = false) {
     lines.push(cells.map(escapeCsvCell).join(','));
   }
   const csvContent = `\uFEFF${lines.join('\r\n')}`;
-  const filename = `zimmet-sorgu-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `zimmet-sorgu-${todayIso()}.csv`;
   triggerBrowserDownload(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }), filename);
   return { ok: true, status: 200, code: 'ZIMMET_CSV_INDIRILDI', message: `${filename} indirildi (${results.length} satır · OWASP korumalı)` };
 }

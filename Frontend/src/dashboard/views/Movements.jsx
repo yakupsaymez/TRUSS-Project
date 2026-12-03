@@ -5,8 +5,9 @@ import { Drawer } from '../shell/Shell.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can, canCreateFuel, canManageFuel, canManageBakim } from '../data/rbac.js';
 import { sapmaLabel } from '../data/derive.js';
-import { addDays } from '../data/format.js';
+import { addDays, nf } from '../data/format.js';
 import { downloadReportCsv } from '../data/reportsClient.js';
+import { requestLoadMoreSlice } from '../data/useLiveCommandData.js';
 import { compareTr } from '../lib/parseMeter.js';
 import { fold } from '../../lib/rand.js';
 import MovementLedgerTable from './movements/MovementLedgerTable.jsx';
@@ -25,6 +26,7 @@ const TURLER = [
   ['BAKIM', 'BAKIM'],
 ];
 const PAGE = 240;
+const INIT_IMPORT_DRAFT = { mode: 'YAKIT', sourceProfile: 'AUTO', text: '', preview: null, errorOut: null };
 
 function buildLedger(S, assets) {
   const ids = new Set(assets.map((a) => a.id));
@@ -55,7 +57,9 @@ export default function Movements() {
   const [onlyFlag, setOnlyFlag] = useState(false);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [impOpen, setImpOpen] = useState(false);
+  const [impDraft, setImpDraft] = useState(INIT_IMPORT_DRAFT);
   const [fuelDrawer, setFuelDrawer] = useState(null);
   const [fuelDeleteTarget, setFuelDeleteTarget] = useState(null);
   const [maintDrawer, setMaintDrawer] = useState(null);
@@ -64,7 +68,7 @@ export default function Movements() {
   const [csvErr, setCsvErr] = useState(null);
 
   const canImport = can(role, 'hareket.ice_aktar');
-  const canExportServerCsv = can(role, 'finans');
+  const canExportServerCsv = can(role, 'hareket.disa_aktar');
   const writableAssets = useMemo(() => assets.filter((a) => a.durum !== 'ARSIV'), [assets]);
   const showFuelCreate = canCreateFuel(role) && writableAssets.length > 0;
   const showFuelManage = canManageFuel(role);
@@ -73,7 +77,26 @@ export default function Movements() {
   const from = range === 'ALL' ? '0000' : addDays(S.today, -Number(range));
   const f = fold(q.trim());
   const rows = all.filter((r) => (tur === 'ALL' || r.tur === tur) && r.tarih >= from && (!onlyFlag || r.flag) && (!f || fold(`${r.kod} ${r.aciklama} ${r.belge_no}`).includes(f)));
+  const shownRows = rows.slice(0, page * PAGE);
   const flags = all.filter((r) => r.flag && r.tarih >= from).length;
+
+  const hasMoreServer = (S.yakitToplam || 0) > (S.yakitYukluSayisi || 0) || (S.bakimToplam || 0) > (S.bakimYukluSayisi || 0);
+  const hasMoreClient = rows.length > shownRows.length;
+  const srvExtraCount = Math.max(0, (S.yakitToplam || 0) - (S.yakitYukluSayisi || 0)) + Math.max(0, (S.bakimToplam || 0) - (S.bakimYukluSayisi || 0));
+  const displayTotal = rows.length + (range === 'ALL' && !f && !onlyFlag && (tur === 'ALL' || tur === 'YAKIT' || tur === 'BAKIM') ? srvExtraCount : 0);
+
+  const handleLoadMore = async () => {
+    if (moreBusy) return;
+    if (hasMoreClient) { setPage((p) => p + 1); return; }
+    if (!hasMoreServer) return;
+    setMoreBusy(true);
+    try {
+      await requestLoadMoreSlice('movements');
+      setPage((p) => p + 1);
+    } finally {
+      setMoreBusy(false);
+    }
+  };
 
   const exportServerCsv = async () => {
     if (csvBusy || !canExportServerCsv) return;
@@ -105,7 +128,7 @@ export default function Movements() {
         serif="Her fiş, her okuma, her devir — tek kronolojide, formül enjeksiyonuna kapalı."
         meta={
           <>
-            <span>KAYIT <b>{all.length}</b></span>
+            <span>GÖSTERİLEN <b>{nf(shownRows.length)} / {nf(Math.max(shownRows.length, displayTotal))}</b></span>
             <span>BAYRAKLI <b className={flags ? 'is-sig' : ''}>{flags}</b></span>
             <span>DÖNEM <b>{range === 'ALL' ? 'TÜMÜ' : `SON ${range} G`}</b></span>
           </>
@@ -119,7 +142,7 @@ export default function Movements() {
       <Panel
         code="LDG.01"
         title="Birleşik Defter"
-        sub="GET /api/hareketler · yakıt fişi · bakım kaydı · KM/SMH okuması · zimmet devri · anomali bayrağı"
+        sub={`Gösterilen ${nf(shownRows.length)} / Toplam ${nf(Math.max(shownRows.length, displayTotal))} · yakıt ${nf(S.yakitYukluSayisi || 0)}/${nf(S.yakitToplam || 0)} · bakım ${nf(S.bakimYukluSayisi || 0)}/${nf(S.bakimToplam || 0)}`}
         bodyClass="dx-pb--flush"
         actions={
           <div className="dx-ph__a">
@@ -158,7 +181,7 @@ export default function Movements() {
           </label>
         </div>
         <MovementLedgerTable
-          rows={rows.slice(0, page * PAGE)}
+          rows={shownRows}
           showFuelManage={showFuelManage}
           showMaintManage={showMaintManage}
           onOpenVehicle={openVehicle}
@@ -167,24 +190,25 @@ export default function Movements() {
           onEditMaint={(r) => setMaintDrawer({ key: `medit-${r.bakim_id}-${Date.now()}`, mode: 'edit', entry: r })}
           onDeleteMaint={setMaintDeleteTarget}
         />
-        {rows.length > page * PAGE && (
-          <div className="dx-more">
-            <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => setPage((p) => p + 1)}>
-              +{Math.min(PAGE, rows.length - page * PAGE)} SATIR · {rows.length - page * PAGE} KALDI
+        <div className="dx-more" style={{ gap: 12, alignItems: 'center' }} data-testid="movements-pagination-bar">
+          <span className="dx-code">Gösterilen {nf(shownRows.length)} / Toplam {nf(Math.max(shownRows.length, displayTotal))}</span>
+          {(hasMoreClient || hasMoreServer) && (
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={moreBusy} onClick={handleLoadMore} data-testid="btn-load-more-movements">
+              {moreBusy ? 'YÜKLENİYOR…' : 'DAHA FAZLA YÜKLE'}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </Panel>
       <Drawer open={impOpen} onClose={() => setImpOpen(false)} label="Toplu CSV İçe Aktarım">
         {impOpen && (
           <Suspense fallback={null}>
-            <LazyLedgerImport assets={assets} today={S.today} onDone={() => setImpOpen(false)} />
+            <LazyLedgerImport draft={impDraft} onDraftChange={setImpDraft} onDone={() => setImpOpen(false)} />
           </Suspense>
         )}
       </Drawer>
       {!impOpen && (
         <Suspense fallback={null}>
-          <LazyLedgerImport assets={assets} today={S.today} />
+          <LazyLedgerImport draft={impDraft} onDraftChange={setImpDraft} />
         </Suspense>
       )}
       {fuelDrawer && (

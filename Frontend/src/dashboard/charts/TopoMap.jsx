@@ -144,12 +144,10 @@ export default function TopoMap({ bounds, sites = [], points = [], focus, onPick
           const px = fin(x), py = fin(y);
           const cls = `m-pt is-${a.durum.toLowerCase()} ${alerts?.get(a.id) ? `is-${alerts.get(a.id)}` : ''} ${hov === a.id ? 'is-hov' : ''}`;
           const r = fin(5.5 * sz, 5.5);
-          const rot = fin(a.rota, 0);
           return (
             <g key={a.id} className={cls} transform={`translate(${px} ${py})`} onPointerEnter={() => setHov(a.id)} onPointerLeave={() => setHov(null)} onClick={(e) => { if (pickMode) return; e.stopPropagation(); onPick(a); }} tabIndex={0} role="button" aria-label={`${a.kod} ${assetLabel(a)}`} onKeyDown={(e) => !pickMode && e.key === 'Enter' && onPick(a)}>
               {alerts?.get(a.id) === 'sig' && <circle r={fin(r * 2.4, 13)} className="m-ring" />}
               {a.sayac_turu === 'KM' ? <circle r={r} /> : <rect x={fin(-r)} y={fin(-r)} width={fin(r * 2, 11)} height={fin(r * 2, 11)} />}
-              <path d={`M0 ${fin(-r - 2 * sz)} L0 ${fin(-r - 9 * sz)}`} transform={`rotate(${rot})`} className="m-hdg" />
               {view.k > 1.5 && <text x={fin(r + 4 * sz)} y={fin(3.5 * sz)} style={{ fontSize: fin(10 * sz, 10) }}>{a.kod}</text>}
             </g>
           );

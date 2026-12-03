@@ -10,7 +10,7 @@ export const BUCKETS = [
 export const bucketOf = (days) => (days < 0 ? 'GECIKMIS' : days <= 15 ? 'KRITIK' : days <= 30 ? 'YAKLASAN' : 'GUVENLI');
 
 export const DOC_LABEL = { MUAYENE: 'Muayene', TRAFIK_SIGORTASI: 'Trafik Sigortası', KASKO: 'Kasko', SURUCU_BELGESI: 'Sürücü Belgesi' };
-export const DOC_LANES = ['MUAYENE', 'TRAFIK_SIGORTASI', 'KASKO', 'SURUCU_BELGESI'];
+export const DOC_LANES = ['MUAYENE', 'TRAFIK_SIGORTASI', 'KASKO'];
 
 export const STATUS_LABEL = { AKTIF: 'AKTİF', BOSTA: 'BOŞTA', BAKIMDA: 'BAKIMDA', ARSIV: 'ARŞİV' };
 export const WO_LABEL = { ACIK: 'Açık', DEVAM_EDIYOR: 'Devam ediyor', TAMAMLANDI: 'Tamamlandı', IPTAL: 'İptal' };
@@ -27,7 +27,8 @@ export const woTotal = (w) => {
   return scalar != null && Number.isFinite(Number(scalar)) ? Number(scalar) : 0;
 };
 export const PRIO_LABEL = { KRITIK: 'KRİTİK', YUKSEK: 'YÜKSEK', NORMAL: 'NORMAL', DUSUK: 'DÜŞÜK' };
-export const CAT_LABEL = { ARIZA: 'Arıza', BAKIM: 'Bakım', BELGE: 'Belge', MUAYENE_KUSURU: 'Muayene kusuru' };
+export const CAT_LABEL = { ARIZA: 'Arıza', BAKIM: 'Bakım', LASTIK: 'Lastik / Palet', BELGE: 'Belge', MUAYENE_KUSURU: 'Muayene kusuru' };
+export const resolveWoUiCat = (w) => (w?.raw_kategori === 'lastik' ? 'LASTIK' : (w?.kategori || 'ARIZA'));
 export const COST_LABEL = { PARCA: 'Parça', ISCILIK: 'İşçilik', HARICI: 'Harici servis' };
 
 export const meterUnit = (a) => a.sayac_turu;
@@ -94,16 +95,18 @@ export function mergeServerTrend(clientSeries, aylikTrend, meter = 'ALL') {
     const srvSmhBakim = Number(srv.smh_bakim ?? 0) || 0;
     const kmToplam = srvKmYakit + srvKmBakim;
     const smhToplam = srvSmhYakit + srvSmhBakim;
-    const kmBirim = m.kmKullanim > 0 ? kmToplam / m.kmKullanim : 0;
-    const smhBirim = m.smhKullanim > 0 ? smhToplam / m.smhKullanim : 0;
+    const kmKullanim = srv.km_kullanim != null ? Number(srv.km_kullanim) || 0 : m.kmKullanim;
+    const smhKullanim = srv.smh_kullanim != null ? Number(srv.smh_kullanim) || 0 : m.smhKullanim;
+    const kmBirim = kmKullanim > 0 ? kmToplam / kmKullanim : 0;
+    const smhBirim = smhKullanim > 0 ? smhToplam / smhKullanim : 0;
 
     if (meter === 'KM') {
       const litre = Number(srv.km_litre ?? srv.toplam_litre) || 0;
-      return { ...m, yakit: srvKmYakit, bakim: srvKmBakim, litre, toplam: kmToplam, kullanim: m.kmKullanim, birim: kmBirim, kmToplam, kmBirim };
+      return { ...m, yakit: srvKmYakit, bakim: srvKmBakim, litre, toplam: kmToplam, kullanim: kmKullanim, birim: kmBirim, kmToplam, kmKullanim, kmBirim };
     }
     if (meter === 'SMH') {
       const litre = Number(srv.smh_litre ?? 0) || 0;
-      return { ...m, yakit: srvSmhYakit, bakim: srvSmhBakim, litre, toplam: smhToplam, kullanim: m.smhKullanim, birim: smhBirim, smhToplam, smhBirim };
+      return { ...m, yakit: srvSmhYakit, bakim: srvSmhBakim, litre, toplam: smhToplam, kullanim: smhKullanim, birim: smhBirim, smhToplam, smhKullanim, smhBirim };
     }
     const yakit = Number(srv.toplam_yakit) || 0;
     const bakim = Number(srv.toplam_bakim) || 0;
@@ -111,7 +114,7 @@ export function mergeServerTrend(clientSeries, aylikTrend, meter = 'ALL') {
     return {
       ...m, yakit, bakim, litre, toplam: yakit + bakim,
       kullanim: 0, birim: null,
-      kmToplam, kmBirim, smhToplam, smhBirim,
+      kmToplam, kmKullanim, kmBirim, smhToplam, smhKullanim, smhBirim,
     };
   });
 }

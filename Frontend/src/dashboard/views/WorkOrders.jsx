@@ -1,11 +1,13 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useDash } from '../shell/context.js';
 import { Panel, ViewHead, Seg, Tag, Money } from '../shell/ui.jsx';
 import { useStore } from '../data/store.js';
 import { scopeAssets, can } from '../data/rbac.js';
-import { WO_LABEL, WO_TONE, PRIO_LABEL, CAT_LABEL, woTotal, assetLabel } from '../data/derive.js';
-import { dayDiff, fmtShort } from '../data/format.js';
+import { WO_LABEL, WO_TONE, PRIO_LABEL, CAT_LABEL, resolveWoUiCat, woTotal, assetLabel } from '../data/derive.js';
+import { addDays, dayDiff, fmtShort, nf } from '../data/format.js';
 import { downloadReportCsv } from '../data/reportsClient.js';
+import { fetchSingleWorkOrderLive } from '../data/liveScopeFetchers.js';
+import { requestLoadMoreSlice } from '../data/useLiveCommandData.js';
 import { fold } from '../../lib/rand.js';
 import WoDetail from './workorders/WoDetail.jsx';
 
@@ -19,29 +21,27 @@ const TABS = [
   ['IPTAL', 'İPTAL'],
   ['TUMU', 'TÜMÜ'],
 ];
-const TAB_TO_DURUM = Object.freeze({
-  ACIK: 'acik',
-  DEVAM_EDIYOR: 'serviste',
-  TAMAMLANDI: 'tamamlandi',
-  IPTAL: 'iptal',
-});
-const PRIOS = [
-  ['ALL', 'TÜM ÖNCELİK'],
-  ['YUKSEK', 'YÜKSEK/KRİTİK'],
-  ['NORMAL', 'NORMAL'],
-  ['DUSUK', 'DÜŞÜK'],
-];
+const TAB_TO_DURUM = Object.freeze({ ACIK: 'acik', DEVAM_EDIYOR: 'serviste', TAMAMLANDI: 'tamamlandi', IPTAL: 'iptal' });
+const PRIOS = [['ALL', 'TÜM ÖNCELİK'], ['YUKSEK', 'YÜKSEK/KRİTİK'], ['NORMAL', 'NORMAL'], ['DUSUK', 'DÜŞÜK']];
 const CATS = [
   ['ALL', 'TÜM KATEGORİ'],
   ['ARIZA', 'Arıza'],
-  ['BAKIM', 'Periyodik/Lastik'],
+  ['BAKIM', 'Periyodik Bakım'],
+  ['LASTIK', 'Lastik / Palet'],
   ['MUAYENE_KUSURU', 'Hasar/Kusur'],
   ['BELGE', 'Belge/Diğer'],
 ];
 const match = (tab, w) => (tab === 'TUMU' ? true : tab === 'AKTIF' ? w.durum === 'ACIK' || w.durum === 'DEVAM_EDIYOR' : w.durum === tab);
 
+const readInitialWoId = () => {
+  if (typeof window === 'undefined') return null;
+  const p = new URLSearchParams(window.location.search);
+  const raw = p.get('id') || p.get('is_emri_id');
+  return raw ? (/^\d+$/.test(raw) ? `İE-${raw}` : raw) : null;
+};
+
 export default function WorkOrders() {
-  const { role, toast, prefill, clearPrefill } = useDash();
+  const { role, finance, toast, prefill, clearPrefill } = useDash();
   const S = useStore((s) => s);
   const canExportServerCsv = can(role, 'finans');
   const scoped = useMemo(() => scopeAssets(role, S.assets), [role, S.assets]);
@@ -50,25 +50,54 @@ export default function WorkOrders() {
     const ids = new Set(scoped.map((a) => a.id));
     return S.is_emirleri.filter((w) => (w.arac_id ? ids.has(w.arac_id) : role.rol !== 'DRIVER'));
   }, [S.is_emirleri, scoped, role]);
+
   const [tab, setTab] = useState('AKTIF');
   const [prio, setPrio] = useState('ALL');
   const [cat, setCat] = useState('ALL');
   const [q, setQ] = useState('');
-  const [selId, setSelId] = useState(null);
+  const [selId, setSelId] = useState(readInitialWoId);
+  const [remoteWo, setRemoteWo] = useState(null);
   const [manual, setManual] = useState(false);
+  const [moreBusy, setMoreBusy] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvErr, setCsvErr] = useState(null);
+
   const composing = !!prefill || manual;
   const f = fold(q.trim());
   const rows = list.filter(
     (w) =>
       match(tab, w) &&
       (prio === 'ALL' || w.oncelik === prio || (prio === 'YUKSEK' && w.oncelik === 'KRITIK')) &&
-      (cat === 'ALL' || w.kategori === cat) &&
+      (cat === 'ALL' || resolveWoUiCat(w) === cat) &&
       (!f || fold(`${w.id} ${w.baslik} ${byId.get(w.arac_id)?.kod || ''} ${w.atanan} ${w.kaynak} ${w.raw_durum || ''} ${w.raw_kategori || ''}`).includes(f))
   );
-  const sel = list.find((w) => w.id === selId) || rows[0] || null;
+
+  useEffect(() => {
+    if (!selId || list.some((w) => w.id === selId)) { setRemoteWo(null); return undefined; }
+    const ctrl = new AbortController();
+    fetchSingleWorkOrderLive(selId, { fin: finance, today: S.today }, ctrl.signal).then((wo) => {
+      if (!ctrl.signal.aborted) setRemoteWo(wo);
+    });
+    return () => ctrl.abort();
+  }, [selId, list, finance, S.today]);
+
+  const sel = list.find((w) => w.id === selId) || (remoteWo?.id === selId ? remoteWo : null) || rows[0] || null;
   const count = (t) => list.filter((w) => match(t, w)).length;
+  const cutoff12m = addDays(S.today, -365);
+  const cost12m = useMemo(
+    () => list.filter((w) => w.durum !== 'IPTAL' && (!w.olusturma || w.olusturma >= cutoff12m)).reduce((s, w) => s + woTotal(w), 0),
+    [list, cutoff12m]
+  );
+
+  const hasMoreServer = (S.isEmirleriToplam || 0) > S.is_emirleri.length;
+  const totalServer = Math.max(list.length, Number(S.isEmirleriToplam || list.length));
+
+  const handleLoadMore = async () => {
+    if (moreBusy || !hasMoreServer) return;
+    setMoreBusy(true);
+    try { await requestLoadMoreSlice('workorders'); } finally { setMoreBusy(false); }
+  };
+
   const done = (wo) => {
     clearPrefill();
     setManual(false);
@@ -81,8 +110,7 @@ export default function WorkOrders() {
     setCsvErr(null);
     try {
       const durum = TAB_TO_DURUM[tab] || 'TUMU';
-      const r = await downloadReportCsv('is-emirleri', { durum });
-      toast(r);
+      toast(await downloadReportCsv('is-emirleri', { durum }));
     } catch (err) {
       const e = { status: err?.status || 500, code: err?.code || 'EXPORT_ERROR', message: err?.message || 'İş emirleri CSV indirilemedi.' };
       setCsvErr(e);
@@ -103,7 +131,7 @@ export default function WorkOrders() {
           <>
             <span>AÇIK <b>{count('ACIK')}</b> · DEVAM <b>{count('DEVAM_EDIYOR')}</b></span>
             <span>YÜKSEK <b className="is-sig">{list.filter((w) => match('AKTIF', w) && (w.oncelik === 'YUKSEK' || w.oncelik === 'KRITIK')).length}</b></span>
-            <span>MALİYET · 12a <Money v={list.reduce((s, w) => s + woTotal(w), 0)} compact /></span>
+            <span>MALİYET · 12a <Money v={cost12m} compact /></span>
           </>
         }
       />
@@ -116,7 +144,7 @@ export default function WorkOrders() {
         <Panel
           code="WO.01"
           title="Emir Kuyruğu"
-          sub="GET /api/is-emirleri"
+          sub={`GET /api/is-emirleri · Gösterilen ${nf(rows.length)} / Toplam ${nf(tab === 'TUMU' && prio === 'ALL' && cat === 'ALL' && !f ? totalServer : Math.max(rows.length, rows.length + (hasMoreServer ? totalServer - list.length : 0)))}`}
           bodyClass="dx-pb--flush"
           actions={
             <div className="dx-ph__a">
@@ -156,12 +184,13 @@ export default function WorkOrders() {
               const hasTermin = Boolean(w.termin);
               const left = hasTermin ? dayDiff(S.today, w.termin) : null;
               const late = hasTermin && left < 0 && match('AKTIF', w);
+              const uiCat = resolveWoUiCat(w);
               return (
                 <li key={w.id}>
                   <button type="button" className={`dx-wo ${sel?.id === w.id && !composing ? 'is-on' : ''} ${late ? 'is-late' : ''} ${a?.durum === 'ARSIV' ? 'is-arch' : ''}`} onClick={() => (setSelId(w.id), done(null))}>
                     <span className="dx-wo__id"><b>{w.id}</b><Tag tone={WO_TONE[w.durum]}>{WO_LABEL[w.durum]}</Tag></span>
                     <span className="dx-wo__t">{w.baslik}</span>
-                    <span className="dx-wo__m">{a ? `${a.kod} · ${assetLabel(a)}` : 'Sürücü belgesi'} · {CAT_LABEL[w.kategori]}{a?.durum === 'ARSIV' && ' · ⊘ ARŞİV'}</span>
+                    <span className="dx-wo__m">{a ? `${a.kod} · ${assetLabel(a)}` : 'Sürücü belgesi'} · {CAT_LABEL[uiCat]}{a?.durum === 'ARSIV' && ' · ⊘ ARŞİV'}</span>
                     <span className="dx-wo__r">
                       <i className={`dx-prio is-${w.oncelik === 'KRITIK' ? 'yuksek' : w.oncelik.toLowerCase()}`}>{PRIO_LABEL[w.oncelik]}</i>
                       <small className={late ? 'is-sig' : ''}>{hasTermin ? `${fmtShort(w.termin)} · ${late ? `${-left} g gecikti` : `${left} g`}` : 'Planlanmadı'}</small>
@@ -173,6 +202,14 @@ export default function WorkOrders() {
             })}
             {!rows.length && <li className="dx-empty">Bu filtrede iş emri yok.</li>}
           </ol>
+          <div className="dx-more" style={{ gap: 12, alignItems: 'center' }} data-testid="workorders-pagination-bar">
+            <span className="dx-code">Gösterilen {nf(list.length)} / Toplam {nf(totalServer)}</span>
+            {hasMoreServer && (
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={moreBusy} onClick={handleLoadMore} data-testid="btn-load-more-workorders">
+                {moreBusy ? 'YÜKLENİYOR…' : 'DAHA FAZLA YÜKLE'}
+              </button>
+            )}
+          </div>
         </Panel>
         <div className="dx-2col__r">
           {composing ? (

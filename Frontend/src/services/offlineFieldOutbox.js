@@ -208,7 +208,7 @@ async function executeFlushCore(options) {
     await putRecord({ ...patch, status: 'CONFLICT' }); conflicts += 1; if (entry.vehicleId > 0) blocked.add(Number(entry.vehicleId));
   }
   const left = (await listFieldOutboxEntries({ actor })).length;
-  if (synced > 0) { const scope = scopes.size === 1 ? Array.from(scopes)[0] : 'ALL'; options.onScopeRefresh?.(scope); evtHost()?.dispatchEvent?.(new CustomEvent('truss:data-changed', { detail: { scope, source: 'offline-outbox', entity: scope === 'movement' ? 'yakit' : undefined } })); }
+  if (synced > 0) { const scope = scopes.size === 1 ? Array.from(scopes)[0] : 'ALL'; options.onScopeRefresh?.(scope); evtHost()?.dispatchEvent?.(new CustomEvent('truss:data-changed', { detail: { scope, source: 'offline-outbox', entity: scope === 'movement' ? 'yakit' : undefined, at: Date.now() } })); }
   return { ok: !haltedReason, synced, replayed, conflicts, remaining: left, haltedReason };
 }
 evtHost()?.addEventListener?.('truss:session-cleared', () => { purgeFieldOutbox(); });

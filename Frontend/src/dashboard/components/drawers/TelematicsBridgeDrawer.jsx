@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DATA_SCOPES, emitDataChanged } from '@/utils/dataEvents';
 import { useDash } from '../../shell/context.js';
 import { Drawer } from '../../shell/Shell.jsx';
 import { Copy, Field, Seg, Tag } from '../../shell/ui.jsx';
@@ -6,6 +7,7 @@ import {
   TELEMATICS_PROVIDER_OPTIONS, TELEMATICS_SAMPLE_BY_PROVIDER,
   fetchTelematicsWebhookConfig, submitTelematicsIngest,
 } from './telematicsClient.js';
+import { buildTelematicsSchemaTemplate, downloadTemplateFile } from './csvTemplateHelper.js';
 
 const STATUS_TONE = {
   UPDATED: 'ok', COORDS_ONLY: 'sig', NO_OP_UNCHANGED: 'mute',
@@ -13,11 +15,11 @@ const STATUS_TONE = {
 };
 
 export default function TelematicsBridgeDrawer({ open, onClose }) {
-  const { role, user, toast, retryLoad } = useDash();
+  const { role, user, toast } = useDash();
   const isSystemAdmin = (user?.rol || role?.rol) === 'SYSTEM_ADMIN';
 
   const [provider, setProvider] = useState('AUTO');
-  const [rawText, setRawText] = useState(TELEMATICS_SAMPLE_BY_PROVIDER.AUTO);
+  const [rawText, setRawText] = useState('');
   const [busy, setBusy] = useState(false);
   const [secretBusy, setSecretBusy] = useState(false);
   const [banner, setBanner] = useState(null);
@@ -25,9 +27,13 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
   const [webhookCfg, setWebhookCfg] = useState(null);
 
   const onProviderChange = (nextProv) => {
-    const prevSample = TELEMATICS_SAMPLE_BY_PROVIDER[provider];
     setProvider(nextProv);
-    if (!rawText.trim() || rawText === prevSample) setRawText(TELEMATICS_SAMPLE_BY_PROVIDER[nextProv] || '');
+    setBanner(null);
+  };
+
+  const onDownloadSchema = () => {
+    const ext = provider === 'AUTO' || provider === 'ARVENTO' ? 'csv' : 'json';
+    downloadTemplateFile(`telematik-${provider.toLowerCase()}`, buildTelematicsSchemaTemplate(provider), ext);
   };
 
   const onFilePick = (e) => {
@@ -54,7 +60,11 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
     toast(out);
     if (out.ok && out.data) {
       setSummary(out.data);
-      if (out.data.updatedCount > 0 || out.data.coordsOnlyCount > 0) retryLoad?.();
+      emitDataChanged(DATA_SCOPES.ALL, {
+        source: 'telematics-ingest',
+        updatedCount: out.data.updatedCount,
+        coordsOnlyCount: out.data.coordsOnlyCount,
+      });
     }
   };
 
@@ -104,12 +114,22 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
           <div className="dx-pb dx-stack">
             <div className="dx-tools">
               <span className="dx-code">TOPLU JSON / CSV TELEMATİK AKTARIMI (POST /api/telematik/ingest)</span>
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={onDownloadSchema} data-testid="telematics-template-btn">
+                BOŞ ŞABLON İNDİR
+              </button>
               <label className="dx-btn dx-btn--xs dx-btn--line" style={{ cursor: 'pointer' }}>
                 DOSYA SEÇ (.CSV/.JSON)<input type="file" accept=".csv,.json,.txt" onChange={onFilePick} hidden />
               </label>
             </div>
             <Field label="telematik_paketi (JSON dizisi/zarfı veya ; , TAB ayraçlı CSV)">
-              <textarea rows={6} value={rawText} onChange={(e) => setRawText(e.target.value)} spellCheck={false} data-testid="telematics-payload-input" />
+              <textarea
+                rows={6}
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                placeholder={TELEMATICS_SAMPLE_BY_PROVIDER[provider] || ''}
+                spellCheck={false}
+                data-testid="telematics-payload-input"
+              />
             </Field>
             <div className="dx-flow__a">
               <button type="submit" className="dx-btn dx-btn--solid" disabled={busy || !rawText.trim()} data-testid="telematics-ingest-btn">

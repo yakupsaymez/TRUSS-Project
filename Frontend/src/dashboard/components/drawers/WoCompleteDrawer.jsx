@@ -94,13 +94,13 @@ export default function WoCompleteDrawer({ open, wo, asset, onClose }) {
               <input inputMode="decimal" value={form.sayac_degeri} disabled={busy || partialLock} placeholder={`>= ${nf(asset?.guncel_sayac || 0, sayacTipi === 'SMH' ? 1 : 0)} ${sayacTipi}`} onChange={(e) => onPatch({ sayac_degeri: e.target.value })} data-testid="input-wo-complete-meter" />
             </Field>
             <Field label="Servis / Atölye adı">
-              <input value={form.servis_adi} disabled={busy || partialLock} placeholder="Örn. Mersin Yetkili Servis" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-wo-complete-service" />
+              <input value={form.servis_adi} disabled={busy || partialLock} placeholder="Yetkili servis veya iç atölye adı…" onChange={(e) => onPatch({ servis_adi: e.target.value })} data-testid="input-wo-complete-service" />
             </Field>
             <Field label="Gerçekleşen toplam tutar (₺)">
               {!finance ? <div className="dx-lockline" data-testid="wo-complete-amount-locked"><Locked /> · mevcut maliyet korunur</div> : <input inputMode="decimal" value={form.tutar} disabled={busy || partialLock} onChange={(e) => onPatch({ tutar: e.target.value })} data-testid="input-wo-complete-amount" />}
             </Field>
             <Field label="Fatura No">
-              {!finance ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Örn. WO-FTR-2026-01" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-wo-complete-invoice" />}
+              {!finance ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Seri / sıra veya e-fatura no…" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-wo-complete-invoice" />}
             </Field>
             <Field label="Kapanış notu">
               <input value={form.notlar} disabled={busy || partialLock} placeholder="Teslim / test özeti…" onChange={(e) => onPatch({ notlar: e.target.value })} data-testid="input-wo-complete-notes" />

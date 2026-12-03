@@ -4,10 +4,10 @@ import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Seg, Tag } from '../../shell/ui.jsx';
 import { exportCustodyResultsCsv, queryCustodyLookup } from './custodyIsgClient.js';
+import { CUSTODY_CSV_TEMPLATE_HEADER, buildCustodyTemplateCsv, downloadTemplateFile } from './csvTemplateHelper.js';
 
 const MODES = [['SINGLE', 'TEKİL PLAKA + TARİH/SAAT'], ['BULK', 'TOPLU CEZA / HGS CSV (<=500)']];
 const STATUS_TONE = { MATCHED: 'ok', UNASSIGNED_AT_TIMESTAMP: 'amb', VEHICLE_NOT_FOUND: 'sig', INVALID_TIMESTAMP: 'sig', INVALID_PLATE: 'sig' };
-const SAMPLE_CSV = 'Plaka;İhlal Tarihi;Saat;Tutanak No\n34 TRS 101;18.11.2026;14:35;EGM-2026-001';
 
 export default function CustodyLookupDrawer({ open, onClose }) {
   const { finance, toast } = useDash();
@@ -80,32 +80,44 @@ export default function CustodyLookupDrawer({ open, onClose }) {
               <div className="dx-grid2">
                 <label>
                   <span>ARAÇ PLAKASI *</span>
-                  <input value={plaka} onChange={(e) => setPlaka(e.target.value)} placeholder="34 TRS 101" required data-testid="custody-input-plate" />
+                  <input value={plaka} onChange={(e) => setPlaka(e.target.value)} placeholder="İl kodu + harf + rakam" required data-testid="custody-input-plate" />
                 </label>
                 <label>
                   <span>İHLAL TARİH &amp; SAATİ (TRT) *</span>
-                  <input value={ihlalTarihSaat} onChange={(e) => setIhlalTarihSaat(e.target.value)} placeholder="18.11.2026 14:35 veya 2026-11-18T14:35" required data-testid="custody-input-ts" />
+                  <input value={ihlalTarihSaat} onChange={(e) => setIhlalTarihSaat(e.target.value)} placeholder="GG.AA.YYYY SS:DD veya YYYY-AA-GGTHH:MM" required data-testid="custody-input-ts" />
                 </label>
                 <label>
                   <span>TUTANAK / HGS REFERANS NO</span>
-                  <input value={referansNo} onChange={(e) => setReferansNo(e.target.value)} placeholder="EGM-2026-901" data-testid="custody-input-ref" />
+                  <input value={referansNo} onChange={(e) => setReferansNo(e.target.value)} placeholder="Resmi tutanak / geçiş referans no" data-testid="custody-input-ref" />
                 </label>
                 {finance && (
                   <label>
                     <span>CEZA / GEÇİŞ TUTARI</span>
-                    <input value={tutar} onChange={(e) => setTutar(e.target.value)} placeholder="1506,00" data-testid="custody-input-amount" />
+                    <input value={tutar} onChange={(e) => setTutar(e.target.value)} placeholder="0,00" data-testid="custody-input-amount" />
                   </label>
                 )}
               </div>
             ) : (
               <div className="dx-stack">
                 <div className="dx-tools">
-                  <span className="dx-code">ŞABLON: Plaka;İhlal Tarihi;Saat;Tutanak No (Maks. 500 satır)</span>
-                  <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => setCsvText(SAMPLE_CSV)}>ÖRNEK DOLDUR</button>
+                  <span className="dx-code">ŞABLON: {CUSTODY_CSV_TEMPLATE_HEADER} (Maks. 500 satır)</span>
+                  <button
+                    type="button"
+                    className="dx-btn dx-btn--xs dx-btn--ghost"
+                    onClick={() => downloadTemplateFile('zimmet-sorgu', buildCustodyTemplateCsv(), 'csv')}
+                    data-testid="custody-template-btn"
+                  >
+                    BOŞ ŞABLON İNDİR (.CSV)
+                  </button>
                   <input type="file" accept=".csv,.txt" onChange={handleFilePick} aria-label="Ceza CSV dosyası seç" style={{ fontSize: 11 }} />
                 </div>
                 <textarea
-                  rows={5} value={csvText} onChange={(e) => setCsvText(e.target.value)} placeholder={SAMPLE_CSV} required data-testid="custody-input-csv"
+                  rows={5}
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  placeholder={`${CUSTODY_CSV_TEMPLATE_HEADER}\n<PLAKA>;<GG.AA.YYYY>;<SS:DD>;<TUTANAK_NO>`}
+                  required
+                  data-testid="custody-input-csv"
                   style={{ width: '100%', padding: 8, background: 'var(--well)', border: '1px solid var(--well-border)', color: 'var(--ink)', fontFamily: 'var(--font-mono)', fontSize: 12 }}
                 />
               </div>

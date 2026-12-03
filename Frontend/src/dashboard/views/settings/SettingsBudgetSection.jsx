@@ -46,7 +46,7 @@ export default function SettingsBudgetSection() {
   }, [storeBudget]);
 
   useEffect(
-    () => subscribeDataChanged([DATA_SCOPES.BUDGET, DATA_SCOPES.MOVEMENT], () => setReloadSeq((n) => n + 1), { ignoreSource: 'settings-budget' }),
+    () => subscribeDataChanged([DATA_SCOPES.ALL, DATA_SCOPES.BUDGET, DATA_SCOPES.MOVEMENT], () => setReloadSeq((n) => n + 1), { ignoreSource: 'settings-budget' }),
     []
   );
 

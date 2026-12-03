@@ -52,13 +52,13 @@ function ManagerOverview() {
   const docs = useMemo(() => complianceDocs(S.belgeler, live, S.drivers, S.today), [S.belgeler, live, S.drivers, S.today]);
   const parts = useMemo(() => partsFlat(live), [live]);
   const fills = useMemo(() => fillsFlat(live), [live]);
-  const kmPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'KM'), [assets]);
-  const smhPool = useMemo(() => assets.filter((a) => a.sayac_turu === 'SMH'), [assets]);
+  const kmPool = useMemo(() => live.filter((a) => a.sayac_turu === 'KM'), [live]);
+  const smhPool = useMemo(() => live.filter((a) => a.sayac_turu === 'SMH'), [live]);
   const useSrvTrend = finance && role.rol !== 'DRIVER' && Array.isArray(S.aylikTrend) && S.aylikTrend.length > 0;
   const all = useMemo(() => {
-    const base = aggregateMonthly(assets, S.months);
+    const base = aggregateMonthly(live, S.months);
     return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'ALL') : base;
-  }, [assets, S.months, useSrvTrend, S.aylikTrend]);
+  }, [live, S.months, useSrvTrend, S.aylikTrend]);
   const km = useMemo(() => {
     const base = aggregateMonthly(kmPool, S.months);
     return useSrvTrend ? mergeServerTrend(base, S.aylikTrend, 'KM') : base;
@@ -111,7 +111,7 @@ function ManagerOverview() {
               KAPSAM <b>{role.rol === 'DRIVER' ? 'ZİMMETLİ VARLIKLAR' : `${S.org.unvan || S.org.kod} · TÜM FİLO`}</b>
             </span>
             <span>
-              VERİ <b>{S.live ? 'CANLI · POSTGRESQL 16' : 'ÖNİZLEME · DETERMİNİSTİK'}</b>
+              VERİ <b>{S.live ? 'CANLI · POSTGRESQL 16' : 'AKTARILIYOR · POSTGRESQL 16'}</b>
             </span>
             <span>
               DÖNEM <b>{monthLong(S.months[0])} → {monthLong(S.months[11])}</b>
@@ -145,7 +145,7 @@ function ManagerOverview() {
         <Panel
           code="INS.03A"
           title="Yasal Uyumluluk Ufku"
-          sub="Muayene · Trafik Sigortası · Kasko · Sürücü Belgeleri · UTC+3"
+          sub="Muayene · Trafik Sigortası · Kasko · UTC+3"
           actions={
             canOpsIsg ? (
               <div className="dx-ph__a">

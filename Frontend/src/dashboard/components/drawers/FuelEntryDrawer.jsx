@@ -7,6 +7,14 @@ import { nf, todayIso } from '../../data/format.js';
 import { deleteVaultDocument, getVaultSignedAccess } from '../../data/vaultClient.js';
 import { fetchFuelReceiptsLive, saveFuelEntryLive } from './fuelClient.js';
 
+const FUEL_TYPES = [
+  'Motorin (EuroDiesel)',
+  'Benzin (Kurşunsuz 95)',
+  'LPG / Otogaz',
+  'Elektrik (kWh)',
+  'AdBlue',
+];
+
 const initForm = (mode, entry, asset) => (mode === 'edit' && entry
   ? {
       arac_id: String(asset?.arac_id || entry.arac_num_id || ''),
@@ -14,7 +22,7 @@ const initForm = (mode, entry, asset) => (mode === 'edit' && entry
       sayac: entry.km_raw != null ? String(entry.km_raw) : (entry.sayac != null ? String(entry.sayac) : ''),
       litre: String(entry.litre ?? entry.miktar ?? ''),
       tutar: entry.tutar != null ? String(entry.tutar) : '',
-      istasyon: entry.istasyon || entry.notlar || '',
+      istasyon: entry.istasyon || '',
       fatura_no: entry.fatura_no || '',
       yakit_tipi: entry.yakit_tipi || 'Motorin (EuroDiesel)',
     }
@@ -126,17 +134,24 @@ export default function FuelEntryDrawer({ open, mode = 'create', assets = [], lo
             <Field label={sayacTipi === 'SMH' ? 'Sayaç (SMH · ondalık saat)' : 'Sayaç (KM · tam sayı)'}>
               <input inputMode="decimal" value={form.sayac} disabled={busy || partialLock} placeholder={selectedAsset ? `>= ${nf(selectedAsset.guncel_sayac, sayacTipi === 'SMH' ? 1 : 0)} ${sayacTipi}` : sayacTipi} onChange={(e) => onPatch({ sayac: e.target.value })} data-testid="input-fuel-meter" />
             </Field>
-            <Field label="Miktar (Litre)">
-              <input inputMode="decimal" value={form.litre} disabled={busy || partialLock} placeholder="Örn. 320,5" onChange={(e) => onPatch({ litre: e.target.value })} data-testid="input-fuel-liters" />
+            <Field label="Yakıt tipi">
+              <select value={form.yakit_tipi} disabled={busy || partialLock} onChange={(e) => onPatch({ yakit_tipi: e.target.value })} data-testid="select-fuel-type">
+                {[form.yakit_tipi, ...FUEL_TYPES].filter((v, i, arr) => v && arr.indexOf(v) === i).map((ft) => (
+                  <option key={ft} value={ft}>{ft}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Miktar (Litre / kWh)">
+              <input inputMode="decimal" value={form.litre} disabled={busy || partialLock} placeholder="0,0" onChange={(e) => onPatch({ litre: e.target.value })} data-testid="input-fuel-liters" />
             </Field>
             <Field label="Toplam tutar (₺)">
-              {lockCost ? <div className="dx-lockline" data-testid="fuel-amount-locked"><Locked /> · mevcut tutar korunur</div> : <input inputMode="decimal" value={form.tutar} disabled={busy || partialLock} placeholder="Örn. 14850,00" onChange={(e) => onPatch({ tutar: e.target.value })} data-testid="input-fuel-amount" />}
+              {lockCost ? <div className="dx-lockline" data-testid="fuel-amount-locked"><Locked /> · mevcut tutar korunur</div> : <input inputMode="decimal" value={form.tutar} disabled={busy || partialLock} placeholder="0,00" onChange={(e) => onPatch({ tutar: e.target.value })} data-testid="input-fuel-amount" />}
             </Field>
             <Field label="İstasyon / Saha açıklaması">
-              <input value={form.istasyon} disabled={busy || partialLock} placeholder="Örn. Opet Gebze İstasyonu" onChange={(e) => onPatch({ istasyon: e.target.value })} data-testid="input-fuel-station" />
+              <input value={form.istasyon} disabled={busy || partialLock} placeholder="İstasyon veya saha ikmal noktası…" onChange={(e) => onPatch({ istasyon: e.target.value })} data-testid="input-fuel-station" />
             </Field>
-            <Field label="Fatura / Fiş No">
-              {lockCost ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Örn. YKT-2026-001" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-fuel-invoice" />}
+            <Field label="Fatura / Fiş No" className="is-span">
+              {lockCost ? <div className="dx-lockline"><Locked /> · fatura no korunur</div> : <input value={form.fatura_no} disabled={busy || partialLock} placeholder="Seri / sıra veya UTTS fiş no…" onChange={(e) => onPatch({ fatura_no: e.target.value })} data-testid="input-fuel-invoice" />}
             </Field>
           </div>
           {(mode === 'create' || finance) && (
