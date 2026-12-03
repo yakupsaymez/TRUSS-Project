@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { previewFuelCsv, importFuelCsv } = require('../services/fuelImportService');
 const { logAuditEvent } = require('../services/auditService');
 const { ensureManagerOrgId } = require('./admin/adminHelpers');
@@ -19,7 +20,7 @@ const validateCsvBody = (body) => {
     stripUnknown: true,
   });
   if (error) {
-    return { errorStatus: 400, errorBody: { code: 'INVALID_REQUEST', message: error.details[0].message } };
+    return { errorStatus: 400, errorBody: { code: 'INVALID_REQUEST', message: formatJoiError(error) } };
   }
   if (!value.csv_text.trim()) {
     return { errorStatus: 400, errorBody: { code: 'CSV_EMPTY', message: 'CSV içeriği boş olamaz.' } };
@@ -47,7 +48,7 @@ const handleImportError = (res, err, label) => {
     });
   }
   console.error(`${label}:`, err);
-  return res.status(500).json({ message: 'Sunucu hatasi' });
+  return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
 };
 
 // POST /api/yakitlar/toplu-onizleme

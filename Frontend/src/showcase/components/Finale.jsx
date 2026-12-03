@@ -18,12 +18,12 @@ export default function Finale({ openTerminal, navigate }) {
         <p className="finale__lead">Filonuzun yapısına, sahalarınıza ve mevcut süreçlerinize göre şekillenen teknik bir demo planlayalım.</p>
         <div className="finale__grid">
           {[
-            ['DEMO', 'Teknik demo', 'Filo yapınız üzerinden canlı akış'],
-            ['ILETISIM', 'İletişim', 'Satın alma, entegrasyon, sözleşme'],
-            ['DESTEK', 'Destek', 'Mevcut müşteriler için teknik hat'],
-          ].map(([k, t, s], i) => (
+            ['DEMO', 'DEMO', 'Teknik demo', 'Filo yapınız üzerinden canlı akış'],
+            ['ILETISIM', 'İLETİŞİM', 'İletişim', 'Satın alma, entegrasyon, sözleşme'],
+            ['DESTEK', 'DESTEK', 'Destek', 'Mevcut müşteriler için teknik hat'],
+          ].map(([k, badge, t, s], i) => (
             <button key={k} type="button" className="finale__cell" onClick={() => openTerminal(k)}>
-              <span className="mono">{String(i + 1).padStart(2, '0')} / {k}</span>
+              <span className="mono">{String(i + 1).padStart(2, '0')} / {badge}</span>
               <b>{t}</b>
               <small>{s}</small>
               <i aria-hidden="true">→</i>
@@ -37,9 +37,9 @@ export default function Finale({ openTerminal, navigate }) {
               navigate('/login');
             }}
           >
-            <span className="mono">04 / LOGIN</span>
+            <span className="mono">04 / GİRİŞ</span>
             <b>Sisteme giriş</b>
-            <small>Organizasyonunuzun izole çekirdeği</small>
+            <small>Organizasyonunuzun izole çalışma alanı</small>
             <i aria-hidden="true">→</i>
           </a>
         </div>
@@ -48,8 +48,8 @@ export default function Finale({ openTerminal, navigate }) {
         <span className="colophon__brand">
           <Mark size={14} /> TRUSS © 2026
         </span>
-        <span>Bu sayfadaki tüm 3D geometri, doku ve ışık tarayıcıda prosedürel olarak üretilir — harici model, HDR veya görsel yüklenmez.</span>
-        <span>Kokpit ve figürlerdeki veriler örnek simülasyondur.</span>
+        <span>Bu sayfadaki tüm 3B geometri, doku ve ışık tarayıcıda prosedürel olarak üretilir — harici model, HDR veya görsel yüklenmez.</span>
+        <span>İNTERAKTİF MİMARİ ÖNİZLEME · Kokpit ve figürlerdeki veriler deterministik örnek kurgudur.</span>
       </footer>
     </section>
   );

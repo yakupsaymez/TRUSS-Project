@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { previewBakimCsv, importBakimCsv } = require('../services/bakimImportService');
 const { logAuditEvent } = require('../services/auditService');
 const { ensureManagerOrgId } = require('./admin/adminHelpers');
@@ -15,7 +16,7 @@ const validateCsvBody = (body) => {
     stripUnknown: true,
   });
   if (error) {
-    return { errorStatus: 400, errorBody: { code: 'INVALID_REQUEST', message: error.details[0].message } };
+    return { errorStatus: 400, errorBody: { code: 'INVALID_REQUEST', message: formatJoiError(error) } };
   }
   if (!value.csv_text.trim()) {
     return { errorStatus: 400, errorBody: { code: 'CSV_EMPTY', message: 'CSV içeriği boş olamaz.' } };

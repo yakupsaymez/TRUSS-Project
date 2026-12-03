@@ -32,7 +32,7 @@ function normalizeCorporateEmail(raw, code, label) {
   const match = EMAIL_RE.exec(email);
   const domain = match ? match[1] : '';
   if (!match || email.length > 255 || email.endsWith('@anon.truss.local') || domain === 'invalid' || domain.endsWith('.invalid')) {
-    throw new AppError(422, code, `Geçerli bir ${label} girilmelidir (@anon.truss.local ve .invalid yasaktır).`);
+    throw new AppError(422, code, `Geçerli bir kurumsal ${label} girilmelidir.`);
   }
   return email;
 }
@@ -56,7 +56,7 @@ function validateTenantProvisionInput(input = {}) {
   const orgName = String(input.orgName ?? input.unvan ?? '').trim();
   if (orgName.length < 2 || orgName.length > 200) throw new AppError(422, 'INVALID_ORG_NAME', 'Kurum adı 2-200 karakter olmalıdır.');
   const slug = optTrim(input.slug)?.toLowerCase() || null;
-  if (slug && !SLUG_RE.test(slug)) throw new AppError(422, 'INVALID_TENANT_SLUG', 'Slug 2-63 karakter küçük harf, rakam ve tire içermelidir.');
+  if (slug && !SLUG_RE.test(slug)) throw new AppError(422, 'INVALID_TENANT_SLUG', 'Kurum kısa kodu 2-63 karakter küçük harf, rakam ve tire içermelidir.');
   const vergiNo = optTrim(input.vergiNo ?? input.vergi_no ?? input.taxNo);
   if (vergiNo && (vergiNo.length < 2 || vergiNo.length > 20)) throw new AppError(422, 'INVALID_TAX_NO', 'Vergi no 2-20 karakter olmalıdır.');
   const planTipi = String(input.planTipi ?? input.plan_tipi ?? 'ENTERPRISE').trim().toUpperCase();
@@ -152,8 +152,8 @@ const invalidateTenantReadOnlyCache = (orgId = null) => (orgId == null ? readOnl
 
 async function setTenantReadOnlyStateTx(client, { orgId, suspended, reason, actorLabel } = {}) {
   const parsedOrgId = Number(orgId);
-  if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) throw new AppError(422, 'INVALID_ORG_ID', 'Geçerli pozitif orgId zorunludur.');
-  if (typeof suspended !== 'boolean') throw new AppError(422, 'INVALID_SUSPENSION_STATE', 'suspended alanı boolean olmalıdır.');
+  if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) throw new AppError(422, 'INVALID_ORG_ID', 'Geçerli pozitif kurum kimliği zorunludur.');
+  if (typeof suspended !== 'boolean') throw new AppError(422, 'INVALID_SUSPENSION_STATE', 'Askıya alma durumu mantıksal (evet/hayır) değer olmalıdır.');
   const lockOut = await client.query('SELECT org_id, unvan FROM organizations WHERE org_id = $1 FOR UPDATE', [parsedOrgId]);
   if (lockOut.rowCount === 0) throw new AppError(404, 'ORGANIZATION_NOT_FOUND', 'Kurum bulunamadı.');
   const accessMode = suspended ? 'READ_ONLY_SUSPENDED' : 'ACTIVE';
@@ -172,7 +172,7 @@ async function setTenantReadOnlyStateTx(client, { orgId, suspended, reason, acto
 
 async function getTenantReadOnlyState(dbOrClient, orgId, envOverride) {
   const parsedOrgId = Number(orgId);
-  if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) throw new AppError(422, 'INVALID_ORG_ID', 'Geçerli pozitif orgId zorunludur.');
+  if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) throw new AppError(422, 'INVALID_ORG_ID', 'Geçerli pozitif kurum kimliği zorunludur.');
   const envSuspended = parseSuspendedEnvOrgIds(envOverride).has(parsedOrgId);
   const stateOut = await (dbOrClient || pool).query(
     `SELECT o.aktif, dk.denetim_id, dk.detay_json, dk.olusturma_tarihi FROM organizations o

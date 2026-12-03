@@ -40,7 +40,8 @@ const parseStrictDateParam = (raw, field, errorCode = 'INVALID_DATE_RANGE', stat
   const str = String(raw).trim();
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(str) ? tarihStr(str) : null;
   if (!parsed) {
-    throw new AppError(statusCode, errorCode, `Geçersiz ${field} tarihi (YYYY-MM-DD beklenir).`);
+    const lbl = field === 'baslangic' ? 'başlangıç' : field === 'bitis' ? 'bitiş' : field;
+    throw new AppError(statusCode, errorCode, `Geçersiz ${lbl} tarihi (YYYY-MM-DD beklenir).`);
   }
   return parsed;
 };
@@ -60,7 +61,7 @@ const resolveReportDateWindow = (
   if (query.donem_gun !== undefined && query.donem_gun !== null && query.donem_gun !== '') {
     const dg = Number(query.donem_gun);
     if (!Number.isInteger(dg) || !ALLOWED_DONEM_GUN.has(dg)) {
-      throw new AppError(invalidPeriodStatus, 'INVALID_PERIOD', 'donem_gun 30, 90, 180 veya 365 olmalıdır.');
+      throw new AppError(invalidPeriodStatus, 'INVALID_PERIOD', 'Dönem gün sayısı 30, 90, 180 veya 365 olmalıdır.');
     }
     const effEnd = end || today;
     const effStart = start || gunEkleTR(effEnd, -dg);
@@ -89,7 +90,7 @@ const resolveReportDateWindow = (
   if (query.ay_sayisi !== undefined && query.ay_sayisi !== null && query.ay_sayisi !== '') {
     const mCnt = Number(query.ay_sayisi);
     if (!Number.isInteger(mCnt) || mCnt < 1 || mCnt > 36) {
-      throw new AppError(422, 'INVALID_DATE_RANGE', 'ay_sayisi 1 ile 36 arasında tam sayı olmalıdır.');
+      throw new AppError(422, 'INVALID_DATE_RANGE', 'Ay sayısı 1 ile 36 arasında tam sayı olmalıdır.');
     }
     const effEnd = end || today;
     const effStart = start || gunEkleTR(effEnd, -(mCnt * 30));

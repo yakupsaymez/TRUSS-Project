@@ -57,7 +57,7 @@ const buildListAraclarSql = (clause, arsivClause, cutoffIdx) => `
 const listAraclar = async (req, res) => {
   const arsivParam = req.query?.arsiv ? String(req.query.arsiv).trim().toLowerCase() : 'aktif';
   if (!['aktif', 'sadece', 'dahil'].includes(arsivParam)) {
-    return res.status(400).json({ message: 'Geçersiz arsiv parametresi.' });
+    return res.status(400).json({ message: 'Geçersiz arşiv filtresi.' });
   }
   const arsivClause =
     arsivParam === 'aktif' ? 'AND a.arsivlendi_mi = FALSE' : arsivParam === 'sadece' ? 'AND a.arsivlendi_mi = TRUE' : '';

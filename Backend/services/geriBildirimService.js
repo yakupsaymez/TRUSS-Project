@@ -15,7 +15,7 @@ async function createVisitorLead(db, input = {}) {
   }
   const kategori = sanitizeText(input.kategori || 'DEMO').toUpperCase();
   if (!VISITOR_KATEGORILER.includes(kategori)) {
-    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori DEMO, ILETISIM, DESTEK, HATA veya ONERI olmalıdır.');
+    throw new AppError(400, 'INVALID_CATEGORY', 'Talep kategorisi Demo, İletişim, Destek, Hata Bildirimi veya Öneri olmalıdır.');
   }
   const ziyaretciAd = requireTextRange(input.ziyaretci_ad, 2, 100, 'INVALID_VISITOR_NAME', 'Ad soyad 2 ile 100 karakter arasında olmalıdır.');
   const ziyaretciFirma = sanitizeText(input.ziyaretci_firma).slice(0, 120) || null;
@@ -45,7 +45,7 @@ async function createDeveloperDirectFeedback(client, actor, input = {}) {
   }
   const kategori = sanitizeText(input.kategori).toUpperCase();
   if (!APP_KATEGORILER.includes(kategori)) {
-    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori HATA, ONERI veya DESTEK olmalıdır.');
+    throw new AppError(400, 'INVALID_CATEGORY', 'Talep kategorisi Hata Bildirimi, Öneri veya Destek olmalıdır.');
   }
   const rawTitle = sanitizeText(input.baslik).replace(/^\[DEV_DIRECT\]\s*/i, '').trim();
   const cleanBaslik = requireTextRange(rawTitle, 3, 125, 'INVALID_TITLE', 'Başlık 3 ile 125 karakter arasında olmalıdır.');
@@ -72,7 +72,7 @@ async function createFeedback(db, actor, input = {}) {
   if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const kategori = sanitizeText(input.kategori).toUpperCase();
   if (!APP_KATEGORILER.includes(kategori)) {
-    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori HATA, ONERI veya DESTEK olmalıdır.');
+    throw new AppError(400, 'INVALID_CATEGORY', 'Talep kategorisi Hata Bildirimi, Öneri veya Destek olmalıdır.');
   }
   const baslik = requireTextRange(input.baslik, 3, 140, 'INVALID_TITLE', 'Başlık 3 ile 140 karakter arasında olmalıdır.');
   const mesaj = requireTextRange(input.mesaj, 10, 2000, 'INVALID_MESSAGE', 'Mesaj 10 ile 2000 karakter arasında olmalıdır.');
@@ -168,7 +168,7 @@ async function listFeedbacks(db, actor, query = {}) {
   if (query.limit !== undefined && query.limit !== null && query.limit !== '') {
     const parsedLimit = Number(query.limit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 200) {
-      throw new AppError(400, 'INVALID_PAGINATION', 'limit 1 ile 200 arasında tam sayı olmalıdır.');
+      throw new AppError(400, 'INVALID_PAGINATION', 'Sayfa sınırı 1 ile 200 arasında tam sayı olmalıdır.');
     }
     limit = parsedLimit;
   }
@@ -176,7 +176,7 @@ async function listFeedbacks(db, actor, query = {}) {
   if (query.offset !== undefined && query.offset !== null && query.offset !== '') {
     const parsedOffset = Number(query.offset);
     if (!Number.isInteger(parsedOffset) || parsedOffset < 0) {
-      throw new AppError(400, 'INVALID_PAGINATION', 'offset 0 veya pozitif tam sayı olmalıdır.');
+      throw new AppError(400, 'INVALID_PAGINATION', 'Başlangıç kaydı 0 veya pozitif tam sayı olmalıdır.');
     }
     offset = parsedOffset;
   }
@@ -216,12 +216,12 @@ async function listFeedbacks(db, actor, query = {}) {
 
 async function updateFeedbackStatus(db, actor, feedbackId, input = {}) {
   assertActor(actor);
-  if (actor.role !== 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem yalnızca SYSTEM_ADMIN tarafından yapılabilir.');
+  if (actor.role !== 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem yalnızca Sistem Yöneticisi tarafından yapılabilir.');
   if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   const id = Number(feedbackId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, 'INVALID_FEEDBACK_ID', 'Geçersiz geri bildirim kimliği.');
   const durum = sanitizeText(input.durum).toUpperCase();
-  if (!VALID_DURUMLAR.includes(durum)) throw new AppError(400, 'INVALID_STATUS', 'Durum ACIK, INCELENIYOR veya COZULDU olmalıdır.');
+  if (!VALID_DURUMLAR.includes(durum)) throw new AppError(400, 'INVALID_STATUS', 'Talep durumu Açık, İnceleniyor veya Çözüldü olmalıdır.');
 
   const hasNote = input.yonetici_notu !== undefined;
   let yoneticiNotu = null;

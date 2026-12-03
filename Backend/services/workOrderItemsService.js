@@ -155,7 +155,7 @@ const normalizeBelgeAnahtari = (raw, expectedAracId) => {
   const rawId = colonMatch ? Number(colonMatch[2]) : blgMatch ? Number(blgMatch[2]) : null;
   const canonType = rawType ? DOC_PREFIX_MAP[rawType] : null;
   if (!canonType || !Number.isInteger(rawId) || rawId <= 0) {
-    throw new AppError(400, 'INVALID_DOCUMENT_KEY', 'Geçersiz kaynak_belge_anahtari formatı (MUAYENE|SIGORTA|KASKO:<arac_id> beklenir).');
+    throw new AppError(400, 'INVALID_DOCUMENT_KEY', 'Geçersiz yasal vade referansı gönderildi (Muayene, Trafik Sigortası veya Kasko beklenir).');
   }
   if (Number(expectedAracId) !== rawId) {
     throw new AppError(422, 'DOCUMENT_VEHICLE_MISMATCH', 'Kaynak belge anahtarı seçilen araç ile eşleşmiyor.');

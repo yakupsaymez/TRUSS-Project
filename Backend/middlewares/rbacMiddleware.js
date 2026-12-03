@@ -1,5 +1,14 @@
 const pool = require('../db');
 
+const PERMISSION_LABELS_TR = Object.freeze({
+  envanter: 'Envanter Yönetimi',
+  yakit: 'Yakıt Yönetimi',
+  bakim: 'Bakım & İş Emirleri',
+  zimmet: 'Zimmet & Saha Muayenesi',
+  finans: 'Finans & Raporlar',
+  ekip: 'Ekip & Yetki Yönetimi',
+});
+
 const authorizeRoles = (...allowedRoles) => {
   return (req, res, next) => {
     if (!req.user) {
@@ -38,7 +47,7 @@ const requirePermission = (key) => {
       }
       return res.status(403).json({
         code: 'FORBIDDEN_PERMISSION',
-        message: `Bu işlem için '${key}' yetkiniz bulunmamaktadır.`,
+        message: `Bu işlem için ${PERMISSION_LABELS_TR[key] || key} yetkiniz bulunmamaktadır.`,
       });
     }
     if (req.user.role === 'FLEET_MANAGER') {
@@ -65,7 +74,7 @@ const requirePermission = (key) => {
       }
       return res.status(403).json({
         code: 'FORBIDDEN_PERMISSION',
-        message: `Bu işlem için '${key}' yetkiniz bulunmamaktadır.`,
+        message: `Bu işlem için ${PERMISSION_LABELS_TR[key] || key} yetkiniz bulunmamaktadır.`,
       });
     } catch (err) {
       console.error('Yetki doğrulama hatası:', err);

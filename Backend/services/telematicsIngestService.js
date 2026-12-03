@@ -42,17 +42,17 @@ function signTelematicsWebhookPayload({ secret, timestampSec, rawBodyString }) {
 
 function verifyTelematicsWebhookSignature({ orgId, timestampHeader, signatureHeader, rawBodyString, nowSec = Math.floor(Date.now() / 1000), env = process.env }) {
   const tsRaw = typeof timestampHeader === 'number' ? String(timestampHeader) : String(timestampHeader ?? '').trim();
-  if (!/^\d{9,12}$/.test(tsRaw)) throw new AppError(401, 'TELEMATICS_TIMESTAMP_EXPIRED', 'X-Truss-Timestamp geçerli saniye tam sayısı olmalıdır.');
+  if (!/^\d{9,12}$/.test(tsRaw)) throw new AppError(401, 'TELEMATICS_TIMESTAMP_EXPIRED', 'Telematik zaman damgası geçerli saniye biçiminde olmalıdır.');
   const ts = Number(tsRaw);
   if (!Number.isSafeInteger(ts) || Math.abs(nowSec - ts) > REPLAY_WINDOW_SECONDS) {
-    throw new AppError(401, 'TELEMATICS_TIMESTAMP_EXPIRED', 'Webhook zaman damgası 5 dakikalık geçerlilik penceresi dışındadır.');
+    throw new AppError(401, 'TELEMATICS_TIMESTAMP_EXPIRED', 'Telematik zaman damgası 5 dakikalık geçerlilik penceresi dışındadır.');
   }
   const sigMatch = typeof signatureHeader === 'string' ? HEX_SIG_RE.exec(signatureHeader.trim()) : null;
-  if (!sigMatch) throw new AppError(401, 'TELEMATICS_SIGNATURE_INVALID', 'X-Truss-Signature başlığı geçersiz biçimdedir.');
+  if (!sigMatch) throw new AppError(401, 'TELEMATICS_SIGNATURE_INVALID', 'Telematik güvenlik imzası başlığı geçersiz biçimdedir.');
   const expected = signTelematicsWebhookPayload({ secret: deriveTenantTelematicsSecret(orgId, { env }), timestampSec: ts, rawBodyString });
   const expectedBuf = Buffer.from(expected, 'utf8'), providedBuf = Buffer.from(`sha256=${sigMatch[1].toLowerCase()}`, 'utf8');
   if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-    throw new AppError(401, 'TELEMATICS_SIGNATURE_INVALID', 'Webhook HMAC-SHA256 imzası doğrulanamadı.');
+    throw new AppError(401, 'TELEMATICS_SIGNATURE_INVALID', 'Telematik güvenlik imzası doğrulanamadı.');
   }
   return { orgId: Number(orgId), timestampSec: ts, epoch: resolveTenantTelematicsEpoch(orgId, env) };
 }

@@ -104,7 +104,7 @@ export default function Hud({ route }) {
 
       <div className="hud__read hud__read--bl mono">
         <div>
-          <span>CAM</span>
+          <span>KAMERA</span>
           <b ref={r.cam}>X +00.00 Y +00.00 Z +00.00</b>
         </div>
         <div>
@@ -112,7 +112,7 @@ export default function Hud({ route }) {
           <b ref={r.optics}>FOV 40.0°</b>
         </div>
         <div>
-          <span>SİM</span>
+          <span>YÜK</span>
           <b ref={r.load}>x +00.00 m</b>
         </div>
       </div>
@@ -123,11 +123,11 @@ export default function Hud({ route }) {
           <b ref={r.fps}>060</b>
         </div>
         <div>
-          <span>SCROLL</span>
+          <span>AKIŞ</span>
           <b ref={r.scroll}>00000 px</b>
         </div>
         <div>
-          <span>STORY</span>
+          <span>SAHNE</span>
           <b ref={r.story}>0.000</b>
         </div>
       </div>

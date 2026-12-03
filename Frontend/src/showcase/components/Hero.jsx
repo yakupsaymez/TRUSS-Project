@@ -83,7 +83,7 @@ export default function Hero({ openTerminal, navigate }) {
                     navigate('/login');
                   }}
                 >
-                  Sisteme giriş <span className="mono">/login</span>
+                  Sisteme giriş <span aria-hidden="true">→</span>
                 </a>
               </div>
             </div>

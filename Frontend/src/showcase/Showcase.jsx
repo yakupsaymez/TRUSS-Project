@@ -21,7 +21,7 @@ import Terminal from './components/Terminal.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
-const SHUTTER = { login: '/login · OTURUM ÇEKİRDEĞİ', home: '/ · VİTRİN', app: '/app · KOMUTA PANELİ' };
+const SHUTTER = { login: 'KURUMSAL OTURUM MERKEZİ', home: 'TRUSS VİTRİN', app: 'KOMUTA PANELİ' };
 const targetOf = (to) => {
   const p = String(to || '/').split('?')[0].replace(/\/+$/, '') || '/';
   return p === '/login' ? 'login' : p === '/app' || p.startsWith('/app/') ? 'app' : 'home';
@@ -149,18 +149,18 @@ export default function Showcase({ navigate: navigateProp }) {
           id="izolasyon"
           story={1}
           index="01"
-          code="ÇOKLU-KİRACI KRİPTOGRAFİK İZOLASYON"
+          code="ÇOK KİRACILI KURUMSAL İZOLASYON"
           lines={['SIFIR', 'SIZINTI.']}
           variant="split"
           serif="Her organizasyon kendi modülünde; aralarında yük aktaran tek bir bulon bile yok."
           body={
             <>
-              Her kayıt organizasyon kimliğine bağlanır; sorgu katmanı başka bir kiracının satırını göremez, tahmin edemez, birleştiremez. Bir anahtar şüpheli
-              hale geldiğinde tek darbe yeter: <code>token_version</code> artar ve o organizasyondaki bütün oturumlar ile yetkiler aynı anda mühürlenir.
+              Her kayıt kurum kimliğine kilitlenir; sorgu katmanı başka bir kurumun satırını asla döndürmez (0 satır / 404). Parola sıfırlama, rol değişimi veya
+              hesap pasife alma anında ilgili kullanıcının oturum sürümü yükseltilir ve açık oturumları derhal düşürülür.
             </>
           }
-          specs={['org_id kapsamı her sorguda zorunlu', 'token_version ile anlık oturum + yetki iptali', 'Çapraz kiracı erişimi → 403, iz kaydıyla']}
-          figCode="FIG.01 — KİRACI HÜCRELERİ / YETKİ KESİCİ"
+          specs={['Her sorguda zorunlu kurum kapsamı izolasyonu', 'Kullanıcı bazlı anlık oturum sürümü iptali', 'Çapraz kiracı erişimi → 0 satır / 404 izolasyonu']}
+          figCode="FIG.01 — KURUM HÜCRELERİ / OTURUM KESİCİ"
           fig={<TenantCells />}
         />
         <Chapter
@@ -174,11 +174,11 @@ export default function Showcase({ navigate: navigateProp }) {
           serif="KM ve SMH sayaçları fizik kurallarına tabidir — tabloya değil."
           body={
             <>
-              Geriye dönük, geçmiş tarihli ya da fiziksel olarak imkânsız artış gösteren her okuma reddedilir. Geçerli okumalar parça ömrünü ve yakıt/maliyet
-              eğrisini besler; TCO anomali motoru sapmayı fatura gelmeden işaretler.
+              Geriye dönük sayaç okumaları (422 SAYAC_KRONOLOJİ İHLALİ) reddedilir; olağan dışı günlük sıçramalar (1500 KM / 24 SMH) yüksek artış uyarısıyla
+              işaretlenir. Geçerli okumalar parça ömrünü ve yakıt/maliyet eğrisini besler; TCO anomali motoru sapmayı fatura gelmeden işaretler.
             </>
           }
-          specs={['Monoton kronoloji kilidi (KM · SMH)', 'Günlük fiziksel artış sınırı', 'Parça ömrü + yakıt sapması tespiti']}
+          specs={['Monoton kronoloji kilidi (KM · SMH)', 'Yüksek günlük artış uyarısı (1500 KM / 24 SMH)', 'Parça ömrü + yakıt sapması tespiti']}
           figCode="FIG.02 — SAYAÇ KRONOLOJİSİ / TCO"
           fig={<ChronoChart />}
         />
@@ -192,12 +192,12 @@ export default function Showcase({ navigate: navigateProp }) {
           serif="Sahada işaretlenen kusur, atölyeye aynı işlemde ulaşır."
           body={
             <>
-              Teslim ya da iade muayenesinde işaretlenen kusur; arıza kaydına, iş emrine ve varlık durumuna tek bir veritabanı işleminde dönüşür. Ya zincirin
-              tamamı yazılır ya hiçbiri — yarım iş emri, sahipsiz arıza kalmaz.
+              Teslim alma veya teslim etme anındaki 8 maddeli saha muayenesinde işaretlenen kusur; kasa fotoğrafı kanıtı ve otomatik arıza iş emriyle tek
+              veritabanı işleminde kaydedilir. Ya zincirin tamamı yazılır ya hiçbiri — yarım iş emri, sahipsiz arıza kalmaz.
             </>
           }
-          specs={['Teslim / iade muayenesi, fotoğraf + imza', 'Kusur → arıza → iş emri: tek işlem', 'Kesintide tam geri alma (ROLLBACK)']}
-          figCode="FIG.03 — MUAYENE / İŞLEM ZİNCİRİ"
+          specs={['8 maddeli muayene + kasa fotoğrafı + otomatik arıza iş emri', 'Kusur → muayene kaydı → iş emri: tek atomik işlem', 'Kesintide tam geri alma (veritabanı bütünlüğü)']}
+          figCode="FIG.03 — 8 MADDELİ MUAYENE / İŞLEM ZİNCİRİ"
           fig={<Inspection />}
         />
         <Chapter
@@ -211,12 +211,12 @@ export default function Showcase({ navigate: navigateProp }) {
           serif="Belgeye erişim bir imzadır; imza bozulursa kapı açılmaz."
           body={
             <>
-              Ruhsat, muayene, sigorta ve operatör belgeleri S3 SigV4 / HMAC imzalı, süreli bağlantılarla sunulur. Bitiş tarihleri takvim günü olarak
-              tutulur — saat dilimi kayması hiçbir belgeyi bir gün erken ya da geç düşürmez.
+              Muayene, Trafik Sigortası ve Kasko vadeleri takvim günü kesinliğiyle izlenir; kasa belgeleri 5 dakikalık (300 sn) kriptografik imzalı bağlantılarla
+              sunulur. Saat dilimi farkı hiçbir yasal vadeyi bir gün erken veya geç düşürmez.
             </>
           }
-          specs={['SigV4 ön-imzalı, süreli erişim', 'Kurcalanan istek → 403', 'Saat dilimi kaymasız bitiş takibi']}
-          figCode="FIG.04 — SIGV4 ZİNCİRİ / SAAT DİLİMİ"
+          specs={['5 dk (300 sn) süreli kriptografik kasa erişimi', 'Muayene · Trafik Sigortası · Kasko vade takibi', 'Saat dilimi kaymasız takvim günü kesinliği']}
+          figCode="FIG.04 — KASA İMZA ZİNCİRİ / TAKVİM GÜNÜ"
           fig={<VaultSigner />}
         />
         <OsSection />
@@ -225,7 +225,7 @@ export default function Showcase({ navigate: navigateProp }) {
       <Terminal term={term} setTerm={setTerm} navigate={go} />
       <div className="shutter" ref={shutterRef} aria-hidden="true">
         <span className="shutter__mark">TRUSS</span>
-        <span className="shutter__path mono">/login</span>
+        <span className="shutter__path mono">GİRİŞ</span>
       </div>
     </>
   );

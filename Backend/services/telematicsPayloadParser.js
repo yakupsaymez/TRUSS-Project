@@ -146,7 +146,7 @@ function extractRawEntries(rawInput) {
     return { canonKeys: canonHeaders, items: dataRecords.map(({ cells }) => Object.fromEntries(canonHeaders.map((k, i) => [k, cells[i] ?? '']))), preCanonicalized: true };
   }
   const arr = Array.isArray(payload) ? payload : (payload && typeof payload === 'object' ? (payload.records ?? payload.vehicles ?? payload.data ?? null) : null);
-  if (!Array.isArray(arr)) throw new AppError(400, 'INVALID_TELEMATICS_PAYLOAD', 'Telematik verisi records/vehicles/data dizisi veya csvText içermelidir.');
+  if (!Array.isArray(arr)) throw new AppError(400, 'INVALID_TELEMATICS_PAYLOAD', 'Telematik verisi kayıt listesi veya geçerli CSV içeriği biçiminde gönderilmelidir.');
   if (!arr.length) throw new AppError(400, 'EMPTY_TELEMATICS_PAYLOAD', 'Telematik paketi en az 1 kayıt içermelidir.');
   if (arr.length > MAX_TELEMATICS_BATCH) throw new AppError(422, 'TELEMATICS_BATCH_LIMIT_EXCEEDED', `Tek seferde en fazla ${MAX_TELEMATICS_BATCH} telematik kaydı işlenebilir.`);
   const canonKeys = [];
@@ -177,7 +177,7 @@ function parseTelematicsPayload(rawInput, { provider = 'AUTO', now = new Date() 
     const tsRes = parseTelematicsTimestamp(mapped.ts, mapped.time, nowMs);
     if (!tsRes.ok) return { index, valid: false, errorCode: tsRes.code, reason: tsRes.reason, rawPlate, plate };
     const coords = parseCoordsPair(mapped.lat, mapped.lng);
-    if (!coords.ok) return { index, valid: false, errorCode: 'INVALID_COORDINATES', reason: 'Geçersiz veya (0,0) Null-Island GPS koordinatı.', rawPlate, plate };
+    if (!coords.ok) return { index, valid: false, errorCode: 'INVALID_COORDINATES', reason: 'Geçersiz veya (0,0) başlangıç noktası GPS koordinatı.', rawPlate, plate };
     const kmRes = parseKmField(mapped.km), smhRes = parseSmhField(mapped.smh);
     if (!kmRes.ok || !smhRes.ok) return { index, valid: false, errorCode: 'INVALID_METER', reason: 'Geçersiz KM veya SMH sayaç değeri.', rawPlate, plate };
     if (!kmRes.present && !smhRes.present && !coords.hasCoords) {

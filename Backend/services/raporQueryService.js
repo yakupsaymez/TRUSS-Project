@@ -25,9 +25,9 @@ const toCols = (defs) => defs.map(([header, key, type]) => ({ header, key, type 
 const FILO_COLS = toCols([
   ['Plaka', 'plaka', 'string'], ['Kategori', 'kategori', 'string'], ['Marka / Model', 'marka_model', 'string'],
   ['Sayaç Tipi', 'sayac_tipi', 'string'], ['Birim Maliyet Birimi', 'birim_etiket', 'string'],
-  ['Veri Yeterli', 'veri_yeterli_text', 'string'], ['Yakıt Maliyeti (TL)', 'yakit_maliyet', 'number'],
-  ['Bakım Maliyeti (TL)', 'bakim_maliyet', 'number'], ['Parça Maliyeti (TL)', 'parca_maliyet', 'number'],
-  ['Toplam Maliyet (TL)', 'toplam_maliyet', 'number'], ['Toplam Yakıt (L)', 'toplam_litre', 'number'],
+  ['Veri Yeterli', 'veri_yeterli_text', 'string'], ['Yakıt Maliyeti (₺)', 'yakit_maliyet', 'number'],
+  ['Bakım Maliyeti (₺)', 'bakim_maliyet', 'number'], ['Parça Maliyeti (₺)', 'parca_maliyet', 'number'],
+  ['Toplam Maliyet (₺)', 'toplam_maliyet', 'number'], ['Toplam Yakıt (L)', 'toplam_litre', 'number'],
   ['Dönem Mesafe', 'donem_mesafe', 'number'], ['Birim Maliyet', 'birim_maliyet', 'number'],
   ['Ort. Tüketim', 'ort_tuketim', 'number'], ['Filo Sapma (%)', 'filo_sapma_yuzde', 'number'],
   ['Verimlilik Skoru', 'verimlilik_skoru', 'number'], ['Skor Durumu', 'skor_durum', 'string'],
@@ -35,17 +35,17 @@ const FILO_COLS = toCols([
 ]);
 
 const HAREKET_COLS = toCols([
-  ['Kayıt Tipi', 'kayit_tipi', 'string'], ['Kayıt ID', 'kayit_id', 'number'], ['Plaka', 'plaka', 'string'],
+  ['Kayıt Tipi', 'kayit_tipi', 'string'], ['Kayıt No', 'kayit_id', 'number'], ['Plaka', 'plaka', 'string'],
   ['Marka / Model', 'marka_model', 'string'], ['Sayaç Tipi', 'sayac_tipi', 'string'], ['Tarih', 'tarih', 'string'],
   ['Sayaç', 'km', 'number'], ['İşlem / Yakıt Tipi', 'islem_detayi', 'string'], ['Litre', 'litre', 'number'],
-  ['Tutar (TL)', 'tutar', 'number'], ['Fatura No', 'fatura_no', 'string'], ['Notlar', 'notlar', 'string'],
+  ['Tutar (₺)', 'tutar', 'number'], ['Fatura No', 'fatura_no', 'string'], ['Notlar', 'notlar', 'string'],
 ]);
 
 const IS_EMRI_COLS = toCols([
-  ['İş Emri ID', 'is_emri_id', 'number'], ['Plaka', 'plaka', 'string'], ['Marka / Model', 'marka_model', 'string'],
+  ['İş Emri No', 'is_emri_id', 'number'], ['Plaka', 'plaka', 'string'], ['Marka / Model', 'marka_model', 'string'],
   ['Başlık', 'baslik', 'string'], ['Kategori', 'kategori', 'string'], ['Öncelik', 'oncelik', 'string'],
   ['Durum', 'durum', 'string'], ['Servis Adı', 'servis_adi', 'string'], ['Bildirilen Sayaç', 'bildirilen_sayac', 'number'],
-  ['Tahmini Maliyet (TL)', 'tahmini_maliyet', 'number'], ['Gerçekleşen Maliyet (TL)', 'gerceklesen_maliyet', 'number'], ['Planlanan Tarih', 'planlanan_tarih', 'string'],
+  ['Tahmini Maliyet (₺)', 'tahmini_maliyet', 'number'], ['Gerçekleşen Maliyet (₺)', 'gerceklesen_maliyet', 'number'], ['Planlanan Tarih', 'planlanan_tarih', 'string'],
   ['Oluşturma Tarihi', 'olusturma_tarihi', 'string'], ['Kapanış Tarihi', 'kapanis_tarihi', 'string'], ['Açan Kullanıcı', 'acan_ad_soyad', 'string'],
   ['Onaylayan Kullanıcı', 'onaylayan_ad_soyad', 'string'], ['Red / İptal Nedeni', 'red_iptal_nedeni', 'string'],
 ]);

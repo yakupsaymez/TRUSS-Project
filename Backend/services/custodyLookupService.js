@@ -121,7 +121,7 @@ const lookupCustodyByTimestamp = async (client, actor, input = {}) => {
     if (!plateKey) throw new AppError(422, 'INVALID_PLATE', 'Geçerli bir araç plakası girilmelidir.');
     const rawTs = input.ihlalTarihSaat ?? input.ihlal_tarih_saat ?? '';
     const parsedTs = parseViolationTimestampTr(rawTs, input.saat ?? '');
-    if (!parsedTs) throw new AppError(422, 'INVALID_VIOLATION_TIMESTAMP', 'Geçerli bir ihlal tarih ve saati (Europe/Istanbul) girilmelidir.');
+    if (!parsedTs) throw new AppError(422, 'INVALID_VIOLATION_TIMESTAMP', 'Geçerli bir ihlal tarih ve saati (TSİ) girilmelidir.');
     const rawAmt = hasFin && input.tutar !== undefined && input.tutar !== null && input.tutar !== '' ? parseLocaleNumber(input.tutar) : null;
     items = [{ rowNo: 1, rawPlate, plateKey, rawTimestamp: String(rawTs).trim(), parsedTs, referansNo: sanitizeCsvTextField(input.referansNo ?? input.referans_no ?? '', 80).value, tutar: rawAmt !== null && rawAmt >= 0 ? rawAmt : null }];
   }

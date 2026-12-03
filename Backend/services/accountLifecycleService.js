@@ -11,8 +11,9 @@ function validateClosureInput(input) {
     throw new AppError(422, 'INVALID_ACCOUNT_CLOSURE', 'Hesap kapatma doğrulama verisi geçersiz.');
   }
   const phrase = typeof input.onay_metni === 'string' ? input.onay_metni.trim() : '';
-  if (phrase !== CONFIRM_PHRASE) {
-    throw new AppError(422, 'INVALID_CONFIRMATION_PHRASE', 'Hesap kapatma onayı için birebir "HESABIMI SIL" yazılmalıdır.');
+  const normPhrase = String(phrase || '').trim().replace(/İ/g, 'I').toUpperCase();
+  if (normPhrase !== CONFIRM_PHRASE) {
+    throw new AppError(422, 'INVALID_CONFIRMATION_PHRASE', 'Hesap kapatma onayı için birebir "HESABIMI SİL" yazılmalıdır.');
   }
   const pwd = typeof input.mevcut_sifre === 'string' ? input.mevcut_sifre : '';
   if (!pwd) {
@@ -42,7 +43,7 @@ async function deleteAccountTx(client, actor, input = undefined) {
   if (parsed.requireCredentials) {
     const pwdMatch = await bcrypt.compare(parsed.mevcut_sifre, curUser.sifre);
     if (!pwdMatch) {
-      throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut şifreniz hatalı.');
+      throw new AppError(401, 'CURRENT_PASSWORD_INVALID', 'Mevcut parolanız hatalı.');
     }
   }
 
@@ -53,7 +54,7 @@ async function deleteAccountTx(client, actor, input = undefined) {
       [actor.org_id, curUser.user_id]
     );
     if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
-      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabı kapatılamaz.');
+      throw new AppError(409, 'LAST_SYSTEM_ADMIN', '409 — Organizasyondaki son aktif Sistem Yöneticisi hesabı kapatılamaz.');
     }
   }
 

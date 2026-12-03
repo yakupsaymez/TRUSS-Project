@@ -46,7 +46,7 @@ const listParcalarByArac = async (db, actor, aracIdInput) => {
   const executor = db || pool;
   const aracId = Number(aracIdInput);
   if (!Number.isInteger(aracId) || aracId <= 0) {
-    throw new AppError(400, null, 'Gecersiz arac id');
+    throw new AppError(400, null, 'Geçersiz araç kimliği.');
   }
 
   const { clause, params } = buildVehicleAccessFilter(actor, 2);
@@ -58,7 +58,7 @@ const listParcalarByArac = async (db, actor, aracIdInput) => {
     if (actor?.role === 'DRIVER') {
       throw new AppError(403, 'FORBIDDEN_VEHICLE_ACCESS', 'Bu araca erişim yetkiniz yoktur.');
     }
-    throw new AppError(404, null, 'Arac bulunamadi');
+    throw new AppError(404, null, 'Araç bulunamadı.');
   }
 
   const result = await executor.query(

@@ -26,10 +26,13 @@ const PLACEHOLDER = {
 };
 
 const FIELDS = [
-  ['adSoyad', 'ad_soyad', 'Ad Soyad', 'text', 'name'],
-  ['firma', 'firma', 'Firma', 'text', 'organization'],
-  ['iletisim', 'iletisim', 'E-posta / Telefon', 'text', 'email'],
+  ['adSoyad', 'Ad Soyad', 'Ad Soyad', 'text', 'name'],
+  ['firma', 'Kurum / Firma', 'Kurum veya Firma Ünvanı', 'text', 'organization'],
+  ['iletisim', 'E-Posta veya Telefon', 'Kurumsal E-Posta veya Telefon', 'text', 'email'],
 ];
+
+export const TERMINAL_DIAG =
+  'DIAG · v3.5 · PostgreSQL 16 (Kurum İzolasyonu + Satır Kilidi) · Bellek-içi Hız Kalkanı · Step-Up 2FA';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 export const formatTerminalUtc = (d = new Date()) =>
@@ -42,7 +45,7 @@ export default function Terminal({ term, setTerm, navigate }) {
   const [form, setForm] = useState({ adSoyad: '', firma: '', iletisim: '', mesaj: '' });
   const [touched, setTouched] = useState({});
   const [phase, setPhase] = useState('idle');
-  const [lines, setLines] = useState([]);
+  const [lines, setLines] = useState([{ t: 'sys', s: TERMINAL_DIAG }]);
   const [website, setWebsite] = useState('');
   const [utcNow, setUtcNow] = useState(() => new Date());
   const openedAt = useRef(0);
@@ -93,19 +96,19 @@ export default function Terminal({ term, setTerm, navigate }) {
     }
     const elapsed_ms = Date.now() - openedAt.current;
     setPhase('sending');
-    setLines([{ t: 'in', s: `[${formatTerminalUtc()}] POST ${LEAD_ENDPOINT} · tur=${activeTab} · elapsed_ms=${elapsed_ms}` }]);
+    setLines([{ t: 'in', s: `[${formatTerminalUtc()}] Kurumsal talep iletiliyor (${TAB_LABEL[activeTab]})…` }]);
     const res = await submitLead({ ...payload, website, elapsed_ms });
     if (res.ok) {
       setLines((l) => [
         ...l,
-        { t: 'ok', s: `${res.status} · referans ${res.ref ?? '—'} · ${formatTerminalUtc()}` },
-        { t: 'sys', s: 'Talebiniz alındı. Ekibimiz sizinle iletişime geçecek.' },
+        { t: 'ok', s: `Kayıt alındı · Referans: ${res.ref ?? '—'} · ${formatTerminalUtc()}` },
+        { t: 'sys', s: 'Talebiniz kaydedildi. Kurumsal ekibimiz sizinle iletişime geçecektir.' },
       ]);
       setPhase('done');
       setForm({ adSoyad: '', firma: '', iletisim: '', mesaj: '' });
       setTouched({});
     } else {
-      setLines((l) => [...l, { t: 'err', s: `${res.status || 'AĞ'}${res.code ? ` ${res.code}` : ''} · ${res.error}` }]);
+      setLines((l) => [...l, { t: 'err', s: `${res.error}` }]);
       setPhase('error');
     }
   };
@@ -132,7 +135,7 @@ export default function Terminal({ term, setTerm, navigate }) {
         <form className="term__form" onSubmit={onSubmit} noValidate>
           <label className="term__row">
             <span className="term__key mono">
-              <i>›</i> konu
+              <i>›</i> Konu
             </span>
             <select
               value={activeTab}
@@ -168,7 +171,7 @@ export default function Terminal({ term, setTerm, navigate }) {
           ))}
           <label className={`term__row term__row--msg ${touched.mesaj && errors.mesaj ? 'is-err' : ''}`}>
             <span className="term__key mono">
-              <i>›</i> mesaj
+              <i>›</i> Mesajınız
             </span>
             <textarea
               rows={3}
@@ -176,7 +179,7 @@ export default function Terminal({ term, setTerm, navigate }) {
               onChange={set('mesaj')}
               onBlur={() => setTouched((t) => ({ ...t, mesaj: true }))}
               placeholder={PLACEHOLDER[activeTab] || PLACEHOLDER.DEMO}
-              aria-label="Mesaj"
+              aria-label="Mesajınız"
               aria-invalid={!!(touched.mesaj && errors.mesaj)}
             />
             {touched.mesaj && errors.mesaj && <em className="term__err mono">{errors.mesaj}</em>}
@@ -196,13 +199,13 @@ export default function Terminal({ term, setTerm, navigate }) {
             <a
               href="/login"
               className="term__login mono"
-              title={`Bot kalkanı: website honeypot boş · elapsed_ms ≥ ${MIN_ELAPSED_MS}`}
+              title="Kurumsal oturum açma ekranına git"
               onClick={(e) => {
                 e.preventDefault();
                 navigate('/login');
               }}
             >
-              Sisteme giriş /login →
+              Sisteme giriş →
             </a>
             <span className="term__key mono" data-testid="terminal-utc-clock">
               {formatTerminalUtc(utcNow)}

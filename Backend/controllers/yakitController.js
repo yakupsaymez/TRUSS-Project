@@ -2,6 +2,7 @@ const pool = require('../db');
 const Joi = require('joi');
 const { buildVehicleAccessFilter } = require('../middlewares/rbacMiddleware');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const withTransaction = require('../utils/withTransaction');
 const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { createYakitTx, updateYakitTx, deleteYakitTx } = require('../services/yakitWriteService');
@@ -35,7 +36,7 @@ const sendJoiError = (res, error) => {
   if (detail?.type === 'belge.presigned') {
     return res.status(400).json({ code: 'PRESIGNED_URL_FORBIDDEN', message: detail.message });
   }
-  return res.status(400).json({ message: detail.message });
+  return res.status(400).json({ message: formatJoiError(error) });
 };
 
 const maskYakitRow = (user, r) =>
@@ -49,7 +50,7 @@ const handleWriteError = (res, err, label) => {
   const pgMapped = mapPgErrorToAppError(err);
   if (pgMapped) return res.status(pgMapped.statusCode).json(pgMapped.toBody());
   console.error(`${label} hatası:`, err);
-  return res.status(500).json({ message: 'Sunucu hatasi' });
+  return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
 };
 
 const evaluateAnomaliesSafe = async (anomalyCtx) => {
@@ -75,7 +76,7 @@ const yakitListQuerySchema = Joi.object({
 // KULLANICININ ERİŞEBİLDİĞİ TÜM YAKIT KAYITLARINI LİSTELE (RBAC + Sayfalama + Tarih/Araç Filtreli)
 const getAllYakitlar = async (req, res) => {
   const { error, value } = yakitListQuerySchema.validate(req.query || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ code: 'INVALID_QUERY_PARAMS', message: error.details[0].message });
+  if (error) return res.status(400).json({ code: 'INVALID_QUERY_PARAMS', message: formatJoiError(error) });
 
   const start = value.baslangic ? tarihStr(value.baslangic) : null;
   const end = value.bitis ? tarihStr(value.bitis) : null;
@@ -122,7 +123,7 @@ const getAllYakitlar = async (req, res) => {
     return res.status(200).json(kayitlar);
   } catch (err) {
     console.error('Yakıt listeleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatasi' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 };
 
@@ -152,10 +153,10 @@ const getYakitlarByArac = async (req, res) => {
        ORDER BY y.tarih DESC, y.yakit_id DESC`,
       [aracId, ...params]
     );
-    return res.status(200).json({ message: 'Yakit kayitlari listelendi', yakitlar: maskYakitRows(req.user, result.rows) });
+    return res.status(200).json({ message: 'Yakıt kayıtları listelendi.', yakitlar: maskYakitRows(req.user, result.rows) });
   } catch (err) {
     console.error('Araç yakıt kayıtları listeleme hatası:', err);
-    return res.status(500).json({ message: 'Sunucu hatasi' });
+    return res.status(500).json({ message: 'Sunucu hatası oluştu.' });
   }
 };
 
@@ -172,7 +173,7 @@ const createYakit = async (req, res) => {
     return res.status(201).json({
       id: out.row.yakit_id,
       yakit_id: out.row.yakit_id,
-      message: 'Yakit kaydi eklendi',
+      message: 'Yakıt kaydı eklendi.',
       yakit: { ...masked, id: out.row.yakit_id },
       anomaliler,
     });
@@ -198,7 +199,7 @@ const updateYakit = async (req, res) => {
     return res.status(200).json({
       id: out.row.yakit_id,
       yakit_id: out.row.yakit_id,
-      message: 'Yakit kaydi guncellendi',
+      message: 'Yakıt kaydı güncellendi.',
       yakit: { ...masked, id: out.row.yakit_id },
       anomaliler,
     });
@@ -217,7 +218,7 @@ const deleteYakit = async (req, res) => {
   try {
     const out = await withTransaction((client) => deleteYakitTx(client, req.user, { yakitId }));
     await logAuditEvent(req, out.auditCtx);
-    return res.status(200).json({ message: 'Yakit kaydi silindi' });
+    return res.status(200).json({ message: 'Yakıt kaydı silindi.' });
   } catch (err) {
     return handleWriteError(res, err, 'Yakıt silme');
   }

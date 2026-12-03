@@ -1,5 +1,6 @@
 const Joi = require('joi');
 const pool = require('../../db');
+const { formatJoiError } = require('../../utils/joiTrFormatter');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { logAuditEvent } = require('../../services/auditService');
 const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
@@ -104,7 +105,7 @@ const deleteArac = (req, res) =>
       await client.query('ROLLBACK');
       return res.status(409).json({
         code: 'VEHICLE_HAS_HISTORY',
-        message: 'Geçmiş operasyonel, finansal veya zimmet kaydı bulunan araç fiziksel olarak silinemez. Lütfen aracı arşive alın (PATCH /api/araclar/:id/arsiv).',
+        message: 'Geçmiş operasyonel, finansal veya zimmet kaydı bulunan araç fiziksel olarak silinemez. Lütfen aracı arşive alınız.',
       });
     };
     if (histRes.rows[0]?.has_history) return sendHasHistory();
@@ -160,7 +161,7 @@ const closeOpenAnomaliesAndAlerts = async (client, aracId, user) => {
 // PATCH /api/araclar/:arac_id/arsiv — Aracı manuel arşivle ve aktif zimmetleri kapat
 const archiveArac = (req, res) => {
   const { error, value } = archiveBodySchema.validate(req.body || {}, { convert: true, stripUnknown: true });
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
   return withTx(req, res, 'Araç Arşivleme Hatası', async (client, aracId, mevcut) => {
     const kapatilan = await closeActiveAssignments(client, aracId);
     const kapatilanIsEmri = await closeOpenWorkOrders(client, aracId, req.user);

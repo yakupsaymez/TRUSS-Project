@@ -60,7 +60,7 @@ export default class ErrorBoundary extends React.Component {
               <Mark size={18} />
               <span className="v3-brand__word">TRUSS</span>
             </span>
-            <span className="v3-badge">ERR // KABUK KORUMASI</span>
+            <span className="v3-badge">KORUMA · GÖRÜNÜM KURTARMA</span>
           </header>
 
           <div>
@@ -69,13 +69,13 @@ export default class ErrorBoundary extends React.Component {
           </div>
 
           <p className="v3-copy">
-            Beklenmeyen bir arayüz istisnası yakalandı. Görünümü yeniden yükleyebilir veya doğrudan komuta çekirdeğine dönebilirsiniz.
+            Beklenmeyen bir arayüz hatası yakalandı. Görünümü yeniden yükleyebilir veya doğrudan komuta paneline dönebilirsiniz.
           </p>
 
           {requestId && (
             <dl className="v3-kunye">
               <div className="v3-kunye__row">
-                <dt>X-Request-Id</dt>
+                <dt>İstek Referans Kodu</dt>
                 <dd>
                   <code>{requestId}</code>
                   <button
@@ -101,12 +101,12 @@ export default class ErrorBoundary extends React.Component {
               GÖRÜNÜMÜ KURTAR ↵
             </button>
             <button type="button" className="v3-btn" onClick={() => window.location.assign('/app')}>
-              KOMUTA PANELİ (/app) →
+              KOMUTA PANELİ →
             </button>
           </div>
 
           <footer className="v3-foot">
-            <span>TRUSS · SODYUM-ÇELİK KORUMA KABUĞU</span>
+            <span>TRUSS · KURUMSAL GÜVENLİK KABUĞU</span>
             <a className="v3-link" href="/kvkk">
               KVKK 6698 &amp; Yasal
             </a>

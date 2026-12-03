@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const pool = require('../db');
 const AppError = require('../utils/AppError');
+const { formatJoiError } = require('../utils/joiTrFormatter');
 const { hasFinanceAccess } = require('../services/notificationService');
 const { buildActionCenterData } = require('../services/actionCenterService');
 
@@ -19,7 +20,7 @@ const getBildirimler = async (req, res) => {
   });
 
   const { error, value } = schema.validate(req.query);
-  if (error) return res.status(400).json({ message: error.details[0].message });
+  if (error) return res.status(400).json({ message: formatJoiError(error) });
 
   try {
     const finansYetkisi = hasFinanceAccess(req.user);

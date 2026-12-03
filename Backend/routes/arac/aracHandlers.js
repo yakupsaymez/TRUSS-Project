@@ -3,6 +3,7 @@ const withTransaction = require('../../utils/withTransaction');
 const { buildVehicleAccessFilter } = require('../../middlewares/rbacMiddleware.js');
 const { tarihStr, bugunTR } = require('../../utils/dateUtils');
 const AppError = require('../../utils/AppError');
+const { formatJoiError } = require('../../utils/joiTrFormatter');
 const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
 const { normalizeMeterValue } = require('../../services/meterSyncService');
 const { updateVehicleLocationTx } = require('../../services/aracLocationService');
@@ -31,7 +32,7 @@ const resolveOptDate = (primary, alias, label) => {
 const createArac = async (req, res) => {
   const { error, value } = aracSchema.validate(req.body || {}, { convert: false });
   const validated = error ? aracSchema.validate(req.body || {}, { convert: true }) : { error: null, value };
-  if (validated.error) return res.status(400).json({ message: validated.error.details[0].message });
+  if (validated.error) return res.status(400).json({ message: formatJoiError(validated.error) });
   const rawBody = req.body || {};
 
   const {

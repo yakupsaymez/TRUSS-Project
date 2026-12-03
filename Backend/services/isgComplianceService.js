@@ -158,7 +158,7 @@ const buildVehicleIsgDossier = async (client, actor, { vehicleId, now = new Date
 const buildFleetIsgMatrix = async (client, actor, filters = {}, now = new Date()) => {
   assertIsgActor(actor, { requireManager: true });
   const verdictFilter = filters.verdict ? String(filters.verdict).trim().toUpperCase() : null;
-  if (verdictFilter && !ALLOWED_VERDICTS.has(verdictFilter)) throw new AppError(400, 'INVALID_VERDICT_FILTER', 'Geçersiz verdict filtresi.');
+  if (verdictFilter && !ALLOWED_VERDICTS.has(verdictFilter)) throw new AppError(400, 'INVALID_VERDICT_FILTER', 'Geçersiz kapı kararı filtresi.');
   const sahaFilter = filters.saha ? String(filters.saha).trim().toLocaleLowerCase('tr-TR') : '';
   const excludeArchived = filters.arsiv_dahil !== undefined && !parseArsivDahil(filters.arsiv_dahil);
   const docTypeSql = resolveActorHasFinance(actor) ? '' : "AND bk.varlik_tipi IN ('arac', 'is_emri', 'zimmet')";
@@ -179,6 +179,9 @@ const buildFleetIsgMatrix = async (client, actor, filters = {}, now = new Date()
     [Number(actor.org_id)]
   );
 
+  const vTr = { SAHA_GIRIS_UYGUN: 'Saha Girişine Uygun', SARTLI_UYARI: 'Şartlı Uyarı', SAHA_GIRIS_ENGELLI: 'Saha Girişi Engelli' };
+  const dTr = { GECERLI: 'Geçerli', YAKLASIYOR_30G: '30 Gün İçinde', SURESI_DOLMUS: 'Süresi Dolmuş', TANIMSIZ: 'Tanımsız' };
+  const sTr = { TEMIZ: 'Temiz', KUSURLU: 'Kusurlu', KRITIK: 'Kritik' };
   const rows = [];
   for (const r of res.rows) {
     const sahaAdi = r.son_konum_adi || 'Merkez Saha';
@@ -190,13 +193,13 @@ const buildFleetIsgMatrix = async (client, actor, filters = {}, now = new Date()
     const drv = r.sofor_user_id ? maskKvkkUser(r.sofor_user_id, r.sofor_ad, r.sofor_email) : null;
     rows.push({
       plaka: r.plaka, marka_model: `${r.marka} ${r.model}`.trim(), kategori: r.kategori || 'Otomobil', saha: sahaAdi,
-      durum: r.arsivlendi_mi ? 'PASIF_ARSIV' : 'AKTIF', sayac_tipi: r.sayac_tipi,
-      guncel_sayac: r.sayac_tipi === 'SMH' ? Number(r.guncel_calisma_saati || 0) : Number(r.guncel_km || 0), kapi_karari: gateVerdict,
-      muayene_tarihi: legalDates.muayene.date || '', muayene_durum: legalDates.muayene.status,
-      sigorta_tarihi: legalDates.sigorta.date || '', sigorta_durum: legalDates.sigorta.status,
-      kasko_tarihi: legalDates.kasko.date || '', kasko_durum: legalDates.kasko.status,
-      son_saha_muayenesi: lastInspection ? `${lastInspection.muayeneTarihi} (${lastInspection.genelSonuc})` : 'YOK',
-      aktif_sofor: drv ? drv.name : 'HAVUZDA', aktif_belge_sayisi: r.doc_cnt, aciklama: [...blockingReasons, ...warnings].join(' | '),
+      durum: r.arsivlendi_mi ? 'Pasif / Arşiv' : 'Aktif', sayac_tipi: r.sayac_tipi,
+      guncel_sayac: r.sayac_tipi === 'SMH' ? Number(r.guncel_calisma_saati || 0) : Number(r.guncel_km || 0), kapi_karari: vTr[gateVerdict] || gateVerdict,
+      muayene_tarihi: legalDates.muayene.date || '', muayene_durum: dTr[legalDates.muayene.status] || legalDates.muayene.status,
+      sigorta_tarihi: legalDates.sigorta.date || '', sigorta_durum: dTr[legalDates.sigorta.status] || legalDates.sigorta.status,
+      kasko_tarihi: legalDates.kasko.date || '', kasko_durum: dTr[legalDates.kasko.status] || legalDates.kasko.status,
+      son_saha_muayenesi: lastInspection ? `${lastInspection.muayeneTarihi} (${sTr[lastInspection.genelSonuc] || lastInspection.genelSonuc})` : 'Kayıt Yok',
+      aktif_sofor: drv ? drv.name : 'Havuzda', aktif_belge_sayisi: r.doc_cnt, aciklama: [...blockingReasons, ...warnings].join(' | '),
     });
   }
   return { todayTr, filename: `filo-isg-uygunluk-${todayTr}.csv`, rows };

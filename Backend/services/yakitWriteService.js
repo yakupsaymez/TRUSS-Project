@@ -57,7 +57,7 @@ const createYakitTx = async (client, actor, input) => {
     [aracId, ...params]
   );
   if (lockRes.rowCount === 0) {
-    throw new AppError(403, null, 'Bu aracı duzenlemek icin yetkiniz yoktur.');
+    throw new AppError(403, null, 'Bu aracı düzenleme yetkiniz yoktur.');
   }
   const hedefArac = lockRes.rows[0];
   assertNotArchived(hedefArac, 'yakıt kaydı');
@@ -103,7 +103,7 @@ const updateYakitTx = async (client, actor, input) => {
     [yakitId, ...params]
   );
   if (preQ.rowCount === 0) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
+    throw new AppError(404, null, 'Yakıt kaydı bulunamadı veya yetkiniz yok.');
   }
 
   const pre = preQ.rows[0];
@@ -123,7 +123,7 @@ const updateYakitTx = async (client, actor, input) => {
   const kaynakArac = kilitler.find((a) => Number(a.arac_id) === kaynakAracId);
   const hedefArac = kilitler.find((a) => Number(a.arac_id) === hedefAracId);
   if (!kaynakArac) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
+    throw new AppError(404, null, 'Yakıt kaydı bulunamadı veya yetkiniz yok.');
   }
   if (!hedefArac) {
     const crossQ = await client.query('SELECT org_id FROM araclar WHERE arac_id = $1', [hedefAracId]);
@@ -142,7 +142,7 @@ const updateYakitTx = async (client, actor, input) => {
     [yakitId, kaynakAracId]
   );
   if (childLockQ.rowCount === 0) {
-    throw new AppError(404, null, 'Yakit kaydi bulunamadi veya yetkiniz yok.');
+    throw new AppError(404, null, 'Yakıt kaydı bulunamadı veya yetkiniz yok.');
   }
   const existing = childLockQ.rows[0];
   const eskiKm = existing.km;
@@ -218,14 +218,14 @@ const deleteYakitTx = async (client, actor, input) => {
     `SELECT y.yakit_id, y.arac_id FROM yakitlar y INNER JOIN araclar a ON y.arac_id = a.arac_id WHERE y.yakit_id = $1 AND (${clause})`,
     [yakitId, ...params]
   );
-  if (preQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
+  if (preQ.rowCount === 0) throw new AppError(404, null, 'Yakıt kaydı bulunamadı.');
 
   const aracId = Number(preQ.rows[0].arac_id);
   const aracLockQ = await client.query(
     `SELECT a.arac_id, a.org_id, a.plaka, a.sayac_tipi, a.arsivlendi_mi FROM araclar a WHERE a.arac_id = $1 AND (${clause}) FOR UPDATE OF a`,
     [aracId, ...params]
   );
-  if (aracLockQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
+  if (aracLockQ.rowCount === 0) throw new AppError(404, null, 'Yakıt kaydı bulunamadı.');
   const hedefArac = aracLockQ.rows[0];
   assertNotArchived(hedefArac, 'yakıt kaydı', 'silinemez');
 
@@ -233,7 +233,7 @@ const deleteYakitTx = async (client, actor, input) => {
     `SELECT y.yakit_id, y.arac_id, y.km, y.tarih, y.litre, y.tutar FROM yakitlar y WHERE y.yakit_id = $1 AND y.arac_id = $2 FOR UPDATE`,
     [yakitId, aracId]
   );
-  if (yakitLockQ.rowCount === 0) throw new AppError(404, null, 'Yakit kaydi bulunamadi');
+  if (yakitLockQ.rowCount === 0) throw new AppError(404, null, 'Yakıt kaydı bulunamadı.');
   const row = { ...yakitLockQ.rows[0], plaka: hedefArac.plaka, org_id: hedefArac.org_id };
 
   const linkedQ = await client.query(

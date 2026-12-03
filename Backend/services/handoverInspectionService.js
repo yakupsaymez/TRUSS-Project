@@ -52,7 +52,7 @@ const validateAndNormalizeChecklist = (input) => {
     if (raw === undefined) { checklist[col] = 'OK'; continue; }
     const norm = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
     if (!VALID_ITEM_STATES.has(norm)) {
-      throw new AppError(422, 'INVALID_INSPECTION_ITEM', `'${col}' kontrol kalemi OK, KUSURLU veya KRITIK olmalıdır.`);
+      throw new AppError(422, 'INVALID_INSPECTION_ITEM', `${label} muayene kalemi yalnızca Sağlam, Kusurlu veya Kritik olarak işaretlenebilir.`);
     }
     checklist[col] = norm;
     if (norm === 'KRITIK' || norm === 'KUSURLU') {
@@ -65,7 +65,7 @@ const validateAndNormalizeChecklist = (input) => {
   let genelSonuc = worst;
   if (input.genel_sonuc !== undefined && input.genel_sonuc !== null && input.genel_sonuc !== '') {
     const gNorm = String(input.genel_sonuc).trim().toUpperCase();
-    if (!VALID_GENEL_SONUC.has(gNorm)) throw new AppError(422, 'INVALID_INSPECTION_RESULT', 'Genel sonuç TEMIZ, KUSURLU veya KRITIK olmalıdır.');
+    if (!VALID_GENEL_SONUC.has(gNorm)) throw new AppError(422, 'INVALID_INSPECTION_RESULT', 'Genel muayene sonucu Temiz, Kusurlu veya Kritik olmalıdır.');
     genelSonuc = gNorm;
   }
   if (worst === 'KRITIK') genelSonuc = 'KRITIK';
@@ -87,7 +87,7 @@ const recordHandoverInspectionTx = async (client, actor, input = {}) => {
   const pre = preQ.rows[0];
   if (!pre || Number(pre.org_id) !== Number(actor.org_id)) throw new AppError(404, 'ASSIGNMENT_NOT_FOUND', 'Zimmet kaydı bulunamadı.');
 
-  if (isMgr(actor) && !hasZimmetWritePermission(actor)) throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'zimmet' yetkiniz bulunmamaktadır.");
+  if (isMgr(actor) && !hasZimmetWritePermission(actor)) throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Zimmet & Saha Muayenesi yetkiniz bulunmamaktadır.');
   if (!isMgr(actor) && actor.role !== 'DRIVER') throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yetkiniz bulunmamaktadır.');
   if (input.kapat_zimmet === true && !isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Zimmeti kapatma yetkisi yalnızca yöneticilere aittir.');
 
@@ -113,7 +113,7 @@ const recordHandoverInspectionTx = async (client, actor, input = {}) => {
   }
 
   const rawTip = String(input.muayene_tipi ?? input.muayene_turu ?? '').trim().toUpperCase();
-  if (!VALID_MUAYENE_TYPES.has(rawTip)) throw new AppError(422, 'INVALID_INSPECTION_TYPE', 'Muayene türü TESLIM_ALMA veya TESLIM_ETME olmalıdır.');
+  if (!VALID_MUAYENE_TYPES.has(rawTip)) throw new AppError(422, 'INVALID_INSPECTION_TYPE', 'Muayene türü Teslim Alma veya Teslim Etme olarak seçilmelidir.');
   const rawTarih = input.muayene_tarihi !== undefined ? input.muayene_tarihi : bugunTR();
   const gun = tarihStr(rawTarih);
   if (!gun) throw new AppError(400, 'INVALID_DATE', 'Geçersiz muayene tarihi formatı.');

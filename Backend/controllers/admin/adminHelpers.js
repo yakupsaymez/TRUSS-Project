@@ -72,7 +72,7 @@ const resolveManageableUser = async (req, res, targetId) => {
   const target = targetRes.rows[0];
   // FLEET_MANAGER, SYSTEM_ADMIN hesaplarını yönetemez
   if (req.user.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
-    res.status(403).json({ message: 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.' });
+    res.status(403).json({ message: 'Sistem Yöneticisi hesabını yönetme yetkiniz yok.' });
     return null;
   }
 

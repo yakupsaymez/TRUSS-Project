@@ -3,10 +3,10 @@ import { bus } from '../../lib/store.js';
 import { DEMO_KEY, cryptoReady, presign } from '../../lib/sigv4.js';
 
 const DOCS = [
-  { id: 'muayene', label: 'Araç muayene raporu', file: 'muayene-2027.pdf', expiry: '2027-03-31' },
-  { id: 'sigorta', label: 'Kasko / sigorta poliçesi', file: 'police-2026-2027.pdf', expiry: '2027-01-14' },
-  { id: 'ruhsat', label: 'Ruhsat', file: 'ruhsat.pdf', expiry: null },
-  { id: 'operator', label: 'Operatör belgesi · G sınıfı', file: 'op-belge-0142.pdf', expiry: '2026-12-31' },
+  { id: 'muayene', label: 'Muayene', file: 'muayene-2027.pdf', expiry: '2027-03-31' },
+  { id: 'sigorta', label: 'Trafik Sigortası', file: 'trafik-sigortasi-2027.pdf', expiry: '2027-01-14' },
+  { id: 'kasko', label: 'Kasko', file: 'kasko-2027.pdf', expiry: '2027-02-18' },
+  { id: 'ruhsat', label: 'Araç Ruhsatı', file: 'ruhsat.pdf', expiry: null },
 ];
 const ZONES = [
   ['Europe/Istanbul', 'İstanbul'],
@@ -21,12 +21,12 @@ const calendar = (iso) => {
 };
 const daysLeft = (iso) => {
   const [y, m, d] = iso.split('-').map(Number);
-  const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const [ty, tm, td] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()).split('-').map(Number);
+  const today = Date.UTC(ty, tm - 1, td);
   return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
 };
 
-/** FIG.04 — Tarayıcıda gerçek SigV4 imza zinciri + kurcalama testi + saat dilimi kayması. */
+/** FIG.04 — Tarayıcıda kriptografik kasa imza zinciri (300 sn) + kurcalama testi + takvim günü kesinliği. */
 export default function VaultSigner() {
   const [doc, setDoc] = useState(DOCS[0]);
   const [sig, setSig] = useState(null);
@@ -40,7 +40,7 @@ export default function VaultSigner() {
       if (!ready) return;
       setBusy(true);
       setTamper(null);
-      const res = await presign({ ...DEMO_KEY, path: `/org-a/varlik/DMP-12/${d.file}` });
+      const res = await presign({ ...DEMO_KEY, path: `/org-a/varlik/DMP-12/${d.file}`, expires: 300 });
       setSig(res);
       setBusy(false);
       bus.emit('sign');
@@ -50,14 +50,14 @@ export default function VaultSigner() {
 
   useEffect(() => {
     if (ready) {
-      presign({ ...DEMO_KEY, path: `/org-a/varlik/DMP-12/${DOCS[0].file}` }).then(setSig);
+      presign({ ...DEMO_KEY, path: `/org-a/varlik/DMP-12/${DOCS[0].file}`, expires: 300 }).then(setSig);
     }
   }, [ready]);
 
   const runTamper = async () => {
     if (!sig) return;
     const forged = path.replace('DMP-12', 'DMP-13');
-    const check = await presign({ ...DEMO_KEY, path: forged, amzDate: sig.amzDate });
+    const check = await presign({ ...DEMO_KEY, path: forged, amzDate: sig.amzDate, expires: 300 });
     setTamper({ forged, match: check.signature === sig.signature, expected: check.signature });
   };
 
@@ -99,19 +99,19 @@ export default function VaultSigner() {
                 </div>
               ))}
               <div className="vs__row vs__sig">
-                <span className="vs__k">X-Amz-Signature</span>
+                <span className="vs__k">Erişim İmzası</span>
                 <span className="vs__v">{sig.signature}</span>
               </div>
               <div className="vs__row">
-                <span className="vs__k">scope</span>
-                <span className="vs__v">{sig.scope} · 900 sn</span>
+                <span className="vs__k">Geçerlilik</span>
+                <span className="vs__v">5 dk · 300 sn</span>
               </div>
             </>
           ) : (
             <div className="vs__row">imza hesaplanıyor…</div>
           )
         ) : (
-          <div className="vs__row">WebCrypto yalnızca güvenli bağlamda (HTTPS / localhost) çalışır.</div>
+          <div className="vs__row">Kriptografik imza doğrulaması yalnızca güvenli bağlantıda (HTTPS) çalışır.</div>
         )}
       </div>
 
@@ -125,8 +125,8 @@ export default function VaultSigner() {
       </div>
       {tamper && (
         <div className={`vs__verdict mono ${tamper.match ? 'is-ok' : 'is-bad'}`} aria-live="polite">
-          <b>{tamper.match ? '200 OK' : '403 SignatureDoesNotMatch'}</b> yol “{tamper.forged}” olarak değiştirildi → sunucu imzası {tamper.expected.slice(0, 12)}… ≠ istemci{' '}
-          {sig.signature.slice(0, 12)}…
+          <b>{tamper.match ? '200 DOĞRULANDI' : '403 ERİŞİM İMZASI UYUŞMAZLIĞI'}</b> yol “{tamper.forged}” olarak değiştirildi → sunucu imzası{' '}
+          {tamper.expected.slice(0, 12)}… ≠ istemci {sig.signature.slice(0, 12)}…
         </div>
       )}
 
@@ -140,8 +140,8 @@ export default function VaultSigner() {
             <thead>
               <tr>
                 <th>SAAT DİLİMİ</th>
-                <th>new Date(iso)</th>
-                <th>TRUSS takvim günü</th>
+                <th>Standart Tarih Çözümleme</th>
+                <th>TRUSS Takvim Günü</th>
               </tr>
             </thead>
             <tbody>

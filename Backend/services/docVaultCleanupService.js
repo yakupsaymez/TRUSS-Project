@@ -97,21 +97,22 @@ const deleteDocumentTx = async (client, actor, { belgeId }) => {
       const driverOk = Number(bk.yukleyen_user_id) === Number(actor.user_id) && (!parent || parent.durum === 'acik');
       if (!driverOk) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu belgeyi silme yetkiniz yoktur.');
     } else if (!hasPermission(actor, 'bakim')) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Bakım & İş Emirleri yetkiniz bulunmamaktadır.');
     }
   } else if (bk.varlik_tipi === 'arac') {
     if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Envanter Yönetimi yetkiniz bulunmamaktadır.');
     }
   } else if (bk.varlik_tipi === 'zimmet') {
     if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
     if (!hasPermission(actor, 'zimmet')) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'zimmet' yetkiniz bulunmamaktadır.");
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', 'Bu işlem için Zimmet & Saha Muayenesi yetkiniz bulunmamaktadır.');
     }
   } else {
     if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
     if (reqPerm && !hasPermission(actor, reqPerm)) {
-      throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${reqPerm}' yetkiniz bulunmamaktadır.`);
+      const pLbl = reqPerm === 'yakit' ? 'Yakıt Yönetimi' : reqPerm === 'bakim' ? 'Bakım & İş Emirleri' : reqPerm;
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için ${pLbl} yetkiniz bulunmamaktadır.`);
     }
   }
 
@@ -133,13 +134,14 @@ const deleteLinkedEntityDocuments = async (client, actor, { varlikTipi, varlikId
   assertActor(actor);
   if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
   if (varlikTipi !== 'yakit' && varlikTipi !== 'bakim') {
-    throw new AppError(400, 'INVALID_ENTITY_TYPE', "Bağlı belge temizliği yalnızca 'yakit' veya 'bakim' kayıtları için desteklenir.");
+    throw new AppError(400, 'INVALID_ENTITY_TYPE', 'Bağlı belge temizliği yalnızca yakıt veya bakım kayıtları için desteklenir.');
   }
   const id = Number(varlikId);
   if (!Number.isInteger(id) || id <= 0) throw new AppError(400, 'INVALID_ID', 'Geçersiz kayıt kimliği.');
   if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bağlı yakıt/bakım belgelerini yalnız yöneticiler kaldırabilir.');
   if (!hasPermission(actor, varlikTipi)) {
-    throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${varlikTipi}' yetkiniz bulunmamaktadır.`);
+    const pLbl = varlikTipi === 'yakit' ? 'Yakıt Yönetimi' : 'Bakım & İş Emirleri';
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için ${pLbl} yetkiniz bulunmamaktadır.`);
   }
 
   const tbl = varlikTipi === 'yakit' ? 'yakitlar' : 'bakimlar';

@@ -23,7 +23,7 @@ function RouteFallback() {
         <span className="v3-brand__word">TRUSS</span>
       </div>
       <p className="v3-copy mt-2">
-        <code>{isApp ? '/app · KOMUTA ÇEKİRDEĞİ YÜKLENİYOR' : '/ · VİTRİN SAHNESİ YÜKLENİYOR'}</code>
+        <code>{isApp ? 'KOMUTA MERKEZİ YÜKLENİYOR' : 'VİTRİN YÜKLENİYOR'}</code>
       </p>
     </div>
   );

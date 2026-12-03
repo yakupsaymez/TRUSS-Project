@@ -84,7 +84,7 @@ function createIdempotencyGuard({
 
     if (existing) {
       if (existing.payloadHash !== payloadHash) {
-        const msg = 'Aynı Idempotency-Key farklı bir istek gövdesiyle kullanılamaz.';
+        const msg = 'Aynı tekillik anahtarı farklı bir istek içeriğiyle yeniden kullanılamaz.';
         return res.status(422).json({ error: msg, message: msg, code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' });
       }
       if (existing.state === 'IN_FLIGHT') {
@@ -158,7 +158,7 @@ function createIdempotencyGuard({
     const rawHeader = req.headers?.['idempotency-key'];
     if (rawHeader === undefined) return next();
     if (typeof rawHeader !== 'string' || !IDEMPOTENCY_KEY_REGEX.test(rawHeader)) {
-      const msg = 'Geçersiz Idempotency-Key biçimi.';
+      const msg = 'Geçersiz istek tekillik anahtarı biçimi.';
       return res.status(400).json({ error: msg, message: msg, code: 'INVALID_IDEMPOTENCY_KEY' });
     }
 

@@ -41,14 +41,14 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/'/g, '&#39;');
 
 const buildObsidianTemplate = (subject, bodyHtml) => {
-  const safeSubject = escapeHtml(subject || 'TRUSS Bildirimi');
+  const safeSubject = escapeHtml(subject || 'TRUSS Kurumsal Bildirim');
   const safeBody = bodyHtml ? String(bodyHtml) : '<p>Bildirim içeriği yok.</p>';
   return `
   <div style="margin:0;padding:0;background:#0b0b0a;font-family:Arial,Helvetica,sans-serif;color:#e9e4d8;">
     <div style="max-width:640px;margin:0 auto;padding:32px 16px;">
       <div style="background:#111110;border:1px solid rgba(233,228,216,0.12);border-radius:16px;overflow:hidden;">
         <div style="padding:22px 26px;border-bottom:1px solid rgba(233,228,216,0.1);">
-          <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#ff5b14;margin-bottom:6px;">TRUSS Bildirim</div>
+          <div style="font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:#ff5b14;margin-bottom:6px;">TRUSS Kurumsal Bildirim</div>
           <h1 style="margin:0;font-size:20px;line-height:1.35;color:#e9e4d8;">${safeSubject}</h1>
         </div>
         <div style="padding:26px;line-height:1.65;color:#d6d0c4;font-size:15px;">${safeBody}</div>
@@ -112,10 +112,10 @@ const sendTransactionalEmail = async (message = {}, envOverride = null) => {
   const fullCheck = validateRecipientAddress(message.to, env, { enforceDemoBlock: true });
   if (!fullCheck.ok) return { sent: false, provider, reason: 'blocked_recipient' };
 
-  const subject = String(message.subject || 'TRUSS Bildirimi');
+  const subject = String(message.subject || 'TRUSS Kurumsal Bildirim');
   const rawBody = message.html || message.htmlBody || (message.text ? `<p>${escapeHtml(message.text)}</p>` : '<p>Bildirim içeriği yok.</p>');
   const html = message.rawHtml === true ? String(rawBody) : buildObsidianTemplate(subject, rawBody);
-  const from = String(message.from || env.EMAIL_FROM || env.SMTP_FROM || env.SMTP_USER || 'TRUSS Bildirim <no-reply@bildirim.truss.com.tr>').trim();
+  const from = String(message.from || env.EMAIL_FROM || env.SMTP_FROM || env.SMTP_USER || 'TRUSS Kurumsal Bildirim <no-reply@bildirim.truss.com.tr>').trim();
   const replyTo = String(message.replyTo || env.EMAIL_REPLY_TO || '').trim();
   const headers = buildCorporateHeaders(message, env);
 

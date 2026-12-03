@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { bus } from '../../lib/store.js';
 
 const POINTS = [
-  { id: 'kova', label: 'Kova dişleri', x: 494, y: 196 },
-  { id: 'hortum', label: 'Hidrolik hortum · bom', x: 352, y: 92 },
-  { id: 'palet', label: 'Palet gerginliği', x: 120, y: 214 },
-  { id: 'cam', label: 'Kabin camı', x: 236, y: 104 },
-  { id: 'yag', label: 'Motor yağı seviyesi', x: 120, y: 152 },
-  { id: 'tabla', label: 'Döner tabla rulmanı', x: 262, y: 176 },
+  { id: 'lastik', label: 'Lastikler', x: 120, y: 214 },
+  { id: 'fren', label: 'Fren Sistemi', x: 185, y: 214 },
+  { id: 'aydinlatma', label: 'Aydınlatma', x: 266, y: 82 },
+  { id: 'sivi', label: 'Sıvı / Sızıntı', x: 352, y: 92 },
+  { id: 'kaporta', label: 'Kaporta / Cam', x: 236, y: 112 },
+  { id: 'guvenlik', label: 'Güvenlik Ekipmanları', x: 120, y: 152 },
+  { id: 'evrak', label: 'Evrak / Ruhsat', x: 205, y: 152 },
+  { id: 'kabin', label: 'Kabin / Temizlik', x: 262, y: 176 },
 ];
 
 let seq = 412;
 
-/** FIG.03 — Dijital zimmet muayenesi → tek işlemde arıza + iş emri zinciri. */
+/** FIG.03 — 8 maddeli dijital saha muayenesi → kasa fotoğrafı + otomatik arıza iş emri. */
 export default function Inspection() {
-  const [defects, setDefects] = useState(() => new Set(['hortum']));
+  const [defects, setDefects] = useState(() => new Set(['sivi']));
   const [inject, setInject] = useState(false);
   const [steps, setSteps] = useState([]);
   const [result, setResult] = useState(null);
@@ -41,16 +43,14 @@ export default function Inspection() {
     timers.current = [];
     const list = POINTS.filter((p) => defects.has(p.id));
     const wo = `İE-2026-${String(++seq).padStart(4, '0')}`;
-    const plan = [{ sql: 'BEGIN;', kind: 'tx' }, { sql: "INSERT zimmet_muayene (varlik='EKS-07', tip='IADE')" }];
-    if (list.length) {
-      plan.push({ sql: `INSERT kusur ×${list.length} (${list.map((p) => p.id).join(', ')})` });
-      plan.push({ sql: 'INSERT ariza_kaydi (kaynak=muayene)' });
-      plan.push({ sql: `INSERT is_emri ${wo} (oncelik='YUKSEK')`, fail: inject });
-      plan.push({ sql: "UPDATE varlik SET durum='BAKIMDA' WHERE kod='EKS-07'" });
-    } else {
-      plan.push({ sql: "UPDATE zimmet SET durum='TESLIM_ALINDI'", fail: inject });
-    }
-    plan.push({ sql: 'COMMIT;', kind: 'tx' });
+    const plan = [
+      { sql: '1/4 · Atomik veritabanı işlemi başlatıldı', kind: 'tx' },
+      { sql: '2/4 · 8 maddeli muayene ve kasa fotoğrafı doğrulandı' },
+      list.length
+        ? { sql: `3/4 · Otomatik arıza iş emri (${wo}) oluşturuldu (${list.map((p) => p.label).join(', ')})`, fail: inject }
+        : { sql: '3/4 · Kusursuz teslim muayenesi ve sayaç kronolojisi işlendi', fail: inject },
+      { sql: '4/4 · İşlem bütünlüğü doğrulandı ve kalıcı olarak mühürlendi', kind: 'tx' },
+    ];
 
     setRunning(true);
     setResult(null);
@@ -62,11 +62,14 @@ export default function Inspection() {
           if (failed) return;
           if (st.fail) {
             failed = true;
-            setSteps((s) => [...s, { ...st, state: 'err', sql: `${st.sql}  ✕ bağlantı kesildi` }]);
+            setSteps((s) => [...s, { ...st, state: 'err', sql: `${st.sql}  ✕ bağlantı kesintisi` }]);
             timers.current.push(
               setTimeout(() => {
-                setSteps((s) => [...s.map((x) => ({ ...x, state: x.state === 'err' ? 'err' : 'void' })), { sql: 'ROLLBACK;', kind: 'tx', state: 'rb' }]);
-                setResult({ ok: false, text: 'Hiçbir satır yazılmadı · varlık durumu: AKTİF · yarım iş emri yok' });
+                setSteps((s) => [
+                  ...s.map((x) => ({ ...x, state: x.state === 'err' ? 'err' : 'void' })),
+                  { sql: 'GERİ ALINDI · Tüm adımlar atomik olarak iptal edildi', kind: 'tx', state: 'rb' },
+                ]);
+                setResult({ ok: false, text: 'Hiçbir kayıt yazılmadı · varlık durumu: AKTİF · yarım iş emri kalmadı' });
                 setRunning(false);
               }, 420),
             );
@@ -76,7 +79,7 @@ export default function Inspection() {
           if (i === plan.length - 1) {
             setResult({
               ok: true,
-              text: list.length ? `${wo} açıldı · ${list.length} kusur · varlık: BAKIMDA` : 'Kusursuz iade · zimmet kapatıldı',
+              text: list.length ? `${wo} açıldı · ${list.length} kusur + kasa fotoğrafı · varlık: BAKIMDA` : 'Kusursuz 8 maddeli muayene · teslim kaydı tamamlandı',
             });
             if (list.length) bus.emit('defect', { x: -14 + Math.random() * 28 });
             setRunning(false);

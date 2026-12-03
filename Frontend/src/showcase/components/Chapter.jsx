@@ -42,7 +42,7 @@ export default function Chapter({ id, story, index, code, lines, variant, serif,
             <figcaption className="fig__cap mono">
               <span>{figCode}</span>
               <span className="fig__live">
-                <i /> CANLI SİMÜLASYON
+                <i /> İNTERAKTİF MİMARİ ÖNİZLEME
               </span>
             </figcaption>
             {fig}

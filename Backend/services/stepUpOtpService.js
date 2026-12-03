@@ -100,7 +100,9 @@ async function issueStepUpChallenge(actor, options = {}) {
   });
 
   const explicitEnv = options.env || (activeEnv.EMAIL_PROVIDER ? { ...activeEnv, EMAIL_PROVIDER: activeEnv.EMAIL_PROVIDER } : null);
-  const scopeLabel = options.scope ? String(options.scope).slice(0, 64) : 'kritik yönetici işlemi';
+  const SCOPE_TR_LABELS = { 'admin.user.role': 'Kullanıcı Rolü Güncelleme', 'admin.user.status': 'Hesap Durumu Değişikliği', 'admin.user.password': 'Kullanıcı Parolası Sıfırlama', 'admin.user.permissions': 'Yetki Matrisi Güncelleme', 'admin.organization.update': 'Kurum Profili Güncelleme', 'account.kvkk.delete': 'KVKK Hesap Kapatma', TELEMATICS_CONFIG: 'Telematik Yapılandırma Erişimi', critical_action: 'Kritik Yönetici İşlemi' };
+  const rawScope = options.scope ? String(options.scope).trim().slice(0, 64) : '';
+  const scopeLabel = SCOPE_TR_LABELS[rawScope] || rawScope || 'Kritik Yönetici İşlemi';
   const mailOut = await emailService.sendTransactionalEmail({
     to: norm.email,
     subject: 'TRUSS Güvenlik — 2FA Doğrulama Kodu',
@@ -136,7 +138,7 @@ function verifyStepUpChallenge(actor, input = {}, options = {}) {
   const challengeId = typeof input?.challengeId === 'string' ? input.challengeId.trim() : '';
   const cleanCode = String(input?.code ?? '').trim();
 
-  if (!challengeId) throw new AppError(400, 'STEP_UP_CHALLENGE_MISSING', 'challengeId zorunludur.');
+  if (!challengeId) throw new AppError(400, 'STEP_UP_CHALLENGE_MISSING', 'Doğrulama oturumu kimliği zorunludur.');
   const entry = challengeStore.get(challengeId);
   if (!entry || entry.expiresAt <= now) {
     if (entry) challengeStore.delete(challengeId);

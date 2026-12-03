@@ -52,9 +52,9 @@ async function createUserTx(client, actor, input = {}) {
   if (rawTel.length > 20) throw new AppError(422, 'INVALID_PHONE', 'Telefon numarası en fazla 20 karakter olabilir.');
 
   const targetRole = input.role ?? input.rol ?? 'DRIVER';
-  if (!VALID_ROLES.includes(targetRole)) throw new AppError(422, 'INVALID_ROLE', 'Rol yalnızca DRIVER, FLEET_MANAGER veya SYSTEM_ADMIN olabilir.');
+  if (!VALID_ROLES.includes(targetRole)) throw new AppError(422, 'INVALID_ROLE', 'Rol yalnızca Sürücü / Operatör, Filo Yöneticisi veya Sistem Yöneticisi olabilir.');
   if (actor.role !== 'SYSTEM_ADMIN' && targetRole === 'SYSTEM_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN_ROLE_ESCALATION', 'FLEET_MANAGER rolü SYSTEM_ADMIN hesabı oluşturamaz.');
+    throw new AppError(403, 'FORBIDDEN_ROLE_ESCALATION', 'Filo Yöneticisi rolü Sistem Yöneticisi hesabı oluşturamaz.');
   }
 
   const reqPerms = input.yetkiler != null ? parseStrictPermObject(input.yetkiler, { allowEmpty: true }) : null;
@@ -95,12 +95,12 @@ async function resetUserPasswordTx(client, actor, input = {}) {
   const targetId = Number(input.targetId);
   if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   if (targetId === Number(actor.user_id)) {
-    throw new AppError(403, 'SELF_PASSWORD_RESET_LOCKED', 'Kendi şifrenizi Ayarlar > Güvenlik ekranından değiştirebilirsiniz.');
+    throw new AppError(403, 'SELF_PASSWORD_RESET_LOCKED', 'Kendi parolanızı Ayarlar > Güvenlik ekranından değiştirebilirsiniz.');
   }
   const yeniSifre = validateStrongPassword(input.yeni_sifre ?? input.password);
   const target = await lockOrgAndTargetUser(client, actor.org_id, targetId);
   if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabının parolasını sıfırlama yetkiniz yok.');
+    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'Sistem Yöneticisi hesabının parolasını sıfırlama yetkiniz yok.');
   }
   assertNotAnonymizedTarget(target);
   const hashed = await bcrypt.hash(yeniSifre, 10);
@@ -127,10 +127,10 @@ async function updateUserPermissionsTx(client, actor, input = {}) {
   if (targetId === Number(actor.user_id)) throw new AppError(403, 'SELF_PERMISSION_LOCKED', 'Kendi yetkilerinizi değiştiremezsiniz.');
   const patchPerms = parseStrictPermObject(input.yetkiler, { allowEmpty: false });
   const target = await lockOrgAndTargetUser(client, actor.org_id, targetId);
-  if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
+  if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'Sistem Yöneticisi hesabını yönetme yetkiniz yok.');
   assertNotAnonymizedTarget(target);
   if (target.role !== 'FLEET_MANAGER') {
-    throw new AppError(422, 'INVALID_PERMISSION_TARGET_ROLE', "6'lı granüler yetki matrisi yalnızca FLEET_MANAGER rolündeki kullanıcılara uygulanabilir.");
+    throw new AppError(422, 'INVALID_PERMISSION_TARGET_ROLE', 'Modül bazlı yetki matrisi yalnızca Filo Yöneticisi rolündeki kullanıcılara uygulanabilir.');
   }
   assertNoPermEscalation(actor, patchPerms);
 
@@ -162,16 +162,16 @@ async function updateUserRoleTx(client, actor, input = {}) {
   if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   const targetRole = input.role;
   if (!VALID_ROLES.includes(targetRole)) {
-    throw new AppError(400, 'INVALID_ROLE', 'Rol yalnızca DRIVER, FLEET_MANAGER veya SYSTEM_ADMIN olabilir.');
+    throw new AppError(400, 'INVALID_ROLE', 'Rol yalnızca Sürücü / Operatör, Filo Yöneticisi veya Sistem Yöneticisi olabilir.');
   }
   if (actor.role !== 'SYSTEM_ADMIN' && targetRole === 'SYSTEM_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN_ROLE_ESCALATION', 'SYSTEM_ADMIN rolünü yalnızca SYSTEM_ADMIN atayabilir.');
+    throw new AppError(403, 'FORBIDDEN_ROLE_ESCALATION', 'Sistem Yöneticisi rolünü yalnızca Sistem Yöneticisi atayabilir.');
   }
 
   // DİKİŞ-4 kanonik kilit sırası: organizations FOR UPDATE -> users FOR UPDATE
   const lockedTarget = await lockOrgAndTargetUser(client, actor.org_id, targetId);
   if (actor.role !== 'SYSTEM_ADMIN' && lockedTarget.role === 'SYSTEM_ADMIN') {
-    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
+    throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'Sistem Yöneticisi hesabını yönetme yetkiniz yok.');
   }
   assertNotAnonymizedTarget(lockedTarget);
 
@@ -182,7 +182,7 @@ async function updateUserRoleTx(client, actor, input = {}) {
       [actor.org_id, targetId]
     );
     if ((peerAdmins.rows[0]?.cnt || 0) === 0) {
-      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif SYSTEM_ADMIN hesabının rolü düşürülemez.');
+      throw new AppError(409, 'LAST_SYSTEM_ADMIN', 'Organizasyondaki son aktif Sistem Yöneticisi hesabının rolü düşürülemez.');
     }
   }
   if (targetId === Number(actor.user_id)) {
