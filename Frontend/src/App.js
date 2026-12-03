@@ -36,6 +36,17 @@ function ProtectedRoute({ children }) {
   const lastExitReason = useAuthStore((s) => s.lastExitReason);
 
   if (!isAuthenticated && !token) {
+    if (location.search) {
+      try {
+        const rawQr = new URLSearchParams(location.search).get('qr_arac');
+        const cleaned = rawQr ? rawQr.trim().slice(0, 32) : '';
+        if (cleaned && /^[A-Za-z0-9\s_-]{1,32}$/.test(cleaned)) {
+          sessionStorage.setItem('truss:pending_qr_arac', JSON.stringify({ q: cleaned, ts: Date.now() }));
+        }
+      } catch {
+        /* depolama kisiti yoksay */
+      }
+    }
     if (lastExitReason) {
       const target =
         lastExitReason === 'disabled'

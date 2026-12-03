@@ -55,6 +55,7 @@ export default function CommandPaletteModal({ onClose }) {
       ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'Kurumsal destek ve talep kaydı oluştur', run: openNewTicket },
       { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'Doğrudan teknik ekibe bildirim ilet', run: () => openDevFeedback?.() },
+      { grp: 'EYLEM', id: 'a-pwa-qr', testId: 'cmd-open-pwa-field', t: 'Saha QR ve Uygulama Kurulum Kipi', hint: 'Hızlı saha işlemi ve ana ekran kurulumu', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-qr-field', { detail: { query: '' } })); } },
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'Bekleyen tüm bildirimleri okundu olarak kapat', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
@@ -90,7 +91,7 @@ export default function CommandPaletteModal({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 12)];
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 13)];
     return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
   }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, openDevFeedback, navigate, openVehicle, logout, toast, onClose]);
 
