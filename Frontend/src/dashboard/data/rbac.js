@@ -97,7 +97,7 @@ export function canClearVehicleLocation(role) {
   if (role.rol === 'SYSTEM_ADMIN') return true;
   if (role.rol === 'FLEET_MANAGER') {
     const y = role.yetkiler;
-    return !(y && typeof y === 'object' && y.envanter === false && y.zimmet !== true);
+    return !(y && typeof y === 'object' && y.envanter === false && y.zimmet === false);
   }
   return false;
 }

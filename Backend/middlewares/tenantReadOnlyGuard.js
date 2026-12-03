@@ -17,6 +17,9 @@ const ALLOWED_MUTATION_PATHS = new Set([
   '/api/auth/step-up/verify',
   '/api/users/step-up/verify',
   '/api/geri-bildirim/gelistirici',
+  '/api/raporlar/zimmet-sorgu',
+  '/api/yakitlar/toplu-onizleme',
+  '/api/bakimlar/toplu-onizleme',
 ]);
 
 const WHITELISTED_KVKK_DELETE_PATHS = new Set([
@@ -66,6 +69,7 @@ function createTenantReadOnlyGuard({ dbPool = null, env = null } = {}) {
       if (suspended) {
         return res.status(403).json({
           error: SUSPENDED_READ_ONLY_MESSAGE,
+          message: SUSPENDED_READ_ONLY_MESSAGE,
           code: 'TENANT_READ_ONLY_SUSPENDED',
         });
       }

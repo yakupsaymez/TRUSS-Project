@@ -22,10 +22,11 @@ function makeUuid() {
 }
 
 export function resolveActiveActor(actor = null) {
-  let src = actor;
+  const storeUser = globalThis.__TRUSS_AUTH_STORE__?.getState?.()?.user || null;
+  let src = actor || storeUser;
   if (!src) { try { src = JSON.parse(globalThis.localStorage?.getItem?.('user') || 'null'); } catch { src = null; } }
   const orgId = Number(src?.org_id ?? src?.orgId), userId = Number(src?.user_id ?? src?.id ?? src?.userId);
-  return Number.isInteger(orgId) && orgId > 0 && Number.isInteger(userId) && userId > 0 ? { orgId, userId } : null;
+  return Number.isInteger(orgId) && orgId > 0 && Number.isInteger(userId) && userId > 0 ? { orgId, userId, suspended: src?.org_aktif === false || storeUser?.org_aktif === false } : null;
 }
 
 export const readOutboxCount = () => { try { return Math.max(0, Number(globalThis.localStorage?.getItem?.(OUTBOX_COUNT_KEY)) || 0); } catch { return 0; } };
@@ -91,6 +92,7 @@ const putRecord = (next) => runTx('readwrite', (s) => s.put(next));
 export async function enqueueFieldOutboxMutation(input, options = {}) {
   const actor = resolveActiveActor(options.actor);
   if (!actor) throw Object.assign(new Error('Aktif saha oturumu bulunamadı.'), { code: 'OUTBOX_AUTH_REQUIRED', status: 401 });
+  if (actor.suspended) throw Object.assign(new Error('Kurum aboneliği salt-okunur askıya alınmıştır; çevrimdışı kuyruğa kayıt eklenemez.'), { code: 'TENANT_READ_ONLY_SUSPENDED', status: 403 });
   if (!VALID_KINDS.has(input?.kind)) throw Object.assign(new Error('Geçersiz saha kuyruk türü.'), { code: 'INVALID_OUTBOX_KIND', status: 400 });
   const attachment = await normalizeAttachment(input.attachment, input.kind);
   const record = {

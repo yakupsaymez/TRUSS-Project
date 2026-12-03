@@ -32,7 +32,8 @@ export default function Settings() {
   const isSystemAdmin = (authUser?.role || user?.rol || role.rol) === 'SYSTEM_ADMIN';
   const canOrg = isSystemAdmin && can(role, 'org.yonet');
   const canBudget = can(role, 'finans') && (role.rol === 'SYSTEM_ADMIN' || role.rol === 'FLEET_MANAGER');
-  const canTelematics = isSystemAdmin || (role.rol === 'FLEET_MANAGER' && can(role, 'envanter'));
+  const y = role.yetkiler && typeof role.yetkiler === 'object' ? role.yetkiler : {};
+  const canTelematics = isSystemAdmin || (role.rol === 'FLEET_MANAGER' && (y.envanter !== false || y.bakim !== false || y.yakit !== false));
 
   const [prof, setProf] = useState({
     ad_soyad: authUser?.ad_soyad || user?.ad || '',
@@ -149,9 +150,15 @@ export default function Settings() {
             <Field label="eposta (JWT kilitli)" className="is-span"><input value={prof.eposta} readOnly /></Field>
             <div className="dx-field is-span">
               <span className="dx-field__l">bildirim_kanallari (E-posta / SMS)</span>
-              <div className="dx-chips">
+              <div className="dx-chips" style={{ alignItems: 'center' }}>
                 <Switch on={prof.email_bildirim_aktif} label="E-posta bildirimi" onChange={(v) => setProfField('email_bildirim_aktif', v)} />
-                <Switch on={prof.sms_bildirim_aktif} label="SMS bildirimi" onChange={(v) => setProfField('sms_bildirim_aktif', v)} />
+                <Switch
+                  on={Boolean(authUser?.sms_gateway_ready) && prof.sms_bildirim_aktif}
+                  disabled={!authUser?.sms_gateway_ready}
+                  label={authUser?.sms_gateway_ready ? 'SMS bildirimi' : 'SMS Ağ Geçidi Tanımlı Değil (Pasif)'}
+                  onChange={(v) => authUser?.sms_gateway_ready && setProfField('sms_bildirim_aktif', v)}
+                />
+                {!authUser?.sms_gateway_ready && <Tag tone="mute">SMS Ağ Geçidi Tanımlı Değil (Pasif)</Tag>}
               </div>
             </div>
             <div className="dx-woform__a is-span"><button type="submit" className="dx-btn dx-btn--solid" disabled={busy} data-testid="save-profile-btn">PROFİLİ KAYDET ↵</button></div>

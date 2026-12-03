@@ -1,25 +1,17 @@
 const bcrypt = require('bcrypt');
 const AppError = require('../utils/AppError');
+const {
+  PERMISSION_KEYS,
+  VALID_ROLES,
+  actorHasPermission,
+  assertEkipPermission,
+  assertNotAnonymizedTarget,
+  parseStrictPermObject,
+  assertNoPermEscalation,
+  buildRoleDefaultPerms,
+} = require('./adminRolePermHelpers');
 
-const PERMISSION_KEYS = Object.freeze(['yakit', 'bakim', 'finans', 'zimmet', 'envanter', 'ekip']);
-const VALID_ROLES = Object.freeze(['DRIVER', 'FLEET_MANAGER', 'SYSTEM_ADMIN']);
-const ALL_TRUE_PERMS = Object.freeze({ yakit: true, bakim: true, finans: true, zimmet: true, envanter: true, ekip: true });
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function actorHasPermission(actor, key) {
-  if (!actor) return false;
-  if (actor.role === 'SYSTEM_ADMIN') return true;
-  const y = actor.yetkiler && typeof actor.yetkiler === 'object' && !Array.isArray(actor.yetkiler) ? actor.yetkiler : {};
-  return actor.role === 'FLEET_MANAGER' ? (key === 'finans' ? y.finans === true : y[key] !== false) : y[key] === true;
-}
-
-function assertTeamManager(actor) {
-  if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (!actor?.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
-  if (actor.role !== 'SYSTEM_ADMIN' && !(actor.role === 'FLEET_MANAGER' && actorHasPermission(actor, 'ekip'))) {
-    throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'ekip' yönetim yetkiniz bulunmamaktadır.");
-  }
-}
 
 function normalizeEmailStrict(raw) {
   const email = String(raw ?? '').trim().toLowerCase();
@@ -36,27 +28,6 @@ function validateStrongPassword(raw) {
   return raw;
 }
 
-function parseStrictPermObject(raw, { allowEmpty = false } = {}) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AppError(422, 'INVALID_PERMISSIONS', 'yetkiler alanı geçerli bir nesne olmalıdır.');
-  const entries = Object.entries(raw);
-  if (!allowEmpty && entries.length === 0) throw new AppError(422, 'INVALID_PERMISSIONS', 'En az bir yetki anahtarı gönderilmelidir.');
-  const out = {};
-  for (const [k, v] of entries) {
-    if (!PERMISSION_KEYS.includes(k) || typeof v !== 'boolean') {
-      throw new AppError(422, 'INVALID_PERMISSIONS', 'Yetkiler yalnızca yakit, bakim, finans, zimmet, envanter, ekip boolean anahtarlarını içerebilir.');
-    }
-    out[k] = Boolean(v);
-  }
-  return out;
-}
-
-function assertNoPermEscalation(actor, perms) {
-  if (!perms || actor.role === 'SYSTEM_ADMIN') return;
-  for (const [k, v] of Object.entries(perms)) {
-    if (v === true && !actorHasPermission(actor, k)) throw new AppError(403, 'FORBIDDEN_PERMISSION_ESCALATION', `Sahip olmadığınız '${k}' yetkisini başka bir kullanıcıya atayamazsınız.`);
-  }
-}
-
 async function lockOrgAndTargetUser(client, orgId, targetId) {
   const orgRes = await client.query('SELECT org_id FROM organizations WHERE org_id = $1 FOR UPDATE', [orgId]);
   if (orgRes.rowCount === 0) throw new AppError(404, 'ORG_NOT_FOUND', 'Yönetici organizasyonu bulunamadı.');
@@ -71,7 +42,7 @@ async function lockOrgAndTargetUser(client, orgId, targetId) {
 }
 
 async function createUserTx(client, actor, input = {}) {
-  assertTeamManager(actor);
+  assertEkipPermission(actor);
   const rawName = input.ad_soyad !== undefined ? String(input.ad_soyad ?? '') : `${input.ad ?? ''} ${input.soyad ?? ''}`;
   const adSoyad = rawName.trim();
   if (adSoyad.length < 3 || adSoyad.length > 150) throw new AppError(422, 'INVALID_NAME', 'Ad soyad 3 ile 150 karakter arasında olmalıdır.');
@@ -88,15 +59,7 @@ async function createUserTx(client, actor, input = {}) {
 
   const reqPerms = input.yetkiler != null ? parseStrictPermObject(input.yetkiler, { allowEmpty: true }) : null;
   assertNoPermEscalation(actor, reqPerms);
-
-  const yetkiler = targetRole === 'SYSTEM_ADMIN'
-    ? { ...ALL_TRUE_PERMS }
-    : targetRole === 'FLEET_MANAGER'
-      ? PERMISSION_KEYS.reduce((acc, k) => {
-          acc[k] = reqPerms && k in reqPerms ? Boolean(reqPerms[k]) : (k === 'finans' ? false : actorHasPermission(actor, k));
-          return acc;
-        }, {})
-      : { yakit: reqPerms && 'yakit' in reqPerms ? Boolean(reqPerms.yakit) : actorHasPermission(actor, 'yakit'), bakim: false, finans: false };
+  const yetkiler = buildRoleDefaultPerms(targetRole, actor, reqPerms);
 
   await lockOrgAndTargetUser(client, actor.org_id, null);
   const dup = await client.query('SELECT 1 FROM users WHERE email = $1 LIMIT 1', [email]);
@@ -128,7 +91,7 @@ async function createUserTx(client, actor, input = {}) {
 }
 
 async function resetUserPasswordTx(client, actor, input = {}) {
-  assertTeamManager(actor);
+  assertEkipPermission(actor);
   const targetId = Number(input.targetId);
   if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   if (targetId === Number(actor.user_id)) {
@@ -139,9 +102,7 @@ async function resetUserPasswordTx(client, actor, input = {}) {
   if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
     throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabının parolasını sıfırlama yetkiniz yok.');
   }
-  if (String(target.email || '').endsWith('@anon.truss.local')) {
-    throw new AppError(409, 'ANONYMIZED_USER_LOCKED', 'KVKK kapsamında anonimleştirilmiş hesabın parolası sıfırlanamaz.');
-  }
+  assertNotAnonymizedTarget(target);
   const hashed = await bcrypt.hash(yeniSifre, 10);
   const upd = await client.query(
     `UPDATE users SET sifre = $1, token_version = token_version + 1 WHERE user_id = $2 AND org_id = $3
@@ -160,14 +121,14 @@ async function resetUserPasswordTx(client, actor, input = {}) {
 }
 
 async function updateUserPermissionsTx(client, actor, input = {}) {
-  assertTeamManager(actor);
+  assertEkipPermission(actor);
   const targetId = Number(input.targetId);
   if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   if (targetId === Number(actor.user_id)) throw new AppError(403, 'SELF_PERMISSION_LOCKED', 'Kendi yetkilerinizi değiştiremezsiniz.');
   const patchPerms = parseStrictPermObject(input.yetkiler, { allowEmpty: false });
   const target = await lockOrgAndTargetUser(client, actor.org_id, targetId);
   if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
-  if (String(target.email || '').endsWith('@anon.truss.local')) throw new AppError(409, 'ANONYMIZED_USER_LOCKED', 'Anonimleştirilmiş hesabın yetkileri değiştirilemez.');
+  assertNotAnonymizedTarget(target);
   if (target.role !== 'FLEET_MANAGER') {
     throw new AppError(422, 'INVALID_PERMISSION_TARGET_ROLE', "6'lı granüler yetki matrisi yalnızca FLEET_MANAGER rolündeki kullanıcılara uygulanabilir.");
   }
@@ -196,11 +157,7 @@ async function updateUserPermissionsTx(client, actor, input = {}) {
 }
 
 async function updateUserRoleTx(client, actor, input = {}) {
-  if (!actor?.user_id) throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  if (!actor?.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
-  if (actor.role !== 'SYSTEM_ADMIN' && actor.role !== 'FLEET_MANAGER') {
-    throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu işlem için yönetici yetkisi gereklidir.');
-  }
+  assertEkipPermission(actor);
   const targetId = Number(input.targetId);
   if (!Number.isInteger(targetId) || targetId <= 0) throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
   const targetRole = input.role;
@@ -216,9 +173,7 @@ async function updateUserRoleTx(client, actor, input = {}) {
   if (actor.role !== 'SYSTEM_ADMIN' && lockedTarget.role === 'SYSTEM_ADMIN') {
     throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
   }
-  if (String(lockedTarget.email || '').endsWith('@anon.truss.local')) {
-    throw new AppError(409, 'ANONYMIZED_USER_LOCKED', 'KVKK kapsamında anonimleştirilmiş hesabın rolü değiştirilemez.');
-  }
+  assertNotAnonymizedTarget(lockedTarget);
 
   const eskiRol = lockedTarget.role;
   if (eskiRol === 'SYSTEM_ADMIN' && lockedTarget.aktif_mi !== false && targetRole !== 'SYSTEM_ADMIN') {
@@ -237,14 +192,15 @@ async function updateUserRoleTx(client, actor, input = {}) {
     return { alreadyCurrent: true, user: lockedTarget, kapatilan_zimmet_sayisi: 0, auditCtx: null };
   }
 
+  const nextYetkiler = buildRoleDefaultPerms(targetRole, actor, null);
   const upd = await client.query(
     `UPDATE users
      SET role = $1::user_role_type,
-         yetkiler = CASE WHEN $1::user_role_type = 'DRIVER' THEN '{}'::jsonb ELSE yetkiler END,
+         yetkiler = $2::jsonb,
          token_version = token_version + 1
-     WHERE user_id = $2 AND org_id = $3
+     WHERE user_id = $3 AND org_id = $4
      RETURNING user_id, ad_soyad, email, telefon, role, org_id, yetkiler, aktif_mi, token_version`,
-    [targetRole, targetId, actor.org_id]
+    [targetRole, JSON.stringify(nextYetkiler), targetId, actor.org_id]
   );
   const updated = upd.rows[0];
   let kapatilanZimmetSayisi = 0;

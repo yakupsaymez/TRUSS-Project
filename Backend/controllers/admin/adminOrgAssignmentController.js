@@ -4,6 +4,7 @@ const AppError = require('../../utils/AppError');
 const withTransaction = require('../../utils/withTransaction');
 const { logAuditEvent, extractClientIp, sanitizeDetail } = require('../../services/auditService');
 const { assignVehicleTx, unassignVehicleTx } = require('../../services/handoverWriteService');
+const { isOrgReadOnlySuspended } = require('../../services/tenantProvisioningService');
 const { ensureManagerOrgId } = require('./adminHelpers');
 const { mapPgErrorToAppError } = require('../../middlewares/errorHandler');
 
@@ -94,7 +95,7 @@ const getOrganization = async (req, res) => {
        FROM organizations o
        LEFT JOIN LATERAL (
          SELECT dk.detay_json FROM denetim_kayitlari dk
-         WHERE dk.org_id = o.org_id AND dk.eylem = 'ORGANIZASYON_GUNCELLENDI' AND dk.detay_json IS NOT NULL
+         WHERE dk.org_id = o.org_id AND dk.eylem IN ('ORGANIZASYON_GUNCELLENDI', 'TENANT_PROVISIONED') AND dk.detay_json IS NOT NULL
            AND (dk.detay_json ? 'fatura_eposta' OR dk.detay_json ? 'adres')
          ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC LIMIT 1
        ) meta ON TRUE
@@ -103,9 +104,12 @@ const getOrganization = async (req, res) => {
     );
     if (result.rowCount === 0) return res.status(404).json({ message: 'Organizasyon bulunamadı.' });
     const row = result.rows[0];
+    const orgSuspended = await isOrgReadOnlySuspended(actor.org_id);
+    const orgAktif = Boolean(row.aktif !== false && !orgSuspended);
     return res.status(200).json({
       message: 'Organizasyon bilgisi alındı.',
-      organization: { ...row, fatura_eposta: row.fatura_eposta || null, adres: row.adres || null },
+      org_aktif: orgAktif,
+      organization: { ...row, org_aktif: orgAktif, fatura_eposta: row.fatura_eposta || null, adres: row.adres || null },
     });
   } catch (err) {
     return handleErr(res, err, 'Organizasyon okuma');
@@ -133,7 +137,7 @@ const updateOrganization = async (req, res) => {
 
       const prevMetaRes = await client.query(
         `SELECT detay_json FROM denetim_kayitlari
-         WHERE org_id = $1 AND eylem = 'ORGANIZASYON_GUNCELLENDI' AND detay_json IS NOT NULL
+         WHERE org_id = $1 AND eylem IN ('ORGANIZASYON_GUNCELLENDI', 'TENANT_PROVISIONED') AND detay_json IS NOT NULL
            AND (detay_json ? 'fatura_eposta' OR detay_json ? 'adres')
          ORDER BY olusturma_tarihi DESC, denetim_id DESC LIMIT 1`,
         [actor.org_id]

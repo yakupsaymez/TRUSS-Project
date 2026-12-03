@@ -28,6 +28,7 @@ function adaptRawVaultRows(docRows = [], fin = false) {
       mime_tipi: d.mime_tipi,
       boyut_bayt: Number(d.boyut_bayt || 0),
       durum: d.durum,
+      yukleyen_user_id: d.yukleyen_user_id != null ? Number(d.yukleyen_user_id) : null,
       yukleyen_ad: d.yukleyen_ad || 'Sistem',
       olusturma_tarihi: d.olusturma_tarihi || new Date().toISOString(),
     }));

@@ -31,7 +31,7 @@ export const TELEMATICS_SAMPLE_BY_PROVIDER = Object.freeze({
 });
 
 export async function fetchTelematicsWebhookConfig(signal) {
-  const { data } = await api.get('/telematik/config', { signal });
+  const { data } = await api.get('/telematik/config', { signal, silent403: true });
   return data;
 }
 
@@ -56,7 +56,7 @@ export async function submitTelematicsIngest({ provider = 'AUTO', rawText = '' }
   }
 
   try {
-    const { data, status } = await api.post('/telematik/ingest', body);
+    const { data, status } = await api.post('/telematik/ingest', body, { silent403: true });
     return {
       ok: true,
       status: status || 200,

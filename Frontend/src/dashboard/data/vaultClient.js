@@ -1,5 +1,7 @@
 import api from '../../services/api.js';
 import { DATA_SCOPES, emitDataChanged } from '../../utils/dataEvents.js';
+import { WO_LIVE } from './derive.js';
+import { fmtDate, nf } from './format.js';
 import { adaptVaultDocuments } from './liveOpsAdapter.js';
 
 export const MAX_VAULT_FILE_BYTES = 10 * 1024 * 1024;
@@ -71,11 +73,67 @@ export function validateVaultFileBeforeRead(file, varlikTipi) {
   return { ok: true, mime, size };
 }
 
+export function getVaultUploadTypes(role, finance = false) {
+  const rol = role?.rol;
+  if (!rol) return [];
+  if (rol === 'DRIVER') return [['is_emri', 'İş Emri'], ['zimmet', 'Zimmet (Görsel)']];
+  const y = role?.yetkiler && typeof role.yetkiler === 'object' ? role.yetkiler : {};
+  const isSys = rol === 'SYSTEM_ADMIN';
+  const out = [];
+  if (isSys || y.bakim !== false) out.push(['is_emri', 'İş Emri']);
+  if (finance && (isSys || y.bakim !== false)) out.push(['bakim', 'Bakım']);
+  if (finance && (isSys || y.yakit !== false)) out.push(['yakit', 'Yakıt']);
+  if (isSys || y.zimmet !== false) out.push(['zimmet', 'Zimmet (Görsel)']);
+  return out;
+}
+
+export function buildVaultEntityOptions(varlikTipi, a, isEmirleri = []) {
+  if (!a || !varlikTipi) return [];
+  if (varlikTipi === 'is_emri') {
+    return isEmirleri.filter((w) => w.arac_id === a.id && WO_LIVE(w)).map((w) => [String(w.is_emri_id), `${w.id} · ${w.baslik}`]);
+  }
+  if (varlikTipi === 'zimmet') {
+    return (a.zimmet_muayeneleri || []).map((m) => [String(m.muayene_id), `${m.id} · ${m.tur} (${fmtDate(m.tarih)})`]);
+  }
+  if (varlikTipi === 'bakim') {
+    return (a.bakim_gecmisi || []).slice().reverse().map((b) => [String(b.bakim_id), `${b.fatura_no} · ${b.bakim_tipi}`]);
+  }
+  if (varlikTipi === 'yakit') {
+    return (a.dolumlar || []).slice().reverse().map((y) => [String(y.yakit_id), `${y.id} · ${fmtDate(y.tarih)} (${nf(y.litre, 1)} L)`]);
+  }
+  return [];
+}
+
+export function canDeleteVaultDoc(doc, { role, user, asset, isEmirleri = [] } = {}) {
+  if (!doc || !role?.rol || asset?.durum === 'ARSIV') return false;
+  if (role.rol === 'SYSTEM_ADMIN') return true;
+  if (role.rol === 'FLEET_MANAGER') {
+    const y = role.yetkiler && typeof role.yetkiler === 'object' ? role.yetkiler : {};
+    if (doc.varlik_tipi === 'arac') return y.envanter !== false;
+    if (doc.varlik_tipi === 'yakit') return y.yakit !== false;
+    if (doc.varlik_tipi === 'bakim' || doc.varlik_tipi === 'is_emri') return y.bakim !== false;
+    if (doc.varlik_tipi === 'zimmet') return y.zimmet !== false;
+    return false;
+  }
+  if (role.rol === 'DRIVER') {
+    if (doc.varlik_tipi !== 'is_emri' || !user?.user_id || Number(doc.yukleyen_user_id) !== Number(user.user_id)) return false;
+    if (!doc.varlik_id) return true;
+    const wo = isEmirleri.find((w) => Number(w.is_emri_id) === Number(doc.varlik_id));
+    return !wo || wo.raw_durum === 'acik' || wo.durum === 'ACIK';
+  }
+  return false;
+}
+
 export async function fetchVehicleVaultDocs(aracNumId, { fin = false, signal } = {}) {
   if (!aracNumId) return [];
   try {
     const { data } = await api.get(`/belgeler?arac_id=${Number(aracNumId)}`, { signal, silent403: true });
-    return adaptVaultDocuments(data?.belgeler || [], { fin });
+    const rawRows = Array.isArray(data?.belgeler) ? data.belgeler : [];
+    const uploaderById = new Map(rawRows.map((r) => [Number(r.belge_id), r.yukleyen_user_id != null ? Number(r.yukleyen_user_id) : null]));
+    return adaptVaultDocuments(rawRows, { fin }).map((d) => ({
+      ...d,
+      yukleyen_user_id: uploaderById.get(d.belge_id) ?? null,
+    }));
   } catch {
     return [];
   }
@@ -169,6 +227,16 @@ export async function deleteVaultDocument(belgeId) {
     const { data, status } = await api.delete(`/belgeler/${Number(belgeId)}`, { silent403: true });
     emitDataChanged(DATA_SCOPES.DOCUMENT);
     return okRes(status || 200, 'BELGE_SILINDI', data?.message || 'Belge silindi.');
+  } catch (err) {
+    return errRes(err, 'VAULT_DELETE_FAILED');
+  }
+}
+
+export async function deleteLinkedVaultDocuments(varlikTipi, varlikId) {
+  try {
+    const { data, status } = await api.delete(`/belgeler/bagli/${encodeURIComponent(varlikTipi)}/${Number(varlikId)}`, { silent403: true });
+    emitDataChanged(DATA_SCOPES.DOCUMENT);
+    return okRes(status || 200, 'BELGE_SILINDI', data?.message || 'Bağlı kasa belgeleri kaldırıldı.', data);
   } catch (err) {
     return errRes(err, 'VAULT_DELETE_FAILED');
   }

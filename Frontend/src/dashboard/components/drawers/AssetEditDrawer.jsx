@@ -4,6 +4,7 @@ import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import AssetFormFields from './AssetFormFields.jsx';
 import {
+  fetchAssetExtraMeta,
   fetchKategoriler,
   fetchMarkalar,
   fetchModeller,
@@ -67,8 +68,18 @@ export default function AssetEditDrawer({ asset, open, onClose }) {
     const ctrl = new AbortController();
     const focusTimer = setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 60);
     (async () => {
-      const kategoriler = await fetchKategoriler(ctrl.signal).catch(() => []);
+      const [kategoriler, extraMeta] = await Promise.all([
+        fetchKategoriler(ctrl.signal).catch(() => []),
+        fetchAssetExtraMeta(asset.arac_id, ctrl.signal).catch(() => null),
+      ]);
       if (ctrl.signal.aborted) return;
+      if (extraMeta && !dirtyRef.current) {
+        setForm((f) => ({
+          ...f,
+          mulkiyet_tipi: extraMeta.mulkiyet_tipi || f.mulkiyet_tipi || 'OZMAL',
+          notlar: extraMeta.notlar ?? f.notlar ?? '',
+        }));
+      }
       const matchedKat = kategoriler.find(
         (k) => (asset.kategori_id && Number(k.kategori_id) === Number(asset.kategori_id)) || k.ad === asset.kategori_adi
       );

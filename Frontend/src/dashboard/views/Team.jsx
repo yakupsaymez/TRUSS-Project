@@ -122,12 +122,13 @@ export default function Team() {
                 const lockedTarget = !admin || (!isSysAdmin && u.rol === 'SYSTEM_ADMIN');
                 const assignableRoles = isSysAdmin ? ROLE_IDS : ROLE_IDS.filter((r) => r !== 'SYSTEM_ADMIN');
                 const canResetPwd = !lockedTarget && !isSelf && u.aktif_mi && !isAnon;
-                const canEditPerms = isSysAdmin && u.rol === 'FLEET_MANAGER' && !isSelf && u.aktif_mi && !isAnon;
+                const canEditPerms = admin && u.rol === 'FLEET_MANAGER' && !isSelf && u.aktif_mi && !isAnon;
+                const statusDisabled = rowBusy || lockedTarget || isAnon || (isSelf && !last);
                 return (
                   <tr key={u.id} className={`${u.aktif_mi ? '' : 'is-arch'} ${isSelf ? 'is-me' : ''}`}>
                     <td>
                       <span className="dx-cell-id">
-                        <b>{u.ad} {isSelf && <Tag tone="ok">SİZ</Tag>}</b>
+                        <b>{u.ad} {isSelf && <Tag tone="ok">SİZ</Tag>} {isAnon && <Tag tone="line">KVKK ANONİM</Tag>}</b>
                         <small>
                           {u.id} · {u.eposta}
                           {u.rol === 'DRIVER' ? ` · ${u.zimmet_plaka ? `${u.zimmet_plaka} zimmetinde` : 'BOŞTA'}` : ''}
@@ -138,7 +139,7 @@ export default function Team() {
                       {!lockedTarget && !isSelf ? (
                         <label className="dx-select dx-select--xs">
                           <span className="dx-sr">{u.ad} rolü</span>
-                          <select value={u.rol} disabled={rowBusy} onChange={(e) => patch(u, { rol: e.target.value })}>
+                          <select value={u.rol} disabled={rowBusy || isAnon} onChange={(e) => patch(u, { rol: e.target.value })}>
                             {assignableRoles.map((r) => <option key={r} value={r}>{r}</option>)}
                           </select>
                         </label>
@@ -158,7 +159,7 @@ export default function Team() {
                             <Tag key={k} tone={hasUserPerm(u, k) ? 'ok' : 'line'}>{lbl}</Tag>
                           ))}
                           {canEditPerms && (
-                            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={rowBusy} onClick={() => setPermTarget(u)} data-testid="btn-open-user-permissions">
+                            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={rowBusy || isAnon} onClick={() => setPermTarget(u)} data-testid="btn-open-user-permissions">
                               YETKİLER (6)
                             </button>
                           )}
@@ -166,8 +167,8 @@ export default function Team() {
                       )}
                     </td>
                     <td>
-                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={rowBusy || lockedTarget} onChange={(v) => patch(u, { aktif_mi: v })} />
-                      <small className="dx-sub">{u.aktif_mi ? 'AKTİF' : '403 ACCOUNT_DISABLED'}</small>
+                      <Switch on={u.aktif_mi} hot={!u.aktif_mi} label={`${u.ad} aktif_mi`} disabled={statusDisabled} onChange={(v) => patch(u, { aktif_mi: v })} />
+                      <small className="dx-sub">{isAnon ? '409 ACCOUNT_ANONYMIZED' : u.aktif_mi ? 'AKTİF' : '403 ACCOUNT_DISABLED'}</small>
                     </td>
                     <td className="c-num c-h1 c-mono">{u.token_version}</td>
                     <td className="c-h2">{u.kayit_tarihi ? fmtDate(u.kayit_tarihi) : '—'}</td>

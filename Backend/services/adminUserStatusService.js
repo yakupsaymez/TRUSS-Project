@@ -1,16 +1,12 @@
 const AppError = require('../utils/AppError');
+const { assertEkipPermission, assertNotAnonymizedTarget } = require('./adminRolePermHelpers');
 
 /**
  * Kullanıcı aktif/pasif durumunu yarış-koşulu güvenli biçimde günceller.
  * Pasife çekmede token_version artırır ve aktif şoför zimmetlerini kapatır.
  */
 async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
-  if (!actor?.user_id) {
-    throw new AppError(401, 'TOKEN_MISSING', 'Oturum bulunamadı.');
-  }
-  if (!actor.org_id) {
-    throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
-  }
+  assertEkipPermission(actor);
   const id = Number(targetId);
   if (!Number.isInteger(id) || id <= 0) {
     throw new AppError(400, 'INVALID_USER_ID', 'Geçersiz kullanıcı kimliği.');
@@ -40,6 +36,7 @@ async function toggleUserStatusTx(client, actor, targetId, aktifMi) {
   if (actor.role !== 'SYSTEM_ADMIN' && target.role === 'SYSTEM_ADMIN') {
     throw new AppError(403, 'FORBIDDEN_SYSTEM_ADMIN_TARGET', 'SYSTEM_ADMIN hesabını yönetme yetkiniz yok.');
   }
+  assertNotAnonymizedTarget(target);
 
   if (target.role === 'SYSTEM_ADMIN' && target.aktif_mi !== false && aktifMi === false) {
     const peerAdmins = await client.query(

@@ -109,6 +109,12 @@ async function issueStepUpChallenge(actor, options = {}) {
     category: 'step_up_otp',
   }, explicitEnv);
 
+  const configuredProv = String(activeEnv?.EMAIL_PROVIDER || '').trim().toLowerCase();
+  if (resolveStepUpMode(activeEnv) === 'enforced' && configuredProv && configuredProv !== 'noop' && String(activeEnv?.NOTIFY_DRY_RUN || '') !== 'true' && !mailOut?.sent) {
+    challengeStore.delete(challengeId);
+    throw new AppError(422, 'STEP_UP_EMAIL_UNROUTABLE', '2FA doğrulama kodu alıcı e-posta adresine yönlendirilemedi.');
+  }
+
   return {
     challengeId,
     expiresInSeconds: Math.floor(CHALLENGE_TTL_MS / 1000),

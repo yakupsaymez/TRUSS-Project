@@ -5,7 +5,7 @@ const AppError = require('../../utils/AppError');
 const { arsivliAracEngelle } = require('../../utils/odometerGuard');
 const { assertVehicleScalarNotRolledBackTx } = require('../../services/meterSyncService');
 const { logAuditEvent } = require('../../services/auditService');
-const { normalizePlakaTR, aracSchema, cozumleVaryantBilgileri, dogrulaKategoriId } = require('./aracHelpers');
+const { normalizePlakaTR, normalizeMulkiyetTipi, aracSchema, cozumleVaryantBilgileri, dogrulaKategoriId } = require('./aracHelpers');
 
 // PUT /api/araclar/:arac_id — ARAÇ GÜNCELLE (Sadece SYSTEM_ADMIN ve FLEET_MANAGER)
 const updateArac = async (req, res) => {
@@ -174,9 +174,24 @@ const updateArac = async (req, res) => {
       nextMuayene, nextKasko, nextSigorta, nextDepoKapasitesi, nextHedefTuketim, nextKonumAdi, aracId,
     ]);
 
+    const prevMetaRes = await client.query(
+      `SELECT detay_json FROM denetim_kayitlari
+       WHERE varlik_tipi = 'arac' AND varlik_id = $1 AND org_id = $2
+         AND eylem IN ('ARAC_EKLENDI', 'ARAC_GUNCELLENDI') AND detay_json IS NOT NULL
+         AND (detay_json ? 'mulkiyet_tipi' OR detay_json ? 'notlar')
+       ORDER BY olusturma_tarihi DESC, denetim_id DESC LIMIT 1`,
+      [aracId, mevcut.org_id]
+    );
+    const prevMeta = prevMetaRes.rows[0]?.detay_json || {};
+    const prevMulkiyet = normalizeMulkiyetTipi(prevMeta.mulkiyet_tipi, 'OZMAL');
+    const hasMulkiyetProp = Object.prototype.hasOwnProperty.call(rawBody, 'mulkiyet_tipi');
+    const hasNotlarProp = Object.prototype.hasOwnProperty.call(rawBody, 'notlar') || Object.prototype.hasOwnProperty.call(rawBody, 'aciklama');
+    const resolvedMulkiyet = hasMulkiyetProp ? normalizeMulkiyetTipi(mulkiyet_tipi, prevMulkiyet) : prevMulkiyet;
+    const rawNot = Object.prototype.hasOwnProperty.call(rawBody, 'notlar') ? notlar : aciklama;
+    const resolvedNotlar = hasNotlarProp ? (rawNot ? String(rawNot).trim() : null) : (prevMeta.notlar ?? null);
+
     await client.query('COMMIT');
     const updated = result.rows[0];
-    const ekNot = notlar || aciklama || undefined;
     await logAuditEvent(req, {
       eylem: 'ARAC_GUNCELLENDI',
       varlik_tipi: 'arac',
@@ -187,10 +202,13 @@ const updateArac = async (req, res) => {
         eski_plaka: mevcut.plaka, yeni_plaka: updated.plaka, sayac_tipi: sayacTipi,
         guncel_km: yeniGuncelKm, guncel_calisma_saati: yeniGuncelSaat,
         muayene_tarihi: nextMuayene, sigorta_tarihi: nextSigorta, kasko_tarihi: nextKasko,
-        ...(mulkiyet_tipi ? { mulkiyet_tipi } : {}), ...(sasi_no ? { sasi_no } : {}), ...(ekNot ? { notlar: ekNot } : {}),
+        mulkiyet_tipi: resolvedMulkiyet, notlar: resolvedNotlar, ...(sasi_no ? { sasi_no } : {}),
       },
     });
-    res.status(200).json({ message: 'Araç güncellendi', arac: updated });
+    res.status(200).json({
+      message: 'Araç güncellendi',
+      arac: { ...updated, mulkiyet_tipi: resolvedMulkiyet, notlar: resolvedNotlar },
+    });
   } catch (err) {
     if (client) await client.query('ROLLBACK').catch(() => null);
     if (err instanceof AppError) return res.status(err.statusCode).json(err.toBody());

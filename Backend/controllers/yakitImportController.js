@@ -85,8 +85,8 @@ const commitYakitImport = async (req, res) => {
     );
     const { org_id: _omitOrg, ...responsePayload } = data;
     void _omitOrg;
-    const isLegacyPath = req.path === '/toplu-aktar';
-    const httpStatus = !isLegacyPath && (data.insertedCount ?? data.ozet?.eklenen ?? 0) === 0 ? 200 : 201;
+    const insertedCount = Number(data.insertedCount ?? data.ozet?.eklenen ?? 0);
+    const httpStatus = insertedCount > 0 ? 201 : 200;
     return res.status(httpStatus).json(responsePayload);
   } catch (err) {
     return handleImportError(res, err, 'Yakıt CSV aktarım hatası');

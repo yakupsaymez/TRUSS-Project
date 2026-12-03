@@ -213,7 +213,7 @@ describe('FORGE Core DB & API Integrity Tests', () => {
     assert.equal(imp1.status, 201);
     assert.equal(imp1.body.ozet.eklenen, 2);
     const imp2 = await requestJson(srv.baseUrl, '/api/yakitlar/toplu-aktar', { method: 'POST', token: tok, body: { csv_text: csvText } });
-    assert.equal(imp2.status, 201);
+    assert.equal(imp2.status, 200);
     assert.equal(imp2.body.ozet.eklenen, 0);
     assert.equal(imp2.body.ozet.mukerrer, 2);
   });
@@ -242,7 +242,7 @@ describe('FORGE Core DB & API Integrity Tests', () => {
     const tokSelf3 = (await loginUser(srv.baseUrl, target.email, 'ResetPass123!')).body.token;
     const roleRes = await requestJson(srv.baseUrl, `/api/admin/users/${target.user_id}/role`, { method: 'PUT', token: tokAdm, body: { role: 'DRIVER' } });
     assert.equal(roleRes.status, 200);
-    assert.deepEqual(roleRes.body.user.yetkiler, {});
+    assert.deepEqual(roleRes.body.user.yetkiler, { yakit: true, bakim: false, finans: false, zimmet: false, envanter: false, ekip: false });
     const rev3 = await requestJson(srv.baseUrl, '/api/araclar', { token: tokSelf3 });
     assert.equal(rev3.status, 401);
     assert.equal(rev3.body.code, 'TOKEN_REVOKED');

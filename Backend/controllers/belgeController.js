@@ -5,7 +5,9 @@ const { mapPgErrorToAppError } = require('../middlewares/errorHandler');
 const { logAuditEvent } = require('../services/auditService');
 const { presignUploadSchema, bindDocumentSchema, listDocumentsSchema, accessQuerySchema } = require('../utils/docVaultSchema');
 const { verifyLocalPutQuery, verifyLocalGetQuery, writeLocalObject, readLocalObject } = require('../utils/localVaultDriver');
-const { requestUploadUrlTx, bindDocumentEndpointTx, listDocuments, getDocumentAccess, deleteDocumentTx } = require('../services/docVaultService');
+const {
+  requestUploadUrlTx, bindDocumentEndpointTx, listDocuments, getDocumentAccess, deleteDocumentTx, deleteLinkedEntityDocuments,
+} = require('../services/docVaultService');
 
 const getBaseUrl = (req) => { const h = req.get('host'); return h ? `${req.protocol || 'http'}://${h}` : ''; };
 const parseId = (raw) => {
@@ -63,6 +65,15 @@ const belgeSil = async (req, res) => {
     return res.status(200).json({ message: 'Belge silindi' });
   } catch (err) { return handleErr(res, err, 'Belge silme'); }
 };
+const bagliBelgeleriSil = async (req, res) => {
+  try {
+    const varlikTipi = String(req.params.varlikTipi || '').trim().toLowerCase();
+    const varlikId = parseId(req.params.varlikId);
+    const out = await withTransaction((c) => deleteLinkedEntityDocuments(c, req.user, { varlikTipi, varlikId }));
+    if (out.auditCtx) await logAuditEvent(req, out.auditCtx);
+    return res.status(200).json({ message: 'Bağlı kasa belgeleri kaldırıldı.', silinen_sayi: out.silinen_sayi });
+  } catch (err) { return handleErr(res, err, 'Bağlı belge silme'); }
+};
 const localNesneYukle = async (req, res) => {
   try {
     const verified = verifyLocalPutQuery(req.query);
@@ -88,4 +99,4 @@ const localNesneIndir = async (req, res) => {
   } catch (err) { return handleErr(res, err, 'Yerel nesne indirme'); }
 };
 
-module.exports = { yuklemeUrlAl, belgeBagla, belgeleriListele, belgeErisimAl, belgeSil, localNesneYukle, localNesneIndir };
+module.exports = { yuklemeUrlAl, belgeBagla, belgeleriListele, belgeErisimAl, belgeSil, bagliBelgeleriSil, localNesneYukle, localNesneIndir };

@@ -4,11 +4,11 @@ import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Tag } from '../../shell/ui.jsx';
 import { fmtDate, nf } from '../../data/format.js';
-import { deleteVaultDocument } from '../../data/vaultClient.js';
-import { deleteFuelEntryLive, fetchFuelReceiptsLive } from './fuelClient.js';
+import { deleteLinkedVaultDocuments } from '../../data/vaultClient.js';
+import { deleteFuelEntryLive } from './fuelClient.js';
 
 export default function FuelDeleteModal({ entry, open, onClose, onDeleted }) {
-  const { finance, toast } = useDash();
+  const { toast } = useDash();
   const [errMsg, setErrMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -48,18 +48,15 @@ export default function FuelDeleteModal({ entry, open, onClose, onDeleted }) {
   };
 
   const onRemoveLinkedReceipts = async () => {
-    if (busyRef.current || !entry.arac_num_id || !yakitId) return;
+    if (busyRef.current || !yakitId) return;
     busyRef.current = true;
     setBusy(true);
     try {
-      const docs = await fetchFuelReceiptsLive(entry.arac_num_id, yakitId);
-      for (const d of docs) {
-        const delRes = await deleteVaultDocument(d.belge_id);
-        if (!delRes.ok) {
-          setErrMsg(delRes);
-          toast(delRes);
-          return;
-        }
+      const delRes = await deleteLinkedVaultDocuments('yakit', yakitId);
+      if (!delRes.ok) {
+        setErrMsg(delRes);
+        toast(delRes);
+        return;
       }
       setErrMsg(null);
       toast({ status: 200, code: 'BELGE_SILINDI', message: 'Bağlı yakıt fişi kasadan kaldırıldı; şimdi kaydı silebilirsiniz.' });
@@ -105,7 +102,7 @@ export default function FuelDeleteModal({ entry, open, onClose, onDeleted }) {
                 <p className="dx-verdict is-err">
                   <b>{errMsg.status} · {errMsg.code}</b> {errMsg.message}
                 </p>
-                {hasLinkedVaultLock && finance && (
+                {hasLinkedVaultLock && (
                   <div className="dx-flow__a">
                     <button
                       type="button"

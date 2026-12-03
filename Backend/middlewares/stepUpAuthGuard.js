@@ -20,6 +20,7 @@ const PROTECTED_ROUTE_PATTERNS = [
   { method: 'PUT', re: /^\/api\/admin\/users\/[^/]+\/permissions$/, scope: 'admin.user.permissions' },
   { method: 'PUT', re: /^\/api\/admin\/organization$/, scope: 'admin.organization.update' },
   { method: 'DELETE', re: /^\/api\/(?:users|auth)\/settings\/account$/, scope: 'account.kvkk.delete' },
+  { method: 'GET', re: /^\/api\/telematik\/config$/, scope: 'TELEMATICS_CONFIG' },
 ];
 
 function resolveProtectedStepUpScope(req) {
