@@ -16,13 +16,13 @@ import {
 const res = (status, code, message, data = null) => ({ ok: status < 300, status, code, message, data });
 
 const TR_ERR_WORDS = {
-  Arac: 'Araç', arac: 'araç', Bakim: 'Bakım', bakim: 'bakım', Parca: 'Parça', parca: 'parça',
+  Arac: 'Araç', arac: 'araç', Araci: 'Aracı', araci: 'aracı', Bakim: 'Bakım', bakim: 'bakım', Parca: 'Parça', parca: 'parça',
   Yakit: 'Yakıt', yakit: 'yakıt', kaydi: 'kaydı', Kaydi: 'Kaydı', kayit: 'kayıt', Kayit: 'Kayıt',
   bulunamadi: 'bulunamadı', Bulunamadi: 'Bulunamadı', Gecersiz: 'Geçersiz', gecersiz: 'geçersiz',
   guncellendi: 'güncellendi', olusturuldu: 'oluşturuldu', duzenlemek: 'düzenlemek', icin: 'için',
   hatasi: 'hatası', Hatasi: 'Hatası', sayac: 'sayaç', Sayac: 'Sayaç', bagli: 'bağlı',
 };
-const TR_ERR_RE = new RegExp(`\\b(${Object.keys(TR_ERR_WORDS).join('|')})\\b`, 'g');
+const TR_ERR_RE = new RegExp(`(?<![\\p{L}\\p{N}_])(${Object.keys(TR_ERR_WORDS).join('|')})(?![\\p{L}\\p{N}_])`, 'gu');
 export const localizeApiMessage = (msg) => String(msg || '').replace(TR_ERR_RE, (m) => TR_ERR_WORDS[m] || m);
 
 export function normalizeApiError(err, fallbackCode = 'API_ERROR') {

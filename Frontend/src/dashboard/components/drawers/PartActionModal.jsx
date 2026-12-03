@@ -63,7 +63,7 @@ export default function PartActionModal({ part, mode = 'reset', open, onClose, o
         <header className="dx-ph">
           <div className="dx-ph__t">
             <span className="dx-code">
-              {isReset ? `PUT /api/parcalar/${parcaId} · SIFIRLA=TRUE` : `DELETE /api/parcalar/${parcaId} · İŞ EMRİ GEÇMİŞ KİLİDİ`}
+              {isReset ? 'PARÇA ÖMRÜ YENİLEME · AŞINMA SIFIRLAMA' : 'PARÇA TAKİBİ SİLME · İŞ EMRİ GEÇMİŞ KORUMASI'}
             </span>
             <h2 className="dx-ph__h">
               {part.parca_adi} · {isReset ? 'ÖMÜR YENİLE (SIFIRLA)' : 'PARÇA TAKİBİ SİL'}

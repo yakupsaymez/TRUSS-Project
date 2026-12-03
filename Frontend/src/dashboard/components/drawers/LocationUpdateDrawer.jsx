@@ -124,11 +124,11 @@ export default function LocationUpdateDrawer({
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`Konum ata ${target.kod}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">SAHA KONUM ATAMA · PUT /api/araclar/{target.arac_id}/konum</span>
+            <span className="dx-code">SAHA KONUM GÜNCELLEME · VARLIK KONUM KAYDI</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Konum çekmecesini kapat">×</button>
           </div>
           <div className="dx-dos__title"><h2>{target.kod} · KONUM</h2></div>
-          <p className="dx-dos__sub">Null-Island (0,0) ve aralık dışı koordinatlar reddedilir · son_konum_zamani atomik mühürlenir</p>
+          <p className="dx-dos__sub">Sıfır noktası (0,0) ve aralık dışı koordinatlar engellenir · Son konum zamanı anlık kaydedilir</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (

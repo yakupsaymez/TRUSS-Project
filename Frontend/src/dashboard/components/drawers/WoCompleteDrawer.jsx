@@ -71,14 +71,14 @@ export default function WoCompleteDrawer({ open, wo, asset, onClose }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`İş emri tamamla ${wo.id}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">POST /api/is-emirleri/{wo.is_emri_id}/tamamla · ATOMİK BAKIM &amp; PARÇA</span>
+            <span className="dx-code">İŞ EMRİ KAPANIŞ ONAYI · BAKIM &amp; PARÇA GÜNCELLEMESİ</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{wo.id} · İŞ EMRİ KAPANIŞ FORMU</h2>
             {asset && <Tag tone="ok">{asset.kod} · {sayacTipi}</Tag>}
           </div>
-          <p className="dx-dos__sub">{wo.baslik} · bakım kaydı ve seçili parça sıfırlaması tek transaction içinde yazılır</p>
+          <p className="dx-dos__sub">{wo.baslik} · Bakım kaydı ve seçili parça ömrü yenilemesi tek adımda kaydedilir</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (
@@ -108,7 +108,7 @@ export default function WoCompleteDrawer({ open, wo, asset, onClose }) {
           </div>
           {vehicleParts.length > 0 && (
             <section className="dx-sub">
-              <h3 className="dx-h3"><span>SIFIRLA_PARCALAR</span> Kapanışta sıfırlanacak parçalar ({resetPartIds.length} seçili)</h3>
+              <h3 className="dx-h3"><span>PARÇA ÖMRÜ YENİLEME</span> Kapanışta sıfırlanacak parçalar ({resetPartIds.length} seçili)</h3>
               <ul className="dx-vault" data-testid="wo-complete-parts-list">
                 {vehicleParts.map((p) => {
                   const pid = Number(p.parca_id);
@@ -127,7 +127,7 @@ export default function WoCompleteDrawer({ open, wo, asset, onClose }) {
           )}
           {finance && (
             <section className="dx-sub">
-              <h3 className="dx-h3"><span>KAPANIŞ FATURASI</span> varlik_tipi = bakim belge kasası bağlantısı</h3>
+              <h3 className="dx-h3"><span>KAPANIŞ FATURASI</span> Servis faturası belge kasası bağlantısı</h3>
               <Field label={invoiceFile ? `Seçili dosya: ${invoiceFile.name}` : 'Kapanış faturası PDF / görsel seç'}>
                 <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => setInvoiceFile(e.currentTarget.files?.[0] || null)} data-testid="input-wo-complete-file" />
               </Field>

@@ -105,14 +105,14 @@ export default function FuelEntryDrawer({ open, mode = 'create', assets = [], lo
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={mode === 'edit' ? 'Yakıt fişi düzenle' : 'Yakıt fişi oluştur'} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">{mode === 'edit' ? `PUT /api/yakitlar/${entry?.yakit_id}` : 'POST /api/yakitlar · BELGE KASASI'}</span>
+            <span className="dx-code">{mode === 'edit' ? `YAKIT KAYDI DÜZENLEME · #${entry?.yakit_id}` : 'YENİ YAKIT KAYDI · BELGE KASASI'}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{mode === 'edit' ? 'YAKIT FİŞİ DÜZENLE' : 'YENİ YAKIT FİŞİ'}</h2>
             {selectedAsset && <Tag tone="ok">{selectedAsset.kod} · {sayacTipi}</Tag>}
           </div>
-          <p className="dx-dos__sub">Monoton sayaç zırhı (422) · NUMERIC(12,1) · varlik_tipi = yakit kasa bağlama</p>
+          <p className="dx-dos__sub">Kronolojik sayaç doğrulaması · Ondalık miktar hassasiyeti · Belge kasası fiş bağlantısı</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (

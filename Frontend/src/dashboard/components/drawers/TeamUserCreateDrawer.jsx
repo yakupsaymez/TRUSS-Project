@@ -49,17 +49,22 @@ export default function TeamUserCreateDrawer({ open, onClose, onCreated }) {
     return () => clearTimeout(t);
   }, [open]);
 
+  const roleLabelMap = {
+    DRIVER: 'Sürücü / Operatör',
+    FLEET_MANAGER: 'Filo Yöneticisi',
+    SYSTEM_ADMIN: 'Sistem Yöneticisi',
+  };
   const roleOptions = useMemo(
     () =>
       isSysAdmin
         ? [
-            ['DRIVER', 'DRIVER · Sürücü (Zimmet Kapsamı)'],
-            ['FLEET_MANAGER', 'FLEET_MANAGER · Filo Yöneticisi (6 Yetki)'],
-            ['SYSTEM_ADMIN', 'SYSTEM_ADMIN · Kurum Yöneticisi (Tam Yetki)'],
+            ['DRIVER', 'Sürücü / Operatör (Zimmet Kapsamı)'],
+            ['FLEET_MANAGER', 'Filo Yöneticisi (6 Yetki Anahtarı)'],
+            ['SYSTEM_ADMIN', 'Sistem Yöneticisi (Tam Yetki)'],
           ]
         : [
-            ['DRIVER', 'DRIVER · Sürücü (Zimmet Kapsamı)'],
-            ['FLEET_MANAGER', 'FLEET_MANAGER · Filo Yöneticisi (6 Yetki)'],
+            ['DRIVER', 'Sürücü / Operatör (Zimmet Kapsamı)'],
+            ['FLEET_MANAGER', 'Filo Yöneticisi (6 Yetki Anahtarı)'],
           ],
     [isSysAdmin]
   );
@@ -106,14 +111,14 @@ export default function TeamUserCreateDrawer({ open, onClose, onCreated }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="Yeni sürücü veya kullanıcı oluştur" tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">YENİ KULLANICI · POST /api/admin/users</span>
+            <span className="dx-code">EKİP YÖNETİMİ · YENİ KULLANICI HESABI</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>YENİ SÜRÜCÜ / KULLANICI</h2>
-            <Tag tone={form.role === 'SYSTEM_ADMIN' ? 'sig' : form.role === 'FLEET_MANAGER' ? 'ok' : 'mute'}>{form.role}</Tag>
+            <Tag tone={form.role === 'SYSTEM_ADMIN' ? 'sig' : form.role === 'FLEET_MANAGER' ? 'ok' : 'mute'}>{roleLabelMap[form.role] || form.role}</Tag>
           </div>
-          <p className="dx-dos__sub">BTRIM + LOWER e-posta · bcrypt parola zırhı · org_id kiracı izolasyonu</p>
+          <p className="dx-dos__sub">Kurumsal e-posta doğrulaması · Güvenli parola koruması · Kurum bazlı hesap izolasyonu</p>
         </header>
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
           {errBanner && (
@@ -148,7 +153,7 @@ export default function TeamUserCreateDrawer({ open, onClose, onCreated }) {
           </Field>
           {form.role === 'FLEET_MANAGER' && (
             <section className="dx-sub" data-testid="user-create-perms-box">
-              <h3 className="dx-h3"><span>BAŞLANGIÇ YETKİLERİ (6)</span> FLEET_MANAGER granüler erişim anahtarları</h3>
+              <h3 className="dx-h3"><span>BAŞLANGIÇ YETKİLERİ (6)</span> Filo Yöneticisi modül erişim anahtarları</h3>
               <div className="dx-stack">
                 {TEAM_PERM_ITEMS.map((it) => {
                   const allowedByActor = actorAllowsPermKey(role, it.key);

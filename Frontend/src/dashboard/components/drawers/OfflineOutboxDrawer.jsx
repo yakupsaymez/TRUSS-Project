@@ -71,7 +71,7 @@ export default function OfflineOutboxDrawer({ open, onClose }) {
         ? { ok: false, status: 409, code: 'SAHA_KUYRUGU_CAKISMA', message: `${r.synced} kayıt eşitlendi · ${r.conflicts} kayıt çakışma durumunda bekliyor.` }
         : r.haltedReason
           ? { ok: false, status: 503, code: r.haltedReason, message: `Eşitleme duraklatıldı (${r.haltedReason}) · ${rows.length} kayıt kuyrukta korundu.` }
-          : { ok: true, status: 200, code: 'SAHA_KUYRUGU_ESITLENDI', message: `${r.synced} çevrimdışı saha kaydı PostgreSQL ile eşitlendi.` };
+          : { ok: true, status: 200, code: 'SAHA_KUYRUGU_ESITLENDI', message: `${r.synced} çevrimdışı saha kaydı merkezi sunucu ile eşitlendi.` };
       setBanner(verdict);
       toast(verdict);
       if (rows.length === 0 && r.synced > 0) onClose?.();
@@ -108,7 +108,7 @@ export default function OfflineOutboxDrawer({ open, onClose }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label="Çevrimdışı saha kuyruğu" tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">SEC-P2 · ÇEVRİMDIŞI SAHA KUYRUĞU (FIFO · IDEMPOTENT)</span>
+            <span className="dx-code">ÇEVRİMDIŞI SAHA KUYRUĞU · SIRALI GÜVENLİ EŞİTLEME</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">
@@ -116,7 +116,7 @@ export default function OfflineOutboxDrawer({ open, onClose }) {
             <Tag tone={pendingCount > 0 ? 'amb' : 'mute'}>{pendingCount} BEKLİYOR</Tag>
             {conflictCount > 0 && <Tag tone="sig">{conflictCount} ÇAKIŞMA</Tag>}
           </div>
-          <p className="dx-dos__sub">Kronolojik sıra (FIFO) · Kalıcı Idempotency-Key · 422 sayaç zırhı korumalı saha eşitlemesi</p>
+          <p className="dx-dos__sub">Kronolojik işlem sırası · Tekil işlem anahtarı koruması · Sayaç doğrulamalı saha eşitlemesi</p>
         </header>
 
         <div className="dx-dos__body dx-stack">
@@ -149,7 +149,7 @@ export default function OfflineOutboxDrawer({ open, onClose }) {
                   </span>
                   <span className="dx-req__t">{describePayload(it)}</span>
                   <span className="dx-req__m">
-                    {it.lastErrorCode ? `${it.lastErrorCode}: ${it.lastErrorMessage || 'Eşitleme hatası'}` : `POST /api${it.endpoint} · Deneme: ${it.attempts || 0}`}
+                    {it.lastErrorCode ? `${it.lastErrorCode}: ${it.lastErrorMessage || 'Eşitleme hatası'}` : `Sırada bekliyor · Deneme: ${it.attempts || 0}`}
                   </span>
                   <span className="dx-req__f">
                     <small>{fmtStamp(new Date(it.capturedAtMs).toISOString())}</small>

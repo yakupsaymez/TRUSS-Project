@@ -59,7 +59,7 @@ export default function TeamPasswordResetModal({ targetUser, open, onClose, onRe
       <div className="dx-pal__box dx-panel fig">
         <header className="dx-ph">
           <div className="dx-ph__t">
-            <span className="dx-code">PUT /api/admin/users/{targetUser.user_id}/password · OTURUM DÜŞÜRME</span>
+            <span className="dx-code">KULLANICI PAROLA SIFIRLAMA · OTURUM GÜVENLİĞİ</span>
             <h2 className="dx-ph__h">PAROLA SIFIRLA · {targetUser.ad}</h2>
           </div>
           <div className="dx-ph__a">
@@ -71,10 +71,11 @@ export default function TeamPasswordResetModal({ targetUser, open, onClose, onRe
         <div className="dx-ruler" aria-hidden="true" />
         <div className="dx-pb dx-stack">
           <p className="dx-hint">
-            Hedef hesap: <b>{targetUser.ad}</b> · <code>{targetUser.eposta}</code> <Tag tone="mute">{targetUser.rol}</Tag>
+            Hedef hesap: <b>{targetUser.ad}</b> · <code>{targetUser.eposta}</code>{' '}
+            <Tag tone="mute">{{ SYSTEM_ADMIN: 'Sistem Yöneticisi', FLEET_MANAGER: 'Filo Yöneticisi', DRIVER: 'Sürücü / Operatör' }[targetUser.rol] || targetUser.rol}</Tag>
           </p>
           <div className="dx-lockline" data-testid="password-reset-revocation-note">
-            <b>GÜVENLİK UYARISI (token_version++):</b> Parola sıfırlandığında kullanıcının tüm açık web/mobil JWT oturumları anında geçersiz kılınır (<code>401 TOKEN_REVOKED</code>).
+            <b>GÜVENLİK UYARISI:</b> Parola sıfırlandığında kullanıcının tüm açık web ve mobil oturumları anında sonlandırılır.
           </div>
           {errBanner && (
             <p className="dx-verdict is-err" role="alert" data-testid="password-reset-error">

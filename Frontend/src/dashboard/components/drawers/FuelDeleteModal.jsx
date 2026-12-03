@@ -81,7 +81,7 @@ export default function FuelDeleteModal({ entry, open, onClose, onDeleted }) {
       <div className="dx-pal__box dx-panel fig">
         <header className="dx-ph">
           <div className="dx-ph__t">
-            <span className="dx-code">DELETE /api/yakitlar/{yakitId} · SAYAÇ & TCO SENKRONU</span>
+            <span className="dx-code">YAKIT KAYDI SİLME · SAYAÇ &amp; MALİYET EŞİTLEMESİ</span>
             <h2 className="dx-ph__h">{entry.kod} · YAKIT FİŞİ SİLME</h2>
           </div>
           <div className="dx-ph__a">

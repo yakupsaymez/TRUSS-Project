@@ -90,7 +90,7 @@ export default function WoEditDrawer({ open, wo, asset, onClose }) {
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`İş emri düzenle ${wo.id}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">PATCH /api/is-emirleri/{wo.is_emri_id} · KALEMLER JSONB</span>
+            <span className="dx-code">İŞ EMRİ GÜNCELLEME · SERVİS &amp; MALİYET KALEMLERİ</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Çekmeceyi kapat">×</button>
           </div>
           <div className="dx-dos__title">

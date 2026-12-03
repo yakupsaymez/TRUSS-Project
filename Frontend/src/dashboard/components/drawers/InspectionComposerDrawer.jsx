@@ -83,15 +83,15 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
       <aside className="dx-drawer__panel" role="dialog" aria-modal="true" aria-label={`Zimmet muayene tutanağı ${asset.kod}`} tabIndex={-1} ref={panelRef}>
         <header className="dx-dos__h">
           <div className="dx-dos__top">
-            <span className="dx-code">SAHA ZİMMET MUAYENE · POST /api/zimmetler/{activeAssignment?.atama_id}/muayeneler</span>
+            <span className="dx-code">SAHA ZİMMET MUAYENESİ · ATAMA #{activeAssignment?.atama_id}</span>
             <button type="button" className="dx-iconbtn" disabled={busy} onClick={safeClose} aria-label="Muayene çekmecesini kapat">×</button>
           </div>
           <div className="dx-dos__title">
             <h2>{asset.kod} · MUAYENE</h2>
-            <Tag tone="ok">{sayacTipi} · {isMachine ? 'MACH' : 'CAR'}</Tag>
+            <Tag tone="ok">{sayacTipi} · {isMachine ? 'İŞ MAKİNESİ' : 'ARAÇ'}</Tag>
             {defectCount > 0 && <Tag tone="sig">{defectCount} KUSUR İŞARETLİ</Tag>}
           </div>
-          <p className="dx-dos__sub">Sürücü: {activeAssignment?.sofor_ad_soyad || asset.zimmetli_surucu?.ad} · 8 kontrol kalemi · sayaç zırhı (422) · atomik iş emri & kasa</p>
+          <p className="dx-dos__sub">Sürücü: {activeAssignment?.sofor_ad_soyad || asset.zimmetli_surucu?.ad} · 8 kontrol kalemi · Kronolojik sayaç doğrulaması · Otomatik iş emri ve kasa</p>
         </header>
 
         <form className="dx-dos__body dx-stack" onSubmit={onSubmit} noValidate>
@@ -102,7 +102,7 @@ export default function InspectionComposerDrawer({ open, asset, activeAssignment
           )}
 
           <div className="dx-grid2">
-            <Field label="Muayene türü (şema CHECK)">
+            <Field label="Muayene türü">
               <select value={muayeneTipi} disabled={busy || partialLock} onChange={(e) => { setErrBanner(null); setMuayeneTipi(e.target.value); }} data-testid="select-inspect-type">
                 {INSPECTION_TYPES.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
               </select>

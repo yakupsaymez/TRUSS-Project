@@ -113,7 +113,7 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
         <form className="dx-panel" onSubmit={handleIngest} noValidate>
           <div className="dx-pb dx-stack">
             <div className="dx-tools">
-              <span className="dx-code">TOPLU JSON / CSV TELEMATİK AKTARIMI (POST /api/telematik/ingest)</span>
+              <span className="dx-code">TOPLU JSON / CSV TELEMATİK VERİ AKTARIMI</span>
               <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" disabled={busy} onClick={onDownloadSchema} data-testid="telematics-template-btn">
                 BOŞ ŞABLON İNDİR
               </button>
@@ -121,7 +121,7 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
                 DOSYA SEÇ (.CSV/.JSON)<input type="file" accept=".csv,.json,.txt" onChange={onFilePick} hidden />
               </label>
             </div>
-            <Field label="telematik_paketi (JSON dizisi/zarfı veya ; , TAB ayraçlı CSV)">
+            <Field label="Telematik Veri Paketi (JSON veya CSV içeriği)">
               <textarea
                 rows={6}
                 value={rawText}
@@ -169,17 +169,17 @@ export default function TelematicsBridgeDrawer({ open, onClose }) {
           <div className="dx-panel" data-testid="telematics-webhook-panel">
             <div className="dx-pb dx-stack">
               <div className="dx-tools">
-                <span className="dx-code">İMZALI WEBHOOK KANCASI · HMAC-SHA256 (SYSTEM_ADMIN · 2FA)</span>
+                <span className="dx-code">İMZALI WEBHOOK ENTEGRASYONU · SİSTEM YÖNETİCİSİ (2FA)</span>
                 <button type="button" className="dx-btn dx-btn--xs dx-btn--line" disabled={secretBusy} onClick={handleRevealSecret} data-testid="telematics-reveal-secret-btn">
                   {secretBusy ? 'DOĞRULANIYOR…' : webhookCfg ? 'ANAHTARI YENİLE' : 'WEBHOOK ANAHTARINI GÖSTER'}
                 </button>
               </div>
               {webhookCfg && (
                 <dl className="dx-kunye" data-testid="telematics-webhook-details">
-                  <div><dt>webhook_url</dt><dd><code>{webhookCfg.webhookPath}</code><Copy text={webhookCfg.webhookUrl} label="Webhook URL kopyala" /></dd></div>
-                  <div><dt>aktif_epoch</dt><dd><b>v{webhookCfg.epoch}</b> · {webhookCfg.replayWindowSeconds} sn replay kalkanı</dd></div>
-                  <div><dt>hmac_secret</dt><dd><code data-testid="telematics-secret-value">{webhookCfg.signingSecret}</code><Copy text={webhookCfg.signingSecret} label="HMAC anahtarını kopyala" /></dd></div>
-                  <div><dt>imza_sablonu</dt><dd><code>{webhookCfg.signatureTemplate}</code></dd></div>
+                  <div><dt>Webhook Adresi</dt><dd><code>{webhookCfg.webhookPath}</code><Copy text={webhookCfg.webhookUrl} label="Webhook URL kopyala" /></dd></div>
+                  <div><dt>Anahtar Sürümü</dt><dd><b>v{webhookCfg.epoch}</b> · {webhookCfg.replayWindowSeconds} sn tekrar saldırı koruması</dd></div>
+                  <div><dt>İmza Anahtarı</dt><dd><code data-testid="telematics-secret-value">{webhookCfg.signingSecret}</code><Copy text={webhookCfg.signingSecret} label="HMAC anahtarını kopyala" /></dd></div>
+                  <div><dt>İmza Şablonu</dt><dd><code>{webhookCfg.signatureTemplate}</code></dd></div>
                 </dl>
               )}
             </div>
