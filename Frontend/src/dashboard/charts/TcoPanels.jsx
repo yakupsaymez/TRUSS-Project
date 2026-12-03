@@ -115,6 +115,9 @@ export function TcoToolbar({
             <button type="button" data-testid="btn-export-csv-tco" className="dx-btn dx-btn--xs dx-btn--solid" disabled={csvBusy} onClick={onExportCsv}>
               {csvBusy ? 'İNDİRİLİYOR…' : 'FİLO MALİYET CSV'}
             </button>
+            <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-open-efatura-erp" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-efatura-erp', { detail: { tab: 'audit' } }))}>
+              e-FATURA &amp; ERP
+            </button>
           </div>
         </div>
       )}

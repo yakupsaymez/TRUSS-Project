@@ -56,6 +56,7 @@ export default function CommandPaletteModal({ onClose }) {
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'Kurumsal destek ve talep kaydı oluştur', run: openNewTicket },
       { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'Doğrudan teknik ekibe bildirim ilet', run: () => openDevFeedback?.() },
       { grp: 'EYLEM', id: 'a-pwa-qr', testId: 'cmd-open-pwa-field', t: 'Saha QR ve Uygulama Kurulum Kipi', hint: 'Hızlı saha işlemi ve ana ekran kurulumu', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-qr-field', { detail: { query: '' } })); } },
+      ...(can(role, 'finans') ? [{ grp: 'EYLEM', id: 'a-efatura-erp', testId: 'cmd-open-efatura-erp', t: 'e-Fatura Mutabakat ve ERP Mahsup Fişi', hint: 'GİB UBL-TR maliyet denetimi ve Logo/Mikro/SAP ihracı', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-efatura-erp', { detail: { tab: 'audit' } })); } }] : []),
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'Bekleyen tüm bildirimleri okundu olarak kapat', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
@@ -91,7 +92,7 @@ export default function CommandPaletteModal({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 13)];
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 14)];
     return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
   }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, openDevFeedback, navigate, openVehicle, logout, toast, onClose]);
 

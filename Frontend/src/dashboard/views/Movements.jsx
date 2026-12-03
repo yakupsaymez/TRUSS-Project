@@ -162,9 +162,14 @@ export default function Movements() {
               </button>
             )}
             {canExportServerCsv && (
-              <button type="button" data-testid="btn-export-csv-movements" className="dx-btn dx-btn--xs dx-btn--line" disabled={csvBusy} onClick={exportServerCsv}>
-                {csvBusy ? 'İNDİRİLİYOR…' : 'HAREKETLER CSV'}
-              </button>
+              <>
+                <button type="button" data-testid="btn-export-csv-movements" className="dx-btn dx-btn--xs dx-btn--line" disabled={csvBusy} onClick={exportServerCsv}>
+                  {csvBusy ? 'İNDİRİLİYOR…' : 'HAREKETLER CSV'}
+                </button>
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-open-efatura-erp-movements" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-efatura-erp', { detail: { tab: 'erp' } }))}>
+                  e-FATURA &amp; MAHSUP
+                </button>
+              </>
             )}
           </div>
         }
