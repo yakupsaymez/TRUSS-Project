@@ -93,6 +93,16 @@ export function CommandPalette({ open, onClose }) {
   return open ? <PaletteBox onClose={onClose} /> : null;
 }
 
+const OPS_TR = {
+  depo_asimi: 'Depo Kapasite Aşımı', tuketim_sapmasi: 'Tüketim Sapması', yakit_anomali: 'Yakıt Anomalisi',
+  ariza: 'Arıza', bakim: 'Bakım', belge: 'Yasal Belge', parca: 'Parça Ömrü', is_emri: 'İş Emri',
+  maliyet_ozeti: 'Maliyet Özeti', sistem: 'Sistem', yuksek: 'Yüksek', kritik: 'Kritik', orta: 'Orta',
+  normal: 'Normal', dusuk: 'Düşük', uyari: 'Uyarı', bilgi: 'Bilgi', acik: 'Açık', inceleniyor: 'İnceleniyor',
+  cozuldu: 'Çözüldü', hata: 'Hata', oneri: 'Öneri', destek: 'Destek', demo: 'Demo', iletisim: 'İletişim',
+};
+const trOps = (k) => OPS_TR[String(k || '').toLowerCase()] || k;
+const cleanOpsTitle = (s) => String(s || '').replace(/\b(depo_asimi|tuketim_sapmasi|yakit_anomali|inceleniyor|yuksek|dusuk|ariza)\b/gi, trOps);
+
 function PaletteBox({ onClose }) {
   const { go, openVehicle, openQuickCreate, openDevFeedback, navigate, role, logout, toast } = useDash();
   const assets = useStore((s) => s.assets);
@@ -117,21 +127,21 @@ function PaletteBox({ onClose }) {
       setTimeout(() => window.dispatchEvent(new CustomEvent('truss:open-ticket-composer')), 60);
     };
     const quick = [
-      ...(can(role, 'envanter') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-asset', testId: 'cmd-quick-create-asset', t: '+ Yeni Varlık Ekle', hint: 'POST /api/araclar/ekle', run: () => openQuickCreate('asset') }] : []),
-      ...(canManageFuel(role) ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-fuel', testId: 'cmd-quick-create-fuel', t: '+ Yakıt Fişi Gir', hint: 'POST /api/yakitlar', run: () => openQuickCreate('fuel') }] : []),
-      ...(can(role, 'is_emri.ac') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-wo', testId: 'cmd-quick-create-wo', t: '+ Yeni İş Emri Aç', hint: 'POST /api/is-emirleri', run: () => openQuickCreate('wo') }] : []),
-      ...(can(role, 'ekip.yonet') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-user', testId: 'cmd-quick-create-user', t: '+ Yeni Sürücü / Kullanıcı Ekle', hint: 'POST /api/admin/users', run: () => openQuickCreate('user') }] : []),
+      ...(can(role, 'envanter') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-asset', testId: 'cmd-quick-create-asset', t: '+ Yeni Varlık Ekle', hint: 'Filo envanterine araç veya iş makinesi kaydı', run: () => openQuickCreate('asset') }] : []),
+      ...(canManageFuel(role) ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-fuel', testId: 'cmd-quick-create-fuel', t: '+ Yakıt Fişi Gir', hint: 'Yeni yakıt alımı ve sayaç dolum kaydı', run: () => openQuickCreate('fuel') }] : []),
+      ...(can(role, 'is_emri.ac') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-wo', testId: 'cmd-quick-create-wo', t: '+ Yeni İş Emri Aç', hint: 'Bakım, arıza veya uyumluluk iş emri kaydı', run: () => openQuickCreate('wo') }] : []),
+      ...(can(role, 'ekip.yonet') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-user', testId: 'cmd-quick-create-user', t: '+ Yeni Sürücü / Kullanıcı Ekle', hint: 'Kurumsal ekip üyesi ve yetki tanımlama', run: () => openQuickCreate('user') }] : []),
     ];
     const base = [
       ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
-      { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'POST /api/geri-bildirim', run: openNewTicket },
-      { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'POST /api/geri-bildirim/gelistirici', run: () => openDevFeedback?.() },
+      { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'Kurumsal destek ve talep kaydı oluştur', run: openNewTicket },
+      { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'Doğrudan teknik ekibe bildirim ilet', run: () => openDevFeedback?.() },
       ...(unread.length > 0
-        ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'PATCH /api/bildirimler/tumunu-oku', run: async () => toast(await markAllNotificationsReadLive()) }]
+        ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'Bekleyen tüm bildirimleri okundu olarak kapat', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
       { grp: 'EYLEM', id: 'a-kvkk', t: '6698 KVKK & Yasal Aydınlatma', hint: '/kvkk', run: () => navigate('/kvkk') },
       { grp: 'EYLEM', id: 'a-home', t: 'Vitrine dön (3D sahne)', hint: '/', run: () => navigate('/') },
-      ...(logout ? [{ grp: 'EYLEM', id: 'a-logout', t: 'Güvenli çıkış yap', hint: 'POST /api/users/logout', run: () => logout() }] : []),
+      ...(logout ? [{ grp: 'EYLEM', id: 'a-logout', t: 'Güvenli çıkış yap', hint: 'Aktif oturumu güvenli biçimde sonlandır', run: () => logout() }] : []),
     ];
     const veh = scopeAssets(role, assets).map((a) => ({
       grp: 'VARLIK',
@@ -144,8 +154,8 @@ function PaletteBox({ onClose }) {
       grp: 'BİLDİRİM',
       id: `ntf-${b.bildirim_id}`,
       async: !b.okundu_mu,
-      t: b.baslik,
-      hint: b.okundu_mu ? 'OKUNDU' : `OKUNMADI · ${b.seviye.toUpperCase()}`,
+      t: cleanOpsTitle(b.baslik),
+      hint: `${trOps(b.kategori)} · ${b.okundu_mu ? 'Okundu' : `Okunmadı · ${trOps(b.seviye)}`}`,
       run: async () => {
         if (!b.okundu_mu) await markNotificationReadLive(b.bildirim_id);
         if (b.arac_id) openVehicle(b.arac_id);
@@ -156,7 +166,7 @@ function PaletteBox({ onClose }) {
       grp: 'TALEP',
       id: `req-${t.ref}`,
       t: `${t.ref} · ${t.ziyaretci_ad}`,
-      hint: `${t.tur} · ${t.durum}`,
+      hint: `${trOps(t.tur)} · ${trOps(t.durum)}`,
       run: () => go('talepler'),
     }));
 

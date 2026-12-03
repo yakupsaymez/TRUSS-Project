@@ -9,10 +9,10 @@ export const VIEWS = [
   { key: 'filo', idx: '01', ad: 'Filo & Teknik Araç Dosyası', kisa: 'FİLO' },
   { key: 'harita', idx: '02', ad: 'Topografik Saha Haritası', kisa: 'HARİTA' },
   { key: 'hareketler', idx: '03', ad: 'Hareketler & Yakıt/Sayaç Defteri', kisa: 'HAREKET' },
-  { key: 'parcalar', idx: '04', ad: 'Parça Ömrü · parca_takip', kisa: 'PARÇA' },
+  { key: 'parcalar', idx: '04', ad: 'Parça Ömrü & Değişim Takibi', kisa: 'PARÇA' },
   { key: 'is-emirleri', idx: '05', ad: 'İş Emirleri', kisa: 'İŞ EMRİ' },
   { key: 'takvim', idx: '06', ad: 'Uyumluluk & Planlama Takvimi', kisa: 'TAKVİM' },
   { key: 'ekip', idx: '07', ad: 'Ekip & Yetki Matrisi', kisa: 'EKİP' },
-  { key: 'talepler', idx: '08', ad: 'Talepler & Lead Konsolu', kisa: 'TALEP' },
+  { key: 'talepler', idx: '08', ad: 'Kurumsal Talepler Konsolu', kisa: 'TALEP' },
   { key: 'ayarlar', idx: '09', ad: 'Ayarlar & Yetki Denetçisi', kisa: 'AYAR' },
 ];

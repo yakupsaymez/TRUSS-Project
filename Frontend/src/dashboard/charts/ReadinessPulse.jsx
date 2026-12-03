@@ -70,12 +70,12 @@ export default function ReadinessPulse({ assets, parts, openTickets }) {
         <button type="button" className={crit.length ? 'is-sig' : ''} onClick={() => go('parcalar')}>
           <span>KRİTİK PARÇA</span>
           <b>{pad(crit.length)}</b>
-          <small>parca_takip · eşik altı →</small>
+          <small>Parça ömrü · eşik altı →</small>
         </button>
         <button type="button" className={openTickets ? 'is-amb' : ''} onClick={() => go('talepler')}>
           <span>AÇIK TALEP</span>
           <b>{pad(openTickets)}</b>
-          <small>acik_sayisi · konsol →</small>
+          <small>Açık talepler · konsol →</small>
         </button>
       </div>
     </div>

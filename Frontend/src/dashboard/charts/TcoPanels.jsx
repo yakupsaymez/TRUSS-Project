@@ -121,7 +121,7 @@ export function TcoToolbar({
 
       {!finance && (
         <p className="dx-lockline">
-          <b>hasFinanceAccess = false</b> · API maliyet alanlarını <code>null</code> döndürür — enstrüman normalize oran moduna geçti (aylık {meter === 'HEPSI' ? 'yakıt' : meter} hacmi / zirve ay = %100).
+          <b>Finansal maliyet görünümü kilitli</b> — enstrüman normalize tüketim oranı moduna geçti (aylık {meter === 'HEPSI' ? 'yakıt' : meter} hacmi / zirve ay = %100).
         </p>
       )}
     </>
@@ -208,7 +208,7 @@ export function TcoReadout({ hover, cur, prev, finance, stats, active, share, si
           </>
         ) : (
           <>
-            <p className="dx-osc__k">KAPSAM{srvOzet ? ' · SUNUCU SQL NUMERIC' : ''}</p>
+            <p className="dx-osc__k">KAPSAM{srvOzet ? ' · DOĞRULANMIŞ HAVUZ HESABI' : ''}</p>
             <p><b>{pool.length}</b> varlık · {isHepsi ? 'KM + SMH ayrı havuz' : `sayaç ${meter}`} · aktif {fleet[active]?.n ?? 0}</p>
             {finance && srvOzet && (
               <p className="dx-osc__note" data-testid="tco-server-pool-summary">

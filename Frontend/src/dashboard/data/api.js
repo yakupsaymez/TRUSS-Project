@@ -20,22 +20,22 @@ import {
 export { previewLedgerImport, commitLedgerImport };
 
 export const ENDPOINTS = {
-  araclar: 'GET /api/araclar',
-  aracSayac: 'POST /api/araclar/:id/sayac',
-  aracSayacGecmisi: 'GET /api/araclar/:id/sayac-gecmisi',
-  aracArsiv: 'PATCH /api/araclar/:id/arsiv',
-  belgeler: 'GET /api/belgeler',
-  belgeYukleme: 'POST /api/belgeler/yukleme-url',
-  belgeErisim: 'GET /api/belgeler/:id/erisim',
-  isEmirleri: 'GET /api/is-emirleri',
-  isEmriAc: 'POST /api/is-emirleri',
-  isEmriTamamla: 'POST /api/is-emirleri/:id/tamamla',
-  talepler: 'GET /api/geri-bildirim',
-  zimmet: 'POST /api/admin/assign',
-  kullaniciRol: 'PUT /api/admin/users/:id/role',
-  kullaniciDurum: 'PATCH /api/admin/users/:id/status',
-  profil: 'PATCH /api/users/me',
-  organizasyon: 'PUT /api/admin/organization',
+  araclar: 'Filo envanter listesi',
+  aracSayac: 'Sayaç okuma kaydı',
+  aracSayacGecmisi: 'Sayaç okuma geçmişi',
+  aracArsiv: 'Varlık arşiv durumu',
+  belgeler: 'Kurumsal belge listesi',
+  belgeYukleme: 'Belge yükleme bağlantısı',
+  belgeErisim: 'İmzalı belge erişimi',
+  isEmirleri: 'İş emirleri listesi',
+  isEmriAc: 'Yeni iş emri kaydı',
+  isEmriTamamla: 'İş emri tamamlama',
+  talepler: 'Kurumsal talepler',
+  zimmet: 'Sürücü zimmet ataması',
+  kullaniciRol: 'Kullanıcı rol güncellemesi',
+  kullaniciDurum: 'Kullanıcı hesap durumu',
+  profil: 'Profil bilgileri',
+  organizasyon: 'Kurum profili',
 };
 
 const res = (status, code, message, data) => ({ ok: status < 300, status, code, message, data });
@@ -94,7 +94,7 @@ export async function fetchVehicleMeterHistory(aracNumId, signal) {
 }
 
 export async function postMeterReading(role, aracId, input, readings = null) {
-  if (!can(role, 'sayac.yaz')) return res(403, 'YETKI_YOK', 'sayac.yaz yetkisi yok');
+  if (!can(role, 'sayac.yaz')) return res(403, 'YETKI_YOK', 'Sayaç okuma kaydı girme yetkiniz bulunmuyor.');
   const a = findAsset(aracId);
   if (!a) return res(404, 'ARAC_YOK', 'Araç bulunamadı');
   if (role.rol === 'DRIVER' && a.zimmetli_surucu?.id !== role.surucu_id) return res(403, 'ZIMMET_DISI', 'Bu varlık size zimmetli değil');
@@ -127,7 +127,7 @@ export async function postMeterReading(role, aracId, input, readings = null) {
     const { data } = await api.post(`/araclar/${a.arac_id}/sayac`, payload, { silent403: true });
     emitDataChanged(DATA_SCOPES.VEHICLE);
     const saved = data?.okuma?.sayac_degeri ?? r.data.v;
-    return res(201, 'DOGRULANDI', `${Number(saved).toLocaleString('tr-TR')} ${a.sayac_turu} (${input.tarih}) PostgreSQL'e kaydedildi`, data);
+    return res(201, 'DOGRULANDI', `${Number(saved).toLocaleString('tr-TR')} ${a.sayac_turu} (${input.tarih}) sayaç defterine kaydedildi`, data);
   } catch (err) {
     if (!err?.response) {
       const outbox = await import('../../services/offlineFieldOutbox.js');
@@ -143,7 +143,7 @@ export async function postMeterReading(role, aracId, input, readings = null) {
 
 export function assertWritable(role, aracId) {
   const a = findAsset(aracId);
-  if (!can(role, 'sayac.yaz')) return res(403, 'YETKI_YOK', 'sayac.yaz yetkisi yok');
+  if (!can(role, 'sayac.yaz')) return res(403, 'YETKI_YOK', 'Sayaç okuma kaydı girme yetkiniz bulunmuyor.');
   if (role?.rol === 'DRIVER' && a && a.zimmetli_surucu?.id !== role.surucu_id) return res(403, 'ZIMMET_DISI', 'Bu varlık size zimmetli değil');
   if (a?.durum === 'ARSIV') return res(409, 'VEHICLE_ARCHIVED', `${a.kod} arşivde · kayıt salt-okunur`);
   return res(200, 'YAZILABILIR', 'ok');

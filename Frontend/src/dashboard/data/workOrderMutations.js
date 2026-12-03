@@ -15,20 +15,30 @@ import {
 
 const res = (status, code, message, data = null) => ({ ok: status < 300, status, code, message, data });
 
+const TR_ERR_WORDS = {
+  Arac: 'Araç', arac: 'araç', Bakim: 'Bakım', bakim: 'bakım', Parca: 'Parça', parca: 'parça',
+  Yakit: 'Yakıt', yakit: 'yakıt', kaydi: 'kaydı', Kaydi: 'Kaydı', kayit: 'kayıt', Kayit: 'Kayıt',
+  bulunamadi: 'bulunamadı', Bulunamadi: 'Bulunamadı', Gecersiz: 'Geçersiz', gecersiz: 'geçersiz',
+  guncellendi: 'güncellendi', olusturuldu: 'oluşturuldu', duzenlemek: 'düzenlemek', icin: 'için',
+  hatasi: 'hatası', Hatasi: 'Hatası', sayac: 'sayaç', Sayac: 'Sayaç', bagli: 'bağlı',
+};
+const TR_ERR_RE = new RegExp(`\\b(${Object.keys(TR_ERR_WORDS).join('|')})\\b`, 'g');
+export const localizeApiMessage = (msg) => String(msg || '').replace(TR_ERR_RE, (m) => TR_ERR_WORDS[m] || m);
+
 export function normalizeApiError(err, fallbackCode = 'API_ERROR') {
   const status = err?.response?.status || 500;
   const data = err?.response?.data || {};
   const code =
     data.code ||
     (status === 409 ? 'CONFLICT' : status === 403 ? 'FORBIDDEN_ROLE' : status === 422 ? 'VALIDATION_ERROR' : status === 400 ? 'BAD_REQUEST' : fallbackCode);
-  return res(status, code, data.message || err?.message || 'İşlem tamamlanamadı.', data);
+  return res(status, code, localizeApiMessage(data.message || err?.message || 'İşlem tamamlanamadı.'), data);
 }
 
 const findAsset = (id) => getState().assets.find((a) => a.id === id || a.arac_id === Number(id));
 const findWo = (id) => getState().is_emirleri.find((w) => w.id === id || w.is_emri_id === Number(id));
 
 export async function createWorkOrderLive(role, p = {}) {
-  if (!can(role, 'is_emri.ac')) return res(403, 'YETKI_YOK', 'is_emri.ac yetkisi yok');
+  if (!can(role, 'is_emri.ac')) return res(403, 'YETKI_YOK', 'İş emri açma yetkiniz bulunmuyor.');
   const errs = {};
   const baslik = String(p.baslik || '').trim();
   if (baslik.length < 3) errs.baslik = 'Başlık en az 3 karakter olmalı';
@@ -69,7 +79,7 @@ export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = 
   if (!wo) return res(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı');
   const targetBe = toBackendWoState(nextUiState);
   if (targetBe !== 'iptal' && !can(role, 'is_emri.yonet')) {
-    return res(403, 'YETKI_YOK', 'is_emri.yonet yetkisi yok · DRIVER durum değiştiremez');
+    return res(403, 'YETKI_YOK', 'İş emri durumunu güncelleme yetkiniz bulunmuyor.');
   }
   const woNumId = wo.is_emri_id || parseNumericId(wo.id);
   const asset = wo.arac_id ? findAsset(wo.arac_id) : null;
@@ -106,7 +116,7 @@ export async function transitionWorkOrderLive(role, idOrWo, nextUiState, opts = 
 }
 
 export async function completeWorkOrderDetailedLive(role, wo, asset, { form, resetPartIds = [], invoiceFile = null, completedBakimId = null, onCompleted }) {
-  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'bakim yetkisi yok');
+  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'Bakım işlemleri yetkiniz bulunmuyor.');
   if (invoiceFile) {
     const precheck = validateVaultFileBeforeRead(invoiceFile, 'bakim');
     if (!precheck.ok) return precheck;
@@ -164,7 +174,7 @@ export async function completeWorkOrderDetailedLive(role, wo, asset, { form, res
 }
 
 export async function updateWorkOrderDetailedLive(role, wo, draft) {
-  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'bakim yetkisi yok');
+  if (!can(role, 'bakim')) return res(403, 'YETKI_YOK', 'Bakım işlemleri yetkiniz bulunmuyor.');
   const woNumId = wo.is_emri_id || parseNumericId(wo.id);
   const baslik = String(draft.baslik || '').trim();
   if (baslik.length < 2) return res(422, 'DOGRULAMA', 'Başlık en az 2 karakter olmalıdır.');
@@ -215,7 +225,7 @@ const serializeExistingItems = (wo, canFinance) =>
   }));
 
 export async function addCostItemLive(role, idOrWo, item = {}) {
-  if (!can(role, 'is_emri.yonet')) return res(403, 'YETKI_YOK', 'is_emri.yonet yetkisi yok');
+  if (!can(role, 'is_emri.yonet')) return res(403, 'YETKI_YOK', 'İş emri maliyet kalemi yönetme yetkiniz bulunmuyor.');
   const wo = typeof idOrWo === 'object' ? idOrWo : findWo(idOrWo);
   if (!wo) return res(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı');
   const miktar = parseNum(item.miktar);
@@ -245,7 +255,7 @@ export async function addCostItemLive(role, idOrWo, item = {}) {
 }
 
 export async function removeCostItemLive(role, idOrWo, kalemId) {
-  if (!can(role, 'is_emri.yonet')) return res(403, 'YETKI_YOK', 'is_emri.yonet yetkisi yok');
+  if (!can(role, 'is_emri.yonet')) return res(403, 'YETKI_YOK', 'İş emri maliyet kalemi yönetme yetkiniz bulunmuyor.');
   const wo = typeof idOrWo === 'object' ? idOrWo : findWo(idOrWo);
   if (!wo) return res(404, 'WORKORDER_NOT_FOUND', 'İş emri bulunamadı');
   const woNumId = wo.is_emri_id || parseNumericId(wo.id);

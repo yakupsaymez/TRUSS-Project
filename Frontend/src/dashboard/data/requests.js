@@ -6,8 +6,8 @@ import { can } from './rbac.js';
 import { normalizeApiError } from './useCommandMutations.js';
 
 /**
- * ADR-43 / ADR-48 Canlı Talepler & Lead Konsolu kaynağı.
- * Yalnız PostgreSQL 16 `geri_bildirimler` uçlarından beslenir (`0` statik/localStorage mock).
+ * ADR-43 / ADR-48 Canlı Kurumsal Talepler Konsolu kaynağı.
+ * Yalnız canlı sunucu uçlarından beslenir (`0` statik/localStorage mock).
  */
 export const TICKET_TYPES = [
   ['HATA', 'HATA'],
@@ -41,7 +41,7 @@ export const acikSayisi = (list = []) => list.filter((t) => t.durum !== 'COZULDU
 
 export async function setTicketState(role, t, durum, yonetici_notu) {
   if (role.rol !== 'SYSTEM_ADMIN') {
-    return res(403, 'FORBIDDEN_ROLE', 'Durum ve yönetici notu güncelleme yetkisi yalnız SYSTEM_ADMIN rolüne aittir.');
+    return res(403, 'FORBIDDEN_ROLE', 'Durum ve yönetici notu güncelleme yetkisi yalnız Sistem Yöneticisi rolüne aittir.');
   }
   const hasNote = yonetici_notu !== undefined;
   const normalizedNote = hasNote ? (String(yonetici_notu || '').trim() || null) : undefined;
@@ -63,22 +63,22 @@ export async function setTicketState(role, t, durum, yonetici_notu) {
 }
 
 export async function replyTicket(role, _user, t, metin) {
-  if (!can(role, 'talep.ac')) return res(403, 'YETKI_YOK', 'talep.ac yetkisi yok');
+  if (!can(role, 'talep.ac')) return res(403, 'YETKI_YOK', 'Talep yanıtlama yetkiniz bulunmuyor.');
   const m = String(metin || '').trim();
   if (m.length < 1 || m.length > 2000) return res(422, 'INVALID_MESSAGE', 'Mesaj 1 ile 2000 karakter arasında olmalıdır.');
   try {
     const { data } = await api.post(`/geri-bildirim/${t.id}/mesaj`, { metin: m }, { silent403: true });
     emitDataChanged(DATA_SCOPES.SUPPORT);
     const count = data?.geri_bildirim?.mesajlar?.length ?? (t.mesajlar?.length || 0) + 1;
-    return res(201, 'YANIT_EKLENDI', `${t.ref} · mesajlar[${count}/30]`, data?.geri_bildirim);
+    return res(201, 'YANIT_EKLENDI', `${t.ref} · yanıt iletildi (${count}/30)`, data?.geri_bildirim);
   } catch (err) {
     return normalizeApiError(err, 'FEEDBACK_REPLY_FAILED');
   }
 }
 
 export async function createTicket(role, _user, { tur, baslik, mesaj, sayfa_yolu }) {
-  if (!can(role, 'talep.ac')) return res(403, 'YETKI_YOK', 'talep.ac yetkisi yok');
-  if (!APP_TYPES.includes(tur)) return res(422, 'INVALID_CATEGORY', 'Uygulama içi tür: HATA | ONERI | DESTEK');
+  if (!can(role, 'talep.ac')) return res(403, 'YETKI_YOK', 'Talep oluşturma yetkiniz bulunmuyor.');
+  if (!APP_TYPES.includes(tur)) return res(422, 'INVALID_CATEGORY', 'Geçersiz talep türü seçildi (Hata, Öneri veya Destek olmalıdır).');
   const m = String(mesaj || '').trim();
   if (m.length < 10 || m.length > 2000) return res(422, 'INVALID_MESSAGE', 'Mesaj 10 ile 2000 karakter arasında olmalıdır.');
   const autoTitle = String(baslik || '').trim() || `[${TYPE_LABEL[tur] || tur}] ${m.slice(0, 72)}`;

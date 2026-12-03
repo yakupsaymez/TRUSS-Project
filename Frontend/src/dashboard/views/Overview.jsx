@@ -161,7 +161,7 @@ function ManagerOverview() {
         >
           <ComplianceHorizon docs={docs} workOrders={S.is_emirleri} today={S.today} />
         </Panel>
-        <Panel code="INS.03B" title="Parça Aşınma Mikrometresi" sub="parca_takip · araç üzerindeki ömür · kalan_km / kalan_smh">
+        <Panel code="INS.03B" title="Parça Aşınma Mikrometresi" sub="Araç üzerindeki parça ömrü · kalan KM ve çalışma saati">
           <WearMicrometer parts={parts} limit={10} />
         </Panel>
       </div>
