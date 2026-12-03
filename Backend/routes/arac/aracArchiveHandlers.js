@@ -133,6 +133,30 @@ const deleteArac = (req, res) =>
     return res.status(200).json({ message: 'Araç başarıyla silindi', islem: 'silindi' });
   });
 
+const closeOpenAnomaliesAndAlerts = async (client, aracId, user) => {
+  const reviewerId = user?.user_id ? Number(user.user_id) : null;
+  const anomRes = await client.query(
+    `UPDATE yakit_anomalileri
+     SET durum = 'yoksayildi',
+         inceleyen_user_id = COALESCE($2, inceleyen_user_id),
+         inceleme_notu = COALESCE(inceleme_notu, 'Araç arşivlendi'),
+         inceleme_tarihi = COALESCE(inceleme_tarihi, NOW())
+     WHERE arac_id = $1 AND durum = 'acik'`,
+    [aracId, reviewerId]
+  );
+  const notifRes = await client.query(
+    `UPDATE bildirim_olaylari
+     SET okundu_mu = TRUE,
+         okunma_tarihi = COALESCE(okunma_tarihi, NOW())
+     WHERE arac_id = $1 AND okundu_mu = FALSE`,
+    [aracId]
+  );
+  return {
+    kapatilanAnomali: anomRes.rowCount || 0,
+    okunanBildirim: notifRes.rowCount || 0,
+  };
+};
+
 // PATCH /api/araclar/:arac_id/arsiv — Aracı manuel arşivle ve aktif zimmetleri kapat
 const archiveArac = (req, res) => {
   const { error, value } = archiveBodySchema.validate(req.body || {}, { convert: true, stripUnknown: true });
@@ -140,6 +164,7 @@ const archiveArac = (req, res) => {
   return withTx(req, res, 'Araç Arşivleme Hatası', async (client, aracId, mevcut) => {
     const kapatilan = await closeActiveAssignments(client, aracId);
     const kapatilanIsEmri = await closeOpenWorkOrders(client, aracId, req.user);
+    const { kapatilanAnomali, okunanBildirim } = await closeOpenAnomaliesAndAlerts(client, aracId, req.user);
     const updRes = await client.query(
       `UPDATE araclar
        SET arsivlendi_mi = TRUE, arsiv_tarihi = COALESCE(arsiv_tarihi, NOW()), arsiv_nedeni = COALESCE($2, arsiv_nedeni)
@@ -152,10 +177,24 @@ const archiveArac = (req, res) => {
       await logAuditEvent(req, {
         eylem: 'ARAC_ARSIVLENDI', varlik_tipi: 'arac', varlik_id: aracId, org_id: arac.org_id,
         ozet: `${arac.plaka} plakalı araç arşivlendi.`,
-        detay: { plaka: arac.plaka, arsiv_nedeni: arac.arsiv_nedeni, kapatilan_zimmet_sayisi: kapatilan, kapatilan_is_emri_sayisi: kapatilanIsEmri },
+        detay: {
+          plaka: arac.plaka,
+          arsiv_nedeni: arac.arsiv_nedeni,
+          kapatilan_zimmet_sayisi: kapatilan,
+          kapatilan_is_emri_sayisi: kapatilanIsEmri,
+          kapatilan_anomali_sayisi: kapatilanAnomali,
+          okunan_bildirim_sayisi: okunanBildirim,
+        },
       });
     }
-    return res.status(200).json({ message: 'Araç arşivlendi', arac, kapatilan_zimmet_sayisi: kapatilan, kapatilan_is_emri_sayisi: kapatilanIsEmri });
+    return res.status(200).json({
+      message: 'Araç arşivlendi',
+      arac,
+      kapatilan_zimmet_sayisi: kapatilan,
+      kapatilan_is_emri_sayisi: kapatilanIsEmri,
+      kapatilan_anomali_sayisi: kapatilanAnomali,
+      okunan_bildirim_sayisi: okunanBildirim,
+    });
   });
 };
 

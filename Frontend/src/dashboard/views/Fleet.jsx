@@ -39,6 +39,7 @@ export default function Fleet() {
   const [sort, setSort] = useState({ k: 'uyari', dir: -1 });
   const [createOpen, setCreateOpen] = useState(false);
   const canWriteAsset = can(role, 'arac.yaz');
+  const canWriteMeter = can(role, 'sayac.yaz');
 
   const rows = useMemo(() => {
     const f = fold(q.trim());
@@ -103,18 +104,10 @@ export default function Fleet() {
         serif="KM araçta, SMH makinede — her sayaç kendi fiziğine tabi."
         meta={
           <>
-            <span>
-              KAYIT <b>{counts.total}</b>
-            </span>
-            <span>
-              KM <b>{counts.km}</b> · SMH <b>{counts.smh}</b>
-            </span>
-            <span>
-              ARŞİV KİLİDİ <b>{counts.arsiv}</b>
-            </span>
-            <span>
-              GÖRÜNEN <b>{rows.length}</b>
-            </span>
+            <span>KAYIT <b>{counts.total}</b></span>
+            <span>KM <b>{counts.km}</b> · SMH <b>{counts.smh}</b></span>
+            <span>ARŞİV KİLİDİ <b>{counts.arsiv}</b></span>
+            <span>GÖRÜNEN <b>{rows.length}</b></span>
           </>
         }
       />
@@ -243,9 +236,11 @@ export default function Fleet() {
                       </Tag>
                     </td>
                     <td className="c-act">
-                      <button type="button" className={`dx-btn dx-btn--xs ${a.durum === 'ARSIV' ? 'dx-btn--lock' : 'dx-btn--line'}`} onClick={(e) => meterAction(e, a)} aria-label={`${a.kod} sayaç gir`}>
-                        {a.durum === 'ARSIV' ? '409 ⊘' : 'SAYAÇ +'}
-                      </button>
+                      {canWriteMeter && (
+                        <button type="button" className={`dx-btn dx-btn--xs ${a.durum === 'ARSIV' ? 'dx-btn--lock' : 'dx-btn--line'}`} onClick={(e) => meterAction(e, a)} aria-label={`${a.kod} sayaç gir`}>
+                          {a.durum === 'ARSIV' ? '409 ⊘' : 'SAYAÇ +'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

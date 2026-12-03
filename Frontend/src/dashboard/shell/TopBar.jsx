@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useAuthStore from '@/store/useAuthStore';
 import Mark from '../../components/Mark.jsx';
 import { useDash } from './context.js';
 import { useStore } from '../data/store.js';
@@ -21,11 +22,13 @@ function Clock() {
 /** Üst enstrüman çubuğu: kurum/konum, aktif kullanıcı/rol/finans mührü, token_version, UTC+3 saat ve güvenli çıkış. */
 export default function TopBar() {
   const { view, finance, openPalette, openActionCenter, openOutbox, outboxCount, user, role, logout } = useDash();
+  const authUser = useAuthStore((s) => s.user);
   const tokenVersion = useStore((s) => s.tokenVersion);
   const org = useStore((s) => s.org);
   const bildirimler = useStore((s) => s.bildirimler);
   const aksiyonMerkezi = useStore((s) => s.aksiyonMerkezi);
   const orgLabel = org.unvan || org.kod;
+  const isSuspended = user?.org_aktif === false || authUser?.org_aktif === false;
   const unreadCount = (bildirimler || []).filter((b) => !b.okundu_mu && (finance || b.kategori !== 'maliyet_ozeti')).length;
   const actionCount = Number(aksiyonMerkezi?.ozet?.toplam || 0);
   const badgeCount = actionCount + unreadCount;
@@ -49,6 +52,11 @@ export default function TopBar() {
         </b>
       </div>
       <div className="dx-top__r">
+        {isSuspended && (
+          <span className="dx-fin is-lock" data-testid="topbar-suspended-badge" style={{ color: 'var(--sig)', borderColor: 'var(--sig)' }}>
+            <span>SALT OKUNUR · HESAP ASKIDA</span>
+          </span>
+        )}
         <span className={`dx-fin ${finance ? '' : 'is-lock'}`} title={`hasFinanceAccess = ${finance}`}>
           <i aria-hidden="true" />
           <span>{finance ? 'FİNANS AÇIK' : 'FİNANS KİLİTLİ'}</span>

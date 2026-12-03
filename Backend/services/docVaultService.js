@@ -11,7 +11,7 @@ const {
   assertVehicleAccess, assertWoDocCapacity, assertHandoverDocCapacity, assertVehicleDocCapacity, lockParentEntity, signPutUrl, signGetUrl,
 } = require('./docVaultHelpers');
 const {
-  deleteDocumentTx, softDeleteEntityDocumentsTx, cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
+  deleteDocumentTx, deleteLinkedEntityDocuments, softDeleteEntityDocumentsTx, cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
 } = require('./docVaultCleanupService');
 
 const requestUploadUrlTx = async (client, actor, input, { baseUrl = '' } = {}) => {
@@ -260,6 +260,6 @@ const getDocumentAccess = async (actor, lookup, { indir = false, baseUrl = '' } 
 
 module.exports = {
   hasPermission, hasFinanceAccess, requestUploadUrlTx, bindSingleDocumentTx, bindWorkOrderKeysTx, bindHandoverKeysTx,
-  bindDocumentEndpointTx, listDocuments, getDocumentAccess, deleteDocumentTx, softDeleteEntityDocumentsTx,
-  cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
+  bindDocumentEndpointTx, listDocuments, getDocumentAccess, deleteDocumentTx, deleteLinkedEntityDocuments,
+  softDeleteEntityDocumentsTx, cleanupExpiredUploadingDocsTx, cleanupExpiredUploadingDocs,
 };

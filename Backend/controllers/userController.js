@@ -4,6 +4,8 @@ const bcrypt = require('bcrypt');
 const Joi = require('joi');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { hasFinanceAccess } = require('../services/docVaultHelpers');
+const { isSmsGatewayReady } = require('../services/smsService');
+const { isOrgReadOnlySuspended } = require('../services/tenantProvisioningService');
 const { logAuditEvent } = require('../services/auditService');
 
 // KAYIT METODU (Register - Multi-Tenant & RBAC)
@@ -145,9 +147,17 @@ const login = async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT u.*, o.unvan AS org_unvan, o.vergi_no AS org_vergi_no
+      `SELECT u.*, o.unvan AS org_unvan, o.vergi_no AS org_vergi_no, o.aktif AS org_aktif_db,
+              meta.detay_json->>'fatura_eposta' AS org_fatura_eposta,
+              meta.detay_json->>'adres' AS org_adres
        FROM users u
        LEFT JOIN organizations o ON o.org_id = u.org_id
+       LEFT JOIN LATERAL (
+         SELECT dk.detay_json FROM denetim_kayitlari dk
+         WHERE dk.org_id = u.org_id AND dk.eylem IN ('ORGANIZASYON_GUNCELLENDI', 'TENANT_PROVISIONED') AND dk.detay_json IS NOT NULL
+           AND (dk.detay_json ? 'fatura_eposta' OR dk.detay_json ? 'adres')
+         ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC LIMIT 1
+       ) meta ON TRUE
        WHERE u.email = $1
        LIMIT 1`,
       [normalizedEmail]
@@ -170,6 +180,7 @@ const login = async (req, res) => {
       });
     }
 
+    const orgSuspended = user.org_id ? await isOrgReadOnlySuspended(user.org_id) : false;
     const payload = {
       user_id: user.user_id,
       email: user.email,
@@ -187,9 +198,16 @@ const login = async (req, res) => {
         user_id: user.user_id,
         ad_soyad: user.ad_soyad,
         email: user.email,
+        telefon: user.telefon || null,
+        email_bildirim_aktif: user.email_bildirim_aktif !== false,
+        sms_bildirim_aktif: user.sms_bildirim_aktif !== false,
+        sms_gateway_ready: isSmsGatewayReady(),
         org_id: user.org_id || null,
         org_unvan: user.org_unvan || null,
         org_vergi_no: user.org_vergi_no || null,
+        org_fatura_eposta: user.org_fatura_eposta || null,
+        org_adres: user.org_adres || null,
+        org_aktif: Boolean(user.org_aktif_db !== false && !orgSuspended),
         role: user.role || 'FLEET_MANAGER',
         yetkiler: user.yetkiler || {},
         aktif_mi: user.aktif_mi !== false,

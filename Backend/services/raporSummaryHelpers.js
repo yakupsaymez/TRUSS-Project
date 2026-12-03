@@ -137,7 +137,11 @@ const getGenelOzet = async (actor, queryParams = {}, db = pool) => {
       LEFT JOIN LATERAL (
         SELECT COUNT(*)::int AS c FROM parca_takip p
         WHERE p.arac_id = ka.arac_id AND p.degisim_araligi_km IS NOT NULL AND p.degisim_araligi_km > 0
-          AND ((COALESCE(p.son_degisim_km, 0) + p.degisim_araligi_km) - GREATEST(ka.guncel_km, COALESCE(p.son_degisim_km, 0))) <= LEAST(1500, ROUND(p.degisim_araligi_km * 0.15))
+          AND ROUND(((COALESCE(p.son_degisim_km, 0) + p.degisim_araligi_km) - GREATEST(ka.guncel_km, COALESCE(p.son_degisim_km, 0)))::numeric, 1) <=
+              CASE WHEN ka.havuz_tipi = 'SMH'
+                   THEN GREATEST(25, ROUND(p.degisim_araligi_km * 0.15))
+                   ELSE LEAST(1500, COALESCE(NULLIF(ROUND(p.degisim_araligi_km * 0.15), 0), 1500))
+              END
       ) pu ON ka.arsivlendi_mi = FALSE
     )
     SELECT

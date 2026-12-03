@@ -2,11 +2,40 @@ const AppError = require('../utils/AppError');
 const withTransaction = require('../utils/withTransaction');
 const { resolveDocVaultConfig } = require('../utils/validateEnv');
 const { deleteLocalObjectIfExists } = require('../utils/localVaultDriver');
+const { createPresignedUrl } = require('../utils/s3Presigner');
 const {
   isMgr, hasPermission, assertActor, assertNotArchivedDoc, assertVehicleAccess, lockParentEntity,
 } = require('./docVaultHelpers');
 
 const DEFAULT_UPLOADING_TTL_SECONDS = 900;
+const ENTITY_PERM_MAP = Object.freeze({
+  arac: 'envanter',
+  yakit: 'yakit',
+  bakim: 'bakim',
+  is_emri: 'bakim',
+  zimmet: 'zimmet',
+});
+
+async function purgeVaultObjectsBestEffort(keys = []) {
+  const cleanKeys = keys.filter(Boolean);
+  if (cleanKeys.length === 0) return 0;
+  const cfg = resolveDocVaultConfig(process.env);
+  let removed = 0;
+  if (cfg.driver === 'local') {
+    for (const key of cleanKeys) {
+      if (await deleteLocalObjectIfExists(key)) removed += 1;
+    }
+  } else if (cfg.driver === 's3' && cfg.s3) {
+    await Promise.all(cleanKeys.map(async (key) => {
+      try {
+        const delUrl = createPresignedUrl({ ...cfg.s3, method: 'DELETE', key, expiresIn: 60 });
+        const resp = await fetch(delUrl, { method: 'DELETE' });
+        if (resp.ok) removed += 1;
+      } catch { /* best-effort */ }
+    }));
+  }
+  return removed;
+}
 
 /**
  * Aktif veya yetim/yarım kalmış ('yukleniyor') belge kayıtlarını güvenli biçimde temizler.
@@ -52,26 +81,38 @@ const deleteDocumentTx = async (client, actor, { belgeId }) => {
   }
   const bk = bkRes.rows[0];
 
-  const isDraftCleanup = bk.durum === 'yukleniyor' && (Number(bk.yukleyen_user_id) === Number(actor.user_id) || isMgr(actor));
+  const reqPerm = ENTITY_PERM_MAP[bk.varlik_tipi];
+  const isDraftCleanup = bk.durum === 'yukleniyor' && (
+    Number(bk.yukleyen_user_id) === Number(actor.user_id) ||
+    (isMgr(actor) && (!reqPerm || hasPermission(actor, reqPerm)))
+  );
   if (isDraftCleanup) {
     await client.query("DELETE FROM belge_kasasi WHERE belge_id = $1 AND durum = 'yukleniyor'", [belgeId]);
-    if (resolveDocVaultConfig(process.env).driver === 'local') {
-      await deleteLocalObjectIfExists(bk.nesne_anahtari);
-    }
+    await purgeVaultObjectsBestEffort([bk.nesne_anahtari]);
     return { row: bk, auditCtx: null };
   }
 
   if (bk.varlik_tipi === 'is_emri') {
-    const driverOk = Number(bk.yukleyen_user_id) === Number(actor.user_id) && (!parent || parent.durum === 'acik');
-    if (!isMgr(actor) && !driverOk) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu belgeyi silme yetkiniz yoktur.');
-  } else if (bk.varlik_tipi === 'zimmet') {
-    if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
+    if (!isMgr(actor)) {
+      const driverOk = Number(bk.yukleyen_user_id) === Number(actor.user_id) && (!parent || parent.durum === 'acik');
+      if (!driverOk) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bu belgeyi silme yetkiniz yoktur.');
+    } else if (!hasPermission(actor, 'bakim')) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'bakim' yetkiniz bulunmamaktadır.");
+    }
   } else if (bk.varlik_tipi === 'arac') {
     if (!isMgr(actor) || !hasPermission(actor, 'envanter')) {
       throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'envanter' yetkiniz bulunmamaktadır.");
     }
-  } else if (!isMgr(actor)) {
-    throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
+  } else if (bk.varlik_tipi === 'zimmet') {
+    if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif zimmet görsellerini yalnız yöneticiler silebilir.');
+    if (!hasPermission(actor, 'zimmet')) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', "Bu işlem için 'zimmet' yetkiniz bulunmamaktadır.");
+    }
+  } else {
+    if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Aktif yakıt/bakım belgelerini yalnız yöneticiler silebilir.');
+    if (reqPerm && !hasPermission(actor, reqPerm)) {
+      throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${reqPerm}' yetkiniz bulunmamaktadır.`);
+    }
   }
 
   await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE belge_id = $1", [belgeId]);
@@ -84,6 +125,68 @@ const deleteDocumentTx = async (client, actor, { belgeId }) => {
       org_id: bk.org_id,
       ozet: `${pre.plaka} aracı için "${bk.orijinal_ad}" belgesi silindi.`,
       detay: { plaka: pre.plaka, varlik_tipi: bk.varlik_tipi, varlik_id: bk.varlik_id, nesne_anahtari: bk.nesne_anahtari },
+    },
+  };
+};
+
+const deleteLinkedEntityDocuments = async (client, actor, { varlikTipi, varlikId }) => {
+  assertActor(actor);
+  if (!actor.org_id) throw new AppError(403, 'FORBIDDEN_ORG_REQUIRED', 'Organizasyon bilgisi bulunamadı.');
+  if (varlikTipi !== 'yakit' && varlikTipi !== 'bakim') {
+    throw new AppError(400, 'INVALID_ENTITY_TYPE', "Bağlı belge temizliği yalnızca 'yakit' veya 'bakim' kayıtları için desteklenir.");
+  }
+  const id = Number(varlikId);
+  if (!Number.isInteger(id) || id <= 0) throw new AppError(400, 'INVALID_ID', 'Geçersiz kayıt kimliği.');
+  if (!isMgr(actor)) throw new AppError(403, 'FORBIDDEN_ROLE', 'Bağlı yakıt/bakım belgelerini yalnız yöneticiler kaldırabilir.');
+  if (!hasPermission(actor, varlikTipi)) {
+    throw new AppError(403, 'FORBIDDEN_PERMISSION', `Bu işlem için '${varlikTipi}' yetkiniz bulunmamaktadır.`);
+  }
+
+  const tbl = varlikTipi === 'yakit' ? 'yakitlar' : 'bakimlar';
+  const col = varlikTipi === 'yakit' ? 'yakit_id' : 'bakim_id';
+  const preRes = await client.query(
+    `SELECT p.${col} AS id, p.arac_id, a.org_id, a.plaka, a.arsivlendi_mi
+     FROM ${tbl} p INNER JOIN araclar a ON a.arac_id = p.arac_id
+     WHERE p.${col} = $1 AND a.org_id = $2`,
+    [id, actor.org_id]
+  );
+  if (preRes.rowCount === 0) throw new AppError(404, 'RECORD_NOT_FOUND', 'Hedef kayıt bulunamadı.');
+  const pre = preRes.rows[0];
+
+  const vehLock = await client.query(
+    'SELECT arac_id, org_id, plaka, arsivlendi_mi FROM araclar WHERE arac_id = $1 AND org_id = $2 FOR UPDATE',
+    [pre.arac_id, actor.org_id]
+  );
+  if (vehLock.rowCount === 0) throw new AppError(404, 'RECORD_NOT_FOUND', 'Hedef kayıt bulunamadı.');
+  const lockedArac = vehLock.rows[0];
+  assertNotArchivedDoc(lockedArac, 'silinemez');
+  await lockParentEntity(client, varlikTipi, id, { aracId: lockedArac.arac_id, orgId: lockedArac.org_id });
+
+  const docsRes = await client.query(
+    `SELECT belge_id, nesne_anahtari, durum
+     FROM belge_kasasi
+     WHERE org_id = $1 AND arac_id = $2 AND varlik_tipi = $3 AND varlik_id = $4 AND durum <> 'silindi'
+     ORDER BY belge_id ASC FOR UPDATE`,
+    [actor.org_id, lockedArac.arac_id, varlikTipi, id]
+  );
+  const rows = docsRes.rows;
+  if (rows.length > 0) {
+    const ids = rows.map((r) => r.belge_id);
+    await client.query("UPDATE belge_kasasi SET durum = 'silindi' WHERE belge_id = ANY($1::int[])", [ids]);
+    await purgeVaultObjectsBestEffort(rows.map((r) => r.nesne_anahtari));
+  }
+
+  return {
+    silinen_sayi: rows.length,
+    varlik_tipi: varlikTipi,
+    varlik_id: id,
+    auditCtx: {
+      eylem: 'BAGLI_BELGELER_SILINDI',
+      varlik_tipi: 'belge',
+      varlik_id: rows[0]?.belge_id || id,
+      org_id: lockedArac.org_id,
+      ozet: `${lockedArac.plaka} aracı ${varlikTipi} #${id} kaydına bağlı ${rows.length} kasa belgesi kaldırıldı.`,
+      detay: { plaka: lockedArac.plaka, varlik_tipi: varlikTipi, varlik_id: id, silinen_belge_sayisi: rows.length },
     },
   };
 };
@@ -147,7 +250,9 @@ const cleanupExpiredUploadingDocs = async (options = {}) => {
 
 module.exports = {
   DEFAULT_UPLOADING_TTL_SECONDS,
+  deleteDocument: deleteDocumentTx,
   deleteDocumentTx,
+  deleteLinkedEntityDocuments,
   softDeleteEntityDocumentsTx,
   cleanupExpiredUploadingDocsTx,
   cleanupExpiredUploadingDocs,

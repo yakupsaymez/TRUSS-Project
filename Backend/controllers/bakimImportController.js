@@ -3,8 +3,10 @@ const { previewBakimCsv, importBakimCsv } = require('../services/bakimImportServ
 const { logAuditEvent } = require('../services/auditService');
 const { ensureManagerOrgId } = require('./admin/adminHelpers');
 
+const MAX_CSV_CHARS = 5 * 1024 * 1024;
+
 const csvImportSchema = Joi.object({
-  csv_text: Joi.string().min(1).max(1000000).required(),
+  csv_text: Joi.string().min(1).max(MAX_CSV_CHARS).required(),
 });
 
 const validateCsvBody = (body) => {

@@ -43,6 +43,15 @@ export async function fetchVaryantlar(modelId, signal) {
   return Array.isArray(data?.varyantlar) ? data.varyantlar : [];
 }
 
+export async function fetchAssetExtraMeta(aracNumId, signal) {
+  if (!aracNumId) return { mulkiyet_tipi: 'OZMAL', notlar: '' };
+  const { data } = await api.get(`/araclar/${Number(aracNumId)}/ek-bilgi`, { signal, silent403: true });
+  return {
+    mulkiyet_tipi: data?.mulkiyet_tipi || 'OZMAL',
+    notlar: data?.notlar ? String(data.notlar) : '',
+  };
+}
+
 const checkOptIsoDate = (raw, label) => {
   const s = String(raw ?? '').trim();
   if (!s) return { ok: true, value: null };
@@ -106,8 +115,8 @@ export function buildValidatedAssetPayload(form) {
     depo_kapasitesi_l: depoVal,
     hedef_tuketim: hedefVal,
     son_konum_adi: String(form.son_konum_adi ?? '').trim() || null,
-    mulkiyet_tipi: String(form.mulkiyet_tipi ?? '').trim() || undefined,
-    notlar: String(form.notlar ?? '').trim() || undefined,
+    mulkiyet_tipi: String(form.mulkiyet_tipi || 'OZMAL').trim().toUpperCase(),
+    notlar: String(form.notlar ?? '').trim() || null,
   };
   return { ok: true, payload };
 }

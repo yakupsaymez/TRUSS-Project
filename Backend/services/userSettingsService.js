@@ -5,8 +5,9 @@ const pool = require('../db');
 const AppError = require('../utils/AppError');
 const { getJwtSecret } = require('../utils/jwtSecret');
 const { sendNotificationEmail, escapeHtml } = require('./emailService');
-const { sendSMS } = require('./smsService');
+const { isSmsGatewayReady, sendSMS } = require('./smsService');
 const { CANONICAL_NOTIFICATION_KEYS, normalizeNotificationMatrix, hasFinanceAccess } = require('./notificationService');
+const { isOrgReadOnlySuspended } = require('./tenantProvisioningService');
 const { deleteAccount } = require('./accountLifecycleService');
 
 const ALLOWED_NOTIF_KEYS = new Set(CANONICAL_NOTIFICATION_KEYS);
@@ -99,14 +100,14 @@ async function getMe(actor) {
     `SELECT u.user_id, u.ad_soyad, u.email, u.telefon, u.dil, u.para_birimi, u.olcu_birimi,
             u.email_bildirim_aktif, u.sms_bildirim_aktif, u.bildirim_tercihleri,
             u.org_id, u.role, u.yetkiler, u.aktif_mi, u.token_version,
-            o.unvan AS org_unvan, o.vergi_no AS org_vergi_no,
+            o.unvan AS org_unvan, o.vergi_no AS org_vergi_no, o.aktif AS org_aktif_db,
             meta.detay_json->>'fatura_eposta' AS org_fatura_eposta,
             meta.detay_json->>'adres' AS org_adres
      FROM users u
      LEFT JOIN organizations o ON o.org_id = u.org_id
      LEFT JOIN LATERAL (
        SELECT dk.detay_json FROM denetim_kayitlari dk
-       WHERE dk.org_id = u.org_id AND dk.eylem = 'ORGANIZASYON_GUNCELLENDI' AND dk.detay_json IS NOT NULL
+       WHERE dk.org_id = u.org_id AND dk.eylem IN ('ORGANIZASYON_GUNCELLENDI', 'TENANT_PROVISIONED') AND dk.detay_json IS NOT NULL
          AND (dk.detay_json ? 'fatura_eposta' OR dk.detay_json ? 'adres')
        ORDER BY dk.olusturma_tarihi DESC, dk.denetim_id DESC LIMIT 1
      ) meta ON TRUE
@@ -115,14 +116,17 @@ async function getMe(actor) {
   );
   if (result.rowCount === 0) throw new AppError(401, 'USER_NOT_FOUND', 'Kullanıcı bulunamadı');
   const row = result.rows[0];
+  const orgSuspended = row.org_id ? await isOrgReadOnlySuspended(row.org_id) : false;
   return {
     user: {
       user_id: row.user_id, ad_soyad: row.ad_soyad, email: row.email, telefon: row.telefon || null,
       dil: row.dil || 'TR', para_birimi: row.para_birimi || 'TRY', olcu_birimi: row.olcu_birimi || 'KM',
       email_bildirim_aktif: row.email_bildirim_aktif !== false, sms_bildirim_aktif: row.sms_bildirim_aktif !== false,
+      sms_gateway_ready: isSmsGatewayReady(),
       bildirim_tercihleri: normalizeNotificationMatrix(row.bildirim_tercihleri),
       org_id: row.org_id || null, org_unvan: row.org_unvan || null, org_vergi_no: row.org_vergi_no || null,
       org_fatura_eposta: row.org_fatura_eposta || null, org_adres: row.org_adres || null,
+      org_aktif: Boolean(row.org_aktif_db !== false && !orgSuspended),
       role: row.role || 'FLEET_MANAGER', yetkiler: row.yetkiler || {},
       aktif_mi: row.aktif_mi !== false, token_version: Number(row.token_version ?? 0), hasFinanceAccess: hasFinanceAccess(row),
     },
@@ -162,11 +166,13 @@ async function getNotificationSettings(actor) {
   if (result.rowCount === 0) throw new AppError(404, 'USER_NOT_FOUND', 'Kullanici bulunamadi.');
   const row = result.rows[0];
   const matrix = normalizeNotificationMatrix(row.bildirim_tercihleri);
+  const smsGatewayReady = isSmsGatewayReady();
   return {
     message: 'Bildirim ayarlari alindi',
     kategoriler: CANONICAL_NOTIFICATION_KEYS,
+    sms_gateway_ready: smsGatewayReady,
     bildirim_tercihleri: matrix,
-    user: { ...row, bildirim_tercihleri: matrix },
+    user: { ...row, sms_gateway_ready: smsGatewayReady, bildirim_tercihleri: matrix },
   };
 }
 

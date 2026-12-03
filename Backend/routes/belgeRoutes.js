@@ -7,6 +7,7 @@ const {
   belgeleriListele,
   belgeErisimAl,
   belgeSil,
+  bagliBelgeleriSil,
   localNesneYukle,
   localNesneIndir,
 } = require('../controllers/belgeController');
@@ -38,6 +39,7 @@ router.get('/', authMiddleware, belgeleriListele);
 router.get('/erisim', authMiddleware, belgeErisimAl);
 router.post('/:belge_id/bagla', authMiddleware, belgeBagla);
 router.get('/:belge_id/erisim', authMiddleware, belgeErisimAl);
+router.delete('/bagli/:varlikTipi/:varlikId', authMiddleware, bagliBelgeleriSil);
 router.delete('/:belge_id', authMiddleware, belgeSil);
 
 module.exports = router;

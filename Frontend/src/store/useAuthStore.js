@@ -14,9 +14,17 @@ const readUser = () => {
 
 const isUserChanged = (prev, next) => {
   if (!prev || !next) return prev !== next;
-  const scalarKeys = ['user_id', 'ad_soyad', 'email', 'org_id', 'org_unvan', 'org_vergi_no', 'org_fatura_eposta', 'org_adres', 'role', 'aktif_mi', 'token_version', 'hasFinanceAccess'];
+  const scalarKeys = [
+    'user_id', 'ad_soyad', 'email', 'telefon',
+    'email_bildirim_aktif', 'sms_bildirim_aktif', 'sms_gateway_ready',
+    'org_id', 'org_unvan', 'org_vergi_no', 'org_fatura_eposta', 'org_adres', 'org_aktif',
+    'role', 'aktif_mi', 'token_version', 'hasFinanceAccess',
+  ];
   for (const k of scalarKeys) {
     if ((prev[k] ?? null) !== (next[k] ?? null)) return true;
+  }
+  if (JSON.stringify(prev.bildirim_tercihleri ?? null) !== JSON.stringify(next.bildirim_tercihleri ?? null)) {
+    return true;
   }
   const a = prev.yetkiler && typeof prev.yetkiler === 'object' ? prev.yetkiler : {};
   const b = next.yetkiler && typeof next.yetkiler === 'object' ? next.yetkiler : {};
@@ -60,6 +68,14 @@ const useAuthStore = create((set, get) => ({
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user || null));
     set({ token, user: user || null, isAuthenticated: true, lastExitReason: null });
+  },
+
+  setUser: (nextUser) => {
+    if (!nextUser || typeof nextUser !== 'object') return;
+    if (isUserChanged(get().user, nextUser)) {
+      localStorage.setItem(USER_KEY, JSON.stringify(nextUser));
+      set({ user: nextUser });
+    }
   },
 
   patchUser: (partial) => {
@@ -139,6 +155,8 @@ const useAuthStore = create((set, get) => ({
     }
   },
 }));
+
+globalThis.__TRUSS_AUTH_STORE__ = useAuthStore;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('truss:auth-invalidated', (ev) => {

@@ -5,12 +5,14 @@ import { useDash } from '../../shell/context.js';
 import { Tag } from '../../shell/ui.jsx';
 import {
   TEAM_PERM_ITEMS,
+  actorAllowsPermKey,
   normalizeManagerPerms,
   saveTeamUserPermissionsLive,
 } from './teamAdminClient.js';
 
 export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSaved }) {
-  const { toast } = useDash();
+  const { role, toast } = useDash();
+  const isSysAdmin = role?.rol === 'SYSTEM_ADMIN';
   const [perms, setPerms] = useState(() => normalizeManagerPerms(targetUser?.yetkiler));
   const [errBanner, setErrBanner] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
   }, [open, targetUser]);
 
   const toggleKey = (key) => {
-    if (busyRef.current) return;
+    if (busyRef.current || (!isSysAdmin && !actorAllowsPermKey(role, key))) return;
     dirtyRef.current = true;
     setErrBanner(null);
     setPerms((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -47,11 +49,14 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
   const onSubmit = async (e) => {
     e.preventDefault();
     if (busyRef.current || !targetUser?.user_id) return;
+    const payloadPerms = isSysAdmin
+      ? perms
+      : Object.fromEntries(TEAM_PERM_ITEMS.filter((it) => actorAllowsPermKey(role, it.key)).map((it) => [it.key, Boolean(perms[it.key])]));
     busyRef.current = true;
     setBusy(true);
     setErrBanner(null);
     try {
-      const r = await saveTeamUserPermissionsLive(targetUser.user_id, perms);
+      const r = await saveTeamUserPermissionsLive(targetUser.user_id, payloadPerms);
       toast(r);
       if (!r.ok) {
         setErrBanner(r);
@@ -98,6 +103,7 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
           <div className="dx-stack">
             {TEAM_PERM_ITEMS.map((it) => {
               const on = Boolean(perms[it.key]);
+              const keyAllowed = isSysAdmin || actorAllowsPermKey(role, it.key);
               return (
                 <div key={it.key} className="dx-panel fig" style={{ padding: '12px 14px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -113,7 +119,7 @@ export default function TeamPermissionsDrawer({ targetUser, open, onClose, onSav
                       role="switch"
                       aria-checked={on}
                       aria-label={`${targetUser.ad} ${it.label}`}
-                      disabled={busy}
+                      disabled={busy || !keyAllowed}
                       className={`dx-switch ${on ? 'is-on' : ''}`}
                       onClick={() => toggleKey(it.key)}
                       data-testid={`toggle-perm-${it.key}`}

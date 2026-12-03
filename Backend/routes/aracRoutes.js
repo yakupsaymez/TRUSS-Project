@@ -4,6 +4,7 @@ const { authorizeRoles, requirePermission } = require('../middlewares/rbacMiddle
 const {
   createArac,
   listAraclar,
+  getAracEkBilgi,
   updateAracKonum,
   updateArac,
 } = require('./arac/aracHandlers');
@@ -21,6 +22,7 @@ router.post('/ekle', ...requireEnvanterMgr, createArac);
 router.get('/', authMiddleware, listAraclar);
 
 // ARAÇ SAYAÇ OKUMASI, SAYAÇ TARİHÇESİ & ŞANTİYE İSG UYGUNLUK DOSYASI
+router.get('/:id/ek-bilgi', authMiddleware, getAracEkBilgi);
 router.get('/:id/isg-dosyasi', authMiddleware, getVehicleIsgDossier);
 router.post('/:id/sayac', authMiddleware, createAracSayacOkuma);
 router.get('/:id/sayac-gecmisi', authMiddleware, getAracSayacGecmisi);

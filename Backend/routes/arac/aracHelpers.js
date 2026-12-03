@@ -6,6 +6,11 @@ const {
 } = require('../../services/parcaSablonService');
 
 const optDate = Joi.alternatives().try(Joi.string().trim().max(64), Joi.date().options({ convert: false })).optional().allow(null, '');
+const VALID_MULKIYET_TIPLERI = new Set(['OZMAL', 'KIRALIK', 'TASERON']);
+const normalizeMulkiyetTipi = (raw, fallback = 'OZMAL') => {
+  const clean = String(raw ?? '').trim().toUpperCase();
+  return VALID_MULKIYET_TIPLERI.has(clean) ? clean : fallback;
+};
 
 const aracSchema = Joi.object({
   plaka: Joi.string().trim().min(4).max(20).required(),
@@ -142,6 +147,7 @@ const isUntouchedTemplatePartsOnlyTx = async (client, mevcut) => {
 
 module.exports = {
   normalizePlakaTR,
+  normalizeMulkiyetTipi,
   olusturDinamikParcaSablonu,
   seedVehicleDefaultPartsTx,
   aracSchema,

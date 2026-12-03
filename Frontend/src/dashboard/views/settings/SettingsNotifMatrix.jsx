@@ -35,6 +35,7 @@ export default function SettingsNotifMatrix() {
   const storeNotifSettings = useStore((s) => s.notifSettings);
   const liveReady = useStore((s) => s.liveReady);
   const [matrix, setMatrix] = useState(() => buildInitialMatrix(storeNotifSettings || authUser?.bildirim_tercihleri));
+  const [smsGatewayReady, setSmsGatewayReady] = useState(() => Boolean(authUser?.sms_gateway_ready));
   const [loaded, setLoaded] = useState(Boolean(storeNotifSettings));
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
@@ -52,17 +53,21 @@ export default function SettingsNotifMatrix() {
       uidRef.current = authUser?.user_id ?? null;
       dirtyRef.current = false;
     }
+    if (typeof authUser?.sms_gateway_ready === 'boolean') {
+      setSmsGatewayReady(authUser.sms_gateway_ready);
+    }
     if (storeNotifSettings && !dirtyRef.current) {
       applyMatrix(buildInitialMatrix(storeNotifSettings));
       setLoaded(true);
     }
-  }, [authUser?.user_id, storeNotifSettings]);
+  }, [authUser?.user_id, authUser?.sms_gateway_ready, storeNotifSettings]);
 
   useEffect(() => {
     if (storeNotifSettings || !liveReady) return undefined;
     const ctrl = new AbortController();
     api.get('/users/settings/notifications', { signal: ctrl.signal, silent403: true })
       .then(({ data }) => {
+        if (typeof data?.sms_gateway_ready === 'boolean') setSmsGatewayReady(data.sms_gateway_ready);
         const remote = data?.bildirim_tercihleri || data?.user?.bildirim_tercihleri;
         if (remote) {
           const normalized = buildInitialMatrix(remote);
@@ -85,7 +90,7 @@ export default function SettingsNotifMatrix() {
     const prev = matrixRef.current;
     const cur = prev[key] || { email: true, sms: false, uygulama: true };
     const nextOn = !cur.email;
-    applyMatrix({ ...prev, [key]: { ...cur, email: nextOn, uygulama: nextOn } });
+    applyMatrix({ ...prev, [key]: { ...cur, email: nextOn, sms: Boolean(cur.sms), uygulama: nextOn } });
   };
 
   const onSave = async (e) => {
@@ -130,7 +135,19 @@ export default function SettingsNotifMatrix() {
       code="SET.03B"
       title="Bildirim Tercih Matrisi (7 Kategori)"
       sub="GET · PUT /api/users/settings/notifications · kategori bazlı canlı uyarı matrisi"
-      actions={<Tag tone={activeCount > 0 ? 'ok' : 'mute'}>{activeCount}/7 AKTİF</Tag>}
+      actions={(
+        <span className="dx-chips" style={{ alignItems: 'center' }}>
+          {!smsGatewayReady && (
+            <>
+              <button type="button" role="switch" aria-checked={false} aria-label="SMS Ağ Geçidi Tanımlı Değil (Pasif)" disabled className="dx-switch">
+                <i aria-hidden="true" />
+              </button>
+              <Tag tone="mute">SMS Ağ Geçidi Tanımlı Değil (Pasif)</Tag>
+            </>
+          )}
+          <Tag tone={activeCount > 0 ? 'ok' : 'mute'}>{activeCount}/7 AKTİF</Tag>
+        </span>
+      )}
     >
       {banner && (
         <div className="dx-panel fig" role="status" style={{ marginBottom: 12 }} data-testid="notif-prefs-banner">

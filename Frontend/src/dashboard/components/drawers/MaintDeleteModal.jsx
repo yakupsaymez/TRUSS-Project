@@ -4,11 +4,11 @@ import useOverlayStack from '@/hooks/useOverlayStack';
 import { useDash } from '../../shell/context.js';
 import { Tag } from '../../shell/ui.jsx';
 import { fmtDate } from '../../data/format.js';
-import { deleteVaultDocument } from '../../data/vaultClient.js';
-import { deleteMaintEntryLive, fetchMaintInvoicesLive } from './maintPartsClient.js';
+import { deleteLinkedVaultDocuments } from '../../data/vaultClient.js';
+import { deleteMaintEntryLive } from './maintPartsClient.js';
 
 export default function MaintDeleteModal({ entry, open, onClose, onDeleted }) {
-  const { finance, toast } = useDash();
+  const { toast } = useDash();
   const [errMsg, setErrMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -50,18 +50,15 @@ export default function MaintDeleteModal({ entry, open, onClose, onDeleted }) {
   };
 
   const onRemoveLinkedInvoices = async () => {
-    if (busyRef.current || !entry.arac_num_id || !bakimId) return;
+    if (busyRef.current || !bakimId) return;
     busyRef.current = true;
     setBusy(true);
     try {
-      const docs = await fetchMaintInvoicesLive(entry.arac_num_id, bakimId);
-      for (const d of docs) {
-        const delRes = await deleteVaultDocument(d.belge_id);
-        if (!delRes.ok) {
-          setErrMsg(delRes);
-          toast(delRes);
-          return;
-        }
+      const delRes = await deleteLinkedVaultDocuments('bakim', bakimId);
+      if (!delRes.ok) {
+        setErrMsg(delRes);
+        toast(delRes);
+        return;
       }
       setErrMsg(null);
       toast({ status: 200, code: 'BELGE_SILINDI', message: 'Bağlı servis faturası kasadan kaldırıldı; şimdi bakım kaydını silebilirsiniz.' });
@@ -107,7 +104,7 @@ export default function MaintDeleteModal({ entry, open, onClose, onDeleted }) {
                 <p className="dx-verdict is-err">
                   <b>{errMsg.status} · {errMsg.code}</b> {errMsg.message}
                 </p>
-                {canDetachDoc && finance && (
+                {canDetachDoc && (
                   <div className="dx-flow__a">
                     <button
                       type="button"

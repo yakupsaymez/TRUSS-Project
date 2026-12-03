@@ -151,7 +151,8 @@ export async function postMeterReading(role, aracId, input, readings = null) {
 
 export function assertWritable(role, aracId) {
   const a = findAsset(aracId);
-  if (!can(role, 'arac.yaz') && role.rol !== 'DRIVER') return res(403, 'YETKI_YOK', 'arac.yaz yetkisi yok');
+  if (!can(role, 'sayac.yaz')) return res(403, 'YETKI_YOK', 'sayac.yaz yetkisi yok');
+  if (role?.rol === 'DRIVER' && a && a.zimmetli_surucu?.id !== role.surucu_id) return res(403, 'ZIMMET_DISI', 'Bu varlık size zimmetli değil');
   if (a?.durum === 'ARSIV') return res(409, 'VEHICLE_ARCHIVED', `${a.kod} arşivde · kayıt salt-okunur`);
   return res(200, 'YAZILABILIR', 'ok');
 }
