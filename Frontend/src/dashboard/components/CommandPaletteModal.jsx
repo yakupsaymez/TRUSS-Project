@@ -51,12 +51,14 @@ export default function CommandPaletteModal({ onClose }) {
       ...(can(role, 'is_emri.ac') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-wo', testId: 'cmd-quick-create-wo', t: '+ Yeni İş Emri Aç', hint: 'Bakım, arıza veya uyumluluk iş emri kaydı', run: () => openQuickCreate('wo') }] : []),
       ...(can(role, 'ekip.yonet') ? [{ grp: 'HIZLI OLUŞTUR', id: 'qc-user', testId: 'cmd-quick-create-user', t: '+ Yeni Sürücü / Kullanıcı Ekle', hint: 'Kurumsal ekip üyesi ve yetki tanımlama', run: () => openQuickCreate('user') }] : []),
     ];
+    const canOpsMgr = role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && !(role?.yetkiler?.envanter === false && role?.yetkiler?.zimmet === false && role?.yetkiler?.bakim === false));
     const base = [
       ...(role.rol === 'DRIVER' ? VIEWS.filter((v) => v.key !== 'ekip') : VIEWS).map((v) => ({ grp: 'GÖRÜNÜM', id: `v-${v.idx}`, t: `${v.idx} · ${v.ad}`, hint: v.key ? `/app/${v.key}` : '/app', run: () => go(v.key) })),
       { grp: 'EYLEM', id: 'a-req', t: 'Yeni destek talebi aç', hint: 'Kurumsal destek ve talep kaydı oluştur', run: openNewTicket },
       { grp: 'EYLEM', id: 'a-dev-direct', testId: 'cmd-dev-direct-feedback', t: 'TRUSS Geliştiriciye Bildir', hint: 'Doğrudan teknik ekibe bildirim ilet', run: () => openDevFeedback?.() },
       { grp: 'EYLEM', id: 'a-pwa-qr', testId: 'cmd-open-pwa-field', t: 'Saha QR ve Uygulama Kurulum Kipi', hint: 'Hızlı saha işlemi ve ana ekran kurulumu', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-qr-field', { detail: { query: '' } })); } },
       ...(can(role, 'finans') ? [{ grp: 'EYLEM', id: 'a-efatura-erp', testId: 'cmd-open-efatura-erp', t: 'e-Fatura Mutabakat ve ERP Mahsup Fişi', hint: 'GİB UBL-TR maliyet denetimi ve Logo/Mikro/SAP ihracı', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-efatura-erp', { detail: { tab: 'audit' } })); } }] : []),
+      ...(canOpsMgr ? [{ grp: 'EYLEM', id: 'a-pred-isg', testId: 'cmd-open-predictive-isg', t: 'Kestirimci Bakım Takvimi ve Şantiye İSG Manifestosu', hint: '30/60/90g duruş projeksiyonu ve toplu A4 İSG dosyası', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-predictive-isg', { detail: { tab: 'predictive' } })); } }] : []),
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'Bekleyen tüm bildirimleri okundu olarak kapat', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
@@ -92,7 +94,7 @@ export default function CommandPaletteModal({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 14)];
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 16)];
     return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
   }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, openDevFeedback, navigate, openVehicle, logout, toast, onClose]);
 
@@ -119,16 +121,9 @@ export default function CommandPaletteModal({ onClose }) {
   };
 
   const onKey = (e) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSel((s) => Math.min(items.length - 1, s + 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSel((s) => Math.max(0, s - 1));
-    } else if (e.key === 'Enter' && items[sel] && !busyRef.current) {
-      e.preventDefault();
-      run(items[sel]);
-    }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(items.length - 1, s + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
+    else if (e.key === 'Enter' && items[sel] && !busyRef.current) { e.preventDefault(); run(items[sel]); }
   };
 
   let lastGrp = '';
@@ -137,19 +132,7 @@ export default function CommandPaletteModal({ onClose }) {
       <div className="dx-pal__box">
         <div className="dx-pal__in">
           <span aria-hidden="true">›</span>
-          <input
-            ref={inputRef}
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setSel(0);
-            }}
-            onKeyDown={onKey}
-            placeholder="Plaka kodu, hızlı oluştur, görünüm, talep (TRS-) veya eylem…"
-            aria-label="Komut ara"
-            aria-activedescendant={items[sel] ? `pal-${items[sel].id}` : undefined}
-            aria-controls="dx-pal-list"
-          />
+          <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} onKeyDown={onKey} placeholder="Plaka kodu, hızlı oluştur, görünüm, talep (TRS-) veya eylem…" aria-label="Komut ara" aria-activedescendant={items[sel] ? `pal-${items[sel].id}` : undefined} aria-controls="dx-pal-list" />
           <kbd>ESC</kbd>
         </div>
         <ul className="dx-pal__list" id="dx-pal-list" role="listbox" ref={listRef}>
