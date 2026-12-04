@@ -19,6 +19,11 @@ const {
   updateMuhasebePlani,
   exportMuhasebeMahsupCsv,
 } = require('../controllers/efaturaErpController');
+const {
+  getKestirimciTakvim,
+  exportKestirimciTakvimCsv,
+  getSantiyeIsgManifesto,
+} = require('../controllers/predictiveSiteIsgController');
 
 const router = express.Router();
 const requireFinans = requirePermission('finans');
@@ -52,5 +57,8 @@ router.get('/export/is-emirleri', authMiddleware, requireFinans, exportIsEmirler
 router.get('/export/muhasebe-mahsup', ...requireFinansMgr, exportMuhasebeMahsupCsv);
 router.get('/isg-uygunluk.csv', ...requireOpsMgr, exportFleetIsgCsv);
 router.post('/zimmet-sorgu', ...requireOpsMgr, queryCustodyLookup);
+router.get('/kestirimci-takvim', ...requireOpsMgr, getKestirimciTakvim);
+router.get('/export/kestirimci-takvim.csv', ...requireOpsMgr, exportKestirimciTakvimCsv);
+router.get('/santiye-isg-manifesto', ...requireOpsMgr, getSantiyeIsgManifesto);
 
 module.exports = router;
