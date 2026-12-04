@@ -99,6 +99,11 @@ export default function Calendar() {
           sub="Tık → gün ajandası"
           actions={
             <div className="dx-calnav">
+              {(role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && !(role?.yetkiler?.envanter === false && role?.yetkiler?.zimmet === false && role?.yetkiler?.bakim === false))) && (
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-open-predictive-horizon" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-predictive-isg', { detail: { tab: 'predictive' } }))}>
+                  30/60/90G DURUŞ &amp; NAKİT
+                </button>
+              )}
               <button type="button" className="dx-btn dx-btn--xs dx-btn--ghost" onClick={() => setYm((m) => shiftMonth(m, -1))} aria-label="Önceki ay">
                 ←
               </button>

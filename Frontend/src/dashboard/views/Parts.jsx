@@ -61,6 +61,9 @@ export default function Parts() {
           actions={
             canManageParts && assets.length > 0 ? (
               <div className="dx-ph__a">
+                <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-open-parts-predictive" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-predictive-isg', { detail: { tab: 'predictive' } }))}>
+                  KESTİRİMCİ TAKVİM
+                </button>
                 <button
                   type="button"
                   data-testid="btn-open-part-create"

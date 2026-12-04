@@ -50,6 +50,8 @@ export default function FieldMap() {
 
   const bySite = (id) => points.filter((p) => p.siteId === id);
   const activeFocus = focus !== 'ALL' && focus !== 'UNLOCATED' && !sites.some((s) => s.id === focus) ? 'ALL' : focus;
+  const selectedSiteLabel = activeFocus !== 'ALL' && activeFocus !== 'UNLOCATED' ? sites.find((s) => s.id === activeFocus)?.ad || '' : '';
+  const canOpsIsg = role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && !(role?.yetkiler?.envanter === false && role?.yetkiler?.zimmet === false));
 
   const openLocFor = (assetId = '', presetCoord = null) => {
     setOrphanDrawer(false);
@@ -82,6 +84,11 @@ export default function FieldMap() {
         bodyClass="dx-pb--flush"
         actions={
           <>
+            {canOpsIsg && (
+              <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-open-site-isg-manifesto" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-predictive-isg', { detail: { tab: 'isg', site: selectedSiteLabel || '' } }))}>
+                ŞANTİYE İSG MANİFESTOSU
+              </button>
+            )}
             {canUpdateAny && (
               <button type="button" className={`dx-btn dx-btn--xs ${pickMode ? 'dx-btn--sig' : 'dx-btn--line'}`} onClick={() => setPickMode((v) => !v)} data-testid="btn-pick-map-point">
                 {pickMode ? 'SEÇİMİ İPTAL ET' : 'HARİTADAN NOKTA SEÇ'}
