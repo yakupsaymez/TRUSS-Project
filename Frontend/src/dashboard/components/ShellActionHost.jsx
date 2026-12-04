@@ -8,6 +8,7 @@ const LazyAssetQrLabelDrawer = lazy(() => import('./drawers/AssetQrLabelDrawer.j
 const LazyQrFieldActionDrawer = lazy(() => import('./drawers/QrFieldActionDrawer.jsx'));
 const LazyEfaturaErpDrawer = lazy(() => import('./drawers/EfaturaErpDrawer.jsx'));
 const LazyPredictiveIsgDrawer = lazy(() => import('./drawers/PredictiveIsgDrawer.jsx'));
+const LazyOperatorScorecardDrawer = lazy(() => import('./drawers/OperatorScorecardDrawer.jsx'));
 
 export default function ShellActionHost() {
   const { role, liveReady } = useDash();
@@ -18,6 +19,7 @@ export default function ShellActionHost() {
   const canFinans = can(role, 'finans');
   const isDriver = role?.rol === 'DRIVER';
   const canOpsMgr = role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && !(role?.yetkiler?.envanter === false && role?.yetkiler?.zimmet === false && role?.yetkiler?.bakim === false));
+  const canScorecard = isDriver || role?.rol === 'SYSTEM_ADMIN' || (role?.rol === 'FLEET_MANAGER' && !(role?.yetkiler?.ekip === false && role?.yetkiler?.zimmet === false && role?.yetkiler?.envanter === false && role?.yetkiler?.yakit === false && role?.yetkiler?.bakim === false));
 
   useEffect(() => {
     if (!liveReady) return undefined;
@@ -44,16 +46,17 @@ export default function ShellActionHost() {
       ['truss:open-qr-field', (ev) => setModal({ type: 'qr-field', query: String(ev?.detail?.query || '') })],
       ['truss:open-efatura-erp', (ev) => { if (canFinans) setModal({ type: 'efatura-erp', tab: ev?.detail?.tab === 'erp' ? 'erp' : 'audit' }); }],
       ['truss:open-predictive-isg', (ev) => { if (canOpsMgr) setModal({ type: 'predictive-isg', tab: ev?.detail?.tab === 'isg' ? 'isg' : 'predictive', site: String(ev?.detail?.site || '') }); }],
+      ['truss:open-operator-scorecard', (ev) => { if (canScorecard) setModal({ type: 'operator-scorecard', userId: ev?.detail?.userId || null }); }],
       ['truss:session-cleared', clearAll],
       ['truss:auth-invalidated', clearAll],
     ];
     bindings.forEach(([ev, fn]) => window.addEventListener(ev, fn));
     return () => bindings.forEach(([ev, fn]) => window.removeEventListener(ev, fn));
-  }, [canCreateAsset, canFinans, canOpsMgr, isDriver]);
+  }, [canCreateAsset, canFinans, canOpsMgr, canScorecard, isDriver]);
 
   const qrAsset = modal?.type === 'asset-qr' && !isDriver ? assets.find((a) => a.id === modal.assetId) || null : null;
   const close = () => setModal(null);
-  const active = (modal?.type === 'fleet-import' && canCreateAsset) || Boolean(qrAsset) || modal?.type === 'qr-field' || (modal?.type === 'efatura-erp' && canFinans) || (modal?.type === 'predictive-isg' && canOpsMgr);
+  const active = (modal?.type === 'fleet-import' && canCreateAsset) || Boolean(qrAsset) || modal?.type === 'qr-field' || (modal?.type === 'efatura-erp' && canFinans) || (modal?.type === 'predictive-isg' && canOpsMgr) || (modal?.type === 'operator-scorecard' && canScorecard);
   if (!active) return null;
 
   return (
@@ -63,6 +66,7 @@ export default function ShellActionHost() {
       {modal.type === 'qr-field' && <LazyQrFieldActionDrawer open initialQuery={modal.query || ''} onClose={close} />}
       {modal.type === 'efatura-erp' && canFinans && <LazyEfaturaErpDrawer open initialTab={modal.tab || 'audit'} onClose={close} />}
       {modal.type === 'predictive-isg' && canOpsMgr && <LazyPredictiveIsgDrawer open initialTab={modal.tab || 'predictive'} initialSite={modal.site || ''} onClose={close} />}
+      {modal.type === 'operator-scorecard' && canScorecard && <LazyOperatorScorecardDrawer open initialUserId={modal.userId || null} onClose={close} />}
     </Suspense>
   );
 }

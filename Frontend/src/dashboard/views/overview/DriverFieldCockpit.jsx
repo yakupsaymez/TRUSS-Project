@@ -76,6 +76,7 @@ export default function DriverFieldCockpit() {
             <span>SÜRÜCÜ <b>{user?.ad || '—'}</b></span>
             <span>ZİMMET <b>{myAsset ? myAsset.kod : 'ATANMADI'}</b></span>
             <span>BUGÜN <b>{fmtDate(S.today)} · UTC+3</b></span>
+            <button type="button" className="dx-btn" data-testid="btn-cockpit-scorecard" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-operator-scorecard', { detail: {} }))}>PERFORMANS KARNEM</button>
             <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDevFeedback?.()} data-testid="btn-cockpit-dev-feedback">GELİŞTİRİCİYE BİLDİR</button>
           </>
         }
