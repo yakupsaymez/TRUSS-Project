@@ -59,6 +59,7 @@ export default function CommandPaletteModal({ onClose }) {
       { grp: 'EYLEM', id: 'a-pwa-qr', testId: 'cmd-open-pwa-field', t: 'Saha QR ve Uygulama Kurulum Kipi', hint: 'Hızlı saha işlemi ve ana ekran kurulumu', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-qr-field', { detail: { query: '' } })); } },
       ...(can(role, 'finans') ? [{ grp: 'EYLEM', id: 'a-efatura-erp', testId: 'cmd-open-efatura-erp', t: 'e-Fatura Mutabakat ve ERP Mahsup Fişi', hint: 'GİB UBL-TR maliyet denetimi ve Logo/Mikro/SAP ihracı', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-efatura-erp', { detail: { tab: 'audit' } })); } }] : []),
       ...(canOpsMgr ? [{ grp: 'EYLEM', id: 'a-pred-isg', testId: 'cmd-open-predictive-isg', t: 'Kestirimci Bakım Takvimi ve Şantiye İSG Manifestosu', hint: '30/60/90g duruş projeksiyonu ve toplu A4 İSG dosyası', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-predictive-isg', { detail: { tab: 'predictive' } })); } }] : []),
+      { grp: 'EYLEM', id: 'a-scorecard', testId: 'cmd-open-operator-scorecard', t: role.rol === 'DRIVER' ? 'Performans ve Zimmet Karnem' : 'Operatör Verimlilik ve Zimmet Karneleri', hint: 'Normalize yakıt sapması ve zimmet disiplin analizi', run: () => { onClose(); window.dispatchEvent(new CustomEvent('truss:open-operator-scorecard', { detail: {} })); } },
       ...(unread.length > 0
         ? [{ grp: 'EYLEM', id: 'a-notif-all', async: true, t: `Tüm bildirimleri okundu işaretle (${unread.length})`, hint: 'Bekleyen tüm bildirimleri okundu olarak kapat', run: async () => toast(await markAllNotificationsReadLive()) }]
         : []),
@@ -94,7 +95,7 @@ export default function CommandPaletteModal({ onClose }) {
     }));
 
     const f = fold(q.trim());
-    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 16)];
+    if (!f) return [...quick, ...veh.slice(0, 5), ...notifs.slice(0, 2), ...base.slice(0, 17)];
     return [...quick, ...veh, ...reqs, ...notifs, ...base].filter((x) => fold(`${x.t} ${x.hint} ${x.grp}`).includes(f)).slice(0, 18);
   }, [q, assets, bildirimler, talepler, role, go, openQuickCreate, openDevFeedback, navigate, openVehicle, logout, toast, onClose]);
 

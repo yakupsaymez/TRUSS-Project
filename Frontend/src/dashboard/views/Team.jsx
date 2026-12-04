@@ -98,11 +98,14 @@ export default function Team() {
         sub="Kurumsal kullanıcı hesapları, rol atamaları, modül izinleri ve oturum güvenliği"
         bodyClass="dx-pb--flush"
         actions={
-          admin ? (
-            <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => setCreateOpen(true)} data-testid="btn-open-user-create">
-              + YENİ SÜRÜCÜ / KULLANICI
-            </button>
-          ) : null
+          <span className="dx-chips">
+            <button type="button" className="dx-btn" data-testid="btn-open-operator-scorecard" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-operator-scorecard', { detail: {} }))}>OPERATÖR KARNELERİ</button>
+            {admin ? (
+              <button type="button" className="dx-btn dx-btn--solid dx-btn--xs" onClick={() => setCreateOpen(true)} data-testid="btn-open-user-create">
+                + YENİ SÜRÜCÜ / KULLANICI
+              </button>
+            ) : null}
+          </span>
         }
       >
         {!admin && <p className="dx-lockline">Ekip yönetim yetkisi kapalı · tablo salt-okunur modda</p>}
@@ -180,6 +183,11 @@ export default function Team() {
                     <td className="c-h2">{u.kayit_tarihi ? fmtDate(u.kayit_tarihi) : '—'}</td>
                     <td className="c-act">
                       <span className="dx-chips" style={{ justifyContent: 'flex-end' }}>
+                        {u.rol === 'DRIVER' && (
+                          <button type="button" className="dx-btn dx-btn--xs dx-btn--line" data-testid="btn-row-operator-scorecard" onClick={() => window.dispatchEvent(new CustomEvent('truss:open-operator-scorecard', { detail: { userId: u.user_id } }))}>
+                            KARNE
+                          </button>
+                        )}
                         {u.zimmet_plaka && (
                           <button type="button" className="dx-btn dx-btn--xs dx-btn--line" onClick={() => openDriverAsset(u.zimmet_plaka)}>
                             {u.zimmet_plaka} →
@@ -190,7 +198,7 @@ export default function Team() {
                             PAROLA SIFIRLA
                           </button>
                         )}
-                        {!u.zimmet_plaka && !canResetPwd && <span className="dx-dim">—</span>}
+                        {u.rol !== 'DRIVER' && !u.zimmet_plaka && !canResetPwd && <span className="dx-dim">—</span>}
                       </span>
                     </td>
                   </tr>

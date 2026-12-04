@@ -24,6 +24,10 @@ const {
   exportKestirimciTakvimCsv,
   getSantiyeIsgManifesto,
 } = require('../controllers/predictiveSiteIsgController');
+const {
+  getOperatorKarnesi,
+  exportOperatorKarnesiCsv,
+} = require('../controllers/operatorScorecardController');
 
 const router = express.Router();
 const requireFinans = requirePermission('finans');
@@ -60,5 +64,7 @@ router.post('/zimmet-sorgu', ...requireOpsMgr, queryCustodyLookup);
 router.get('/kestirimci-takvim', ...requireOpsMgr, getKestirimciTakvim);
 router.get('/export/kestirimci-takvim.csv', ...requireOpsMgr, exportKestirimciTakvimCsv);
 router.get('/santiye-isg-manifesto', ...requireOpsMgr, getSantiyeIsgManifesto);
+router.get('/operator-karnesi', authMiddleware, getOperatorKarnesi);
+router.get('/export/operator-karnesi.csv', ...requireOpsMgr, exportOperatorKarnesiCsv);
 
 module.exports = router;
