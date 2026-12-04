@@ -9,7 +9,7 @@ const { runMigrations } = require('../scripts/migrate');
 const { stopAllRateLimiterCleanups } = require('../middlewares/rateLimiter');
 const { resetIdempotencyStore } = require('../middlewares/idempotencyGuard');
 const { invalidateTenantReadOnlyCache } = require('../services/tenantProvisioningService');
-const { resetPasswordOtpStore } = require('../services/passwordResetOtpService');
+const { resetPasswordOtpStore } = require('../services/passwordResetOtpService'), { renderFounderCockpitHtml } = require('../utils/founderCockpitHtml');
 const {
   pool, startTestServer, requestJson, createTestOrg, createTestUser, loginUser, takeExternalSnapshot, cleanupTestSuite, resetAllRateLimiters,
 } = require('./helpers/pgTestHarness');
@@ -188,11 +188,11 @@ describe('EVRE 10 — V3.6-P5 (FND-P2): Çift Yönlü DEV_DIRECT V2, 127.0.0.1 F
     assert.equal(cardHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && cardHtml.includes('@media print') && cardHtml.includes('105mm 74mm'), true);
 
     for (const [rel, cap] of [
-      ['Backend/services/devDirectV2Service.js', 205], ['Backend/services/founderCockpitService.js', 215], ['Backend/utils/founderCockpitHtml.js', 205],
+      ['Backend/services/devDirectV2Service.js', 205], ['Backend/services/founderCockpitService.js', 215], ['Backend/utils/founderCockpitHtml.js', 200],
       ['Backend/services/founderInboxNotifyService.js', 165], ['scripts/ops-founder-inbox.mjs', 210], ['Frontend/src/dashboard/components/drawers/DeveloperFeedbackDrawer.jsx', 175],
       ['Frontend/src/dashboard/components/drawers/developerFeedbackClient.js', 60], ['Frontend/src/dashboard/components/drawers/developerFeedbackV2Client.js', 120],
       ['Frontend/src/dashboard/components/drawers/DeveloperFeedbackHistoryTab.jsx', 130], ['Frontend/src/dashboard/components/drawers/TeamCredentialCardBanner.jsx', 125],
-      ['Frontend/src/dashboard/views/Team.jsx', 270], ['Frontend/src/dashboard/Dashboard.jsx', 230], ['Frontend/src/services/api.js', 160], ['Backend/tests/evre10-v36-p5-fnd-p2-cockpit.test.js', 215],
+      ['Frontend/src/dashboard/views/Team.jsx', 270], ['Frontend/src/dashboard/Dashboard.jsx', 230], ['Frontend/src/services/api.js', 160], ['Backend/tests/evre10-v36-p5-fnd-p2-cockpit.test.js', 220],
     ]) {
       const l = countLines(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
       assert.ok(l > 0 && l <= cap, `${rel} satır tavanı aşıldı: ${l} > ${cap}`);
@@ -206,5 +206,15 @@ describe('EVRE 10 — V3.6-P5 (FND-P2): Çift Yönlü DEV_DIRECT V2, 127.0.0.1 F
     assert.deepEqual([chunkRes.status, chunkRes.maxOperationalChunkKb, chunkRes.violations.length], ['PASS', 188.0, 0]);
     const dashCore = fs.readdirSync(path.join(distDir, 'assets')).find((n) => /^dash-core-[^/]+\.js$/.test(n));
     assert.ok(+(fs.statSync(path.join(distDir, 'assets', dashCore)).size / 1024).toFixed(1) < 184.0);
+  });
+
+  it('5) FND-P2.1: renderFounderCockpitHtml vm.Script derleme kilidi + 127.0.0.1 GET / ve GET /api/items mührü', async () => {
+    assert.deepEqual([opsInboxMod.parseFounderInboxArgs([]).command, opsInboxMod.parseFounderInboxArgs(['--port', '9150']).command, opsInboxMod.parseFounderInboxArgs(['--help']).help], ['serve', 'serve', true]);
+    const tmpSrv = await opsInboxMod.startFounderInboxServer({ port: 0, pool });
+    try {
+      const [rHtml, rItems] = await Promise.all([fetch(`${tmpSrv.url}/`), fetch(`${tmpSrv.url}/api/items`)]); const [liveHtml, itemsBody] = await Promise.all([rHtml.text(), rItems.json()]);
+      assert.deepEqual([tmpSrv.host, rHtml.status, rItems.status, itemsBody.ok, Array.isArray(itemsBody.items), typeof itemsBody.summary?.acik_toplam, typeof tmpSrv.summary?.dev_direct_acik], ['127.0.0.1', 200, 200, true, true, 'number', 'number']);
+      for (const h of [renderFounderCockpitHtml({ csrfToken: tmpSrv.token, port: tmpSrv.port }), liveHtml]) { const b = [...h.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]); assert.ok(b.length >= 1); b.forEach((s) => new vm.Script(s)); }
+    } finally { await tmpSrv.close(); }
   });
 });
