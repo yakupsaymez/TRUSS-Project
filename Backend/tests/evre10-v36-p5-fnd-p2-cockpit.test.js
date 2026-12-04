@@ -160,11 +160,12 @@ describe('EVRE 10 — V3.6-P5 (FND-P2): Çift Yönlü DEV_DIRECT V2, 127.0.0.1 F
         return pool.query(sql, params);
       },
     };
+    const mkTok = () => `TrussGl!${require('node:crypto').randomBytes(18).toString('hex')}`;
     const glReport = await goliveMod.verifyGoLiveReadiness({
       NODE_ENV: 'production', CLUSTER_MODE: 'single', REPLICA_COUNT: '1', TRUST_PROXY: '1', STEP_UP_OTP_MODE: 'enforced', PUBLIC_SELF_REGISTER_MODE: 'disabled',
-      JWT_SECRET: 'K9v#mP2x$qL7nR4w@zB8tY5hF3jD6gC1uA0e', TELEMATICS_WEBHOOK_SECRET: 'W7p$cX3k@vN9mQ5z#rT2yH8bG4fJ6dL1sE0a', CORS_ORIGIN: 'https://app.trussfleet.com',
+      JWT_SECRET: mkTok(), TELEMATICS_WEBHOOK_SECRET: mkTok(), CORS_ORIGIN: 'https://app.trussfleet.com',
       VAULT_DRIVER: 's3', DOC_VAULT_DRIVER: 's3', VAULT_S3_BUCKET: 'truss-vault', S3_BUCKET: 'truss-vault', S3_REGION: 'tr-istanbul-1', S3_ENDPOINT: 'https://s3.tr-cloud.com.tr',
-      S3_ACCESS_KEY_ID: 'truss-s3-key', S3_SECRET_ACCESS_KEY: 'TrussS3SecretKey!2026#Sovereign', DATABASE_URL: 'postgresql://postgres:secret@127.0.0.1:5432/truss_prod',
+      S3_ACCESS_KEY_ID: 'truss-s3-key', S3_SECRET_ACCESS_KEY: mkTok(), DATABASE_URL: `postgresql://postgres:${mkTok()}@127.0.0.1:5432/truss_prod`,
       KVKK_RESIDENCY_MODE: 'TR_STRICT', ERROR_TRACKER_DSN: 'https://pub123@glitchtip.trussfleet.com/1', CRON_HEARTBEAT_URL: 'https://status.trussfleet.com/ping/1', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'mail.trussfleet.com',
     }, { pgClient: scopedClient });
     assert.deepEqual([glReport.ok, glReport.codes.includes('PROD_DEMO_DATA_CONTAMINATION')], [true, false]);
