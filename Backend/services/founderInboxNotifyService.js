@@ -37,29 +37,33 @@ function buildFounderAlertEnvelope(payload = {}) {
   const userId = Number.isInteger(Number(payload.userId)) && Number(payload.userId) > 0 ? Number(payload.userId) : null;
   const senderRole = cleanLine(payload.senderRole, 32) || (channel === 'VITRIN' ? 'VISITOR' : 'DEV_DIRECT');
   const pagePath = cleanLine(payload.pagePath || '/', 160) || '/';
+  const sonIstekId = cleanLine(payload.son_istek_id ?? payload.sonIstekId, 64) || null;
+  const aciliyet = cleanLine(payload.aciliyet, 24).toUpperCase() || null;
+  const isUrgent = aciliyet === 'SAHA_DURUSU';
   const createdAt = payload.createdAt ? new Date(payload.createdAt).toISOString() : new Date().toISOString();
-  const subject = `[TRUSS ${channel}] ${ref} · ${kategori} — ${baslikOzeti}`;
+  const subject = `${isUrgent ? '[ACİL · SAHA DURUŞU] ' : ''}[TRUSS ${channel}] ${ref} · ${kategori} — ${baslikOzeti}`;
 
   const text = [
     subject,
-    `Kanal: ${channel} | Referans: ${ref} | Kategori: ${kategori}`,
+    `Kanal: ${channel} | Referans: ${ref} | Kategori: ${kategori}${aciliyet ? ` | Aciliyet: ${aciliyet}` : ''}`,
     `Gönderen: ${senderName}${senderRole ? ` (${senderRole})` : ''}`,
     orgName || orgId ? `Kurum: ${orgName || '-'}${orgId ? ` (#${orgId})` : ''}` : null,
     replyTo ? `E-posta (Reply-To): ${replyTo}` : null,
     phoneOrAltContact ? `Telefon / İletişim: ${phoneOrAltContact}` : null,
-    `Sayfa: ${pagePath} | Tarih: ${createdAt}`,
+    `Sayfa: ${pagePath}${sonIstekId ? ` | X-Request-Id: ${sonIstekId}` : ''} | Tarih: ${createdAt}`,
     '',
     mesaj,
   ].filter((x) => x !== null).join('\n');
 
   const esc = emailService.escapeHtml;
   const html = [
-    `<p style="margin:0 0 12px;"><strong>Kanal:</strong> ${esc(channel)} | <strong>Ref:</strong> ${esc(ref)} | <strong>Kategori:</strong> ${esc(kategori)}</p>`,
+    isUrgent ? '<div style="margin:0 0 12px;padding:8px 12px;border:1px solid #ef4444;background:#2a1212;color:#fecaca;font-weight:700;">[ACİL · SAHA DURUŞU] Öncelikli Saha Müdahale Bildirimi</div>' : '',
+    `<p style="margin:0 0 12px;"><strong>Kanal:</strong> ${esc(channel)} | <strong>Ref:</strong> ${esc(ref)} | <strong>Kategori:</strong> ${esc(kategori)}${aciliyet ? ` | <strong>Aciliyet:</strong> ${esc(aciliyet)}` : ''}</p>`,
     `<p style="margin:0 0 8px;"><strong>Gönderen:</strong> ${esc(senderName)} (${esc(senderRole)})${userId ? ` · user_id=${userId}` : ''}</p>`,
     orgName || orgId ? `<p style="margin:0 0 8px;"><strong>Kurum:</strong> ${esc(orgName || '-')}${orgId ? ` (org_id=${orgId})` : ''}</p>` : '',
     replyTo ? `<p style="margin:0 0 8px;"><strong>E-posta (Yanıtla):</strong> ${esc(replyTo)}</p>` : '',
     phoneOrAltContact ? `<div style="margin:12px 0;padding:10px 14px;border:1px solid #ff5b14;background:#191714;color:#e9e4d8;"><strong>TELEFON / DOĞRUDAN İLETİŞİM:</strong> ${esc(phoneOrAltContact)}</div>` : '',
-    `<p style="margin:0 0 12px;font-size:13px;color:#a8a296;"><strong>Sayfa:</strong> ${esc(pagePath)} | <strong>Zaman:</strong> ${esc(createdAt)}</p>`,
+    `<p style="margin:0 0 12px;font-size:13px;color:#a8a296;"><strong>Sayfa:</strong> ${esc(pagePath)}${sonIstekId ? ` | <strong>X-Request-Id:</strong> ${esc(sonIstekId)}` : ''} | <strong>Zaman:</strong> ${esc(createdAt)}</p>`,
     `<div style="padding:14px;background:#0b0b0a;border:1px solid rgba(233,228,216,0.14);white-space:pre-wrap;">${esc(mesaj)}</div>`,
   ].filter(Boolean).join('');
 
@@ -70,10 +74,10 @@ function buildFounderAlertEnvelope(payload = {}) {
     html,
     text,
     webhookBody: {
-      event: 'TRUSS_FOUNDER_INBOX', channel, id, ref, kategori, baslik, mesaj,
+      event: 'TRUSS_FOUNDER_INBOX', channel, id, ref, kategori, aciliyet, baslik, mesaj, subject,
       sender: { name: senderName, contact: contact || null, replyTo: replyTo || null, phone: phoneOrAltContact || null, role: senderRole, userId },
       org: orgId || orgName ? { orgId, name: orgName } : null,
-      pagePath, createdAt, text,
+      pagePath, sonIstekId, createdAt, text,
     },
   };
 }

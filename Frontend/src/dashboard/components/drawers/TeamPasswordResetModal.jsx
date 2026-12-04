@@ -35,7 +35,7 @@ export default function TeamPasswordResetModal({ targetUser, open, onClose, onRe
         setErrBanner(r);
         return;
       }
-      onReset?.(r.user);
+      onReset?.({ user: r.user || targetUser, plainPassword: newPassword, email: targetUser?.eposta, fullName: targetUser?.ad, role: targetUser?.rol });
       onClose?.();
     } finally {
       busyRef.current = false;

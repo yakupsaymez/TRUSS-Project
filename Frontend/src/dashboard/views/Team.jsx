@@ -9,6 +9,7 @@ import { fmtDate } from '../data/format.js';
 const LazyTeamUserCreateDrawer = lazy(() => import('../components/drawers/TeamUserCreateDrawer.jsx'));
 const LazyTeamPasswordResetModal = lazy(() => import('../components/drawers/TeamPasswordResetModal.jsx'));
 const LazyTeamPermissionsDrawer = lazy(() => import('../components/drawers/TeamPermissionsDrawer.jsx'));
+const LazyTeamCredentialCardBanner = lazy(() => import('../components/drawers/TeamCredentialCardBanner.jsx'));
 
 const roleTone = { SYSTEM_ADMIN: 'sig', FLEET_MANAGER: 'ok', DRIVER: 'mute' };
 const PERM_BADGES = [['yakit', 'YKT'], ['bakim', 'BKM'], ['finans', 'FİN'], ['zimmet', 'ZİM'], ['envanter', 'ENV'], ['ekip', 'EKP']];
@@ -24,6 +25,7 @@ export default function Team() {
   const [createOpen, setCreateOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState(null);
   const [permTarget, setPermTarget] = useState(null);
+  const [credCard, setCredCard] = useState(null);
   const inFlightRef = useRef(new Set());
   const admin = can(role, 'ekip.yonet');
   const isSysAdmin = role.rol === 'SYSTEM_ADMIN';
@@ -92,6 +94,7 @@ export default function Team() {
           </>
         }
       />
+      {credCard && <Suspense fallback={null}><LazyTeamCredentialCardBanner credential={credCard} orgName={me?.org_unvan} onDismiss={() => setCredCard(null)} /></Suspense>}
       <Panel
         code="TEAM.01"
         title="Hesaplar"
@@ -237,21 +240,9 @@ export default function Team() {
           </table>
         </div>
       </Panel>
-      {createOpen && (
-        <Suspense fallback={null}>
-          <LazyTeamUserCreateDrawer open={createOpen} onClose={() => setCreateOpen(false)} />
-        </Suspense>
-      )}
-      {resetTarget && (
-        <Suspense fallback={null}>
-          <LazyTeamPasswordResetModal targetUser={resetTarget} open={Boolean(resetTarget)} onClose={() => setResetTarget(null)} />
-        </Suspense>
-      )}
-      {permTarget && (
-        <Suspense fallback={null}>
-          <LazyTeamPermissionsDrawer targetUser={permTarget} open={Boolean(permTarget)} onClose={() => setPermTarget(null)} />
-        </Suspense>
-      )}
+      {createOpen && <Suspense fallback={null}><LazyTeamUserCreateDrawer open={createOpen} onCreated={setCredCard} onClose={() => setCreateOpen(false)} /></Suspense>}
+      {resetTarget && <Suspense fallback={null}><LazyTeamPasswordResetModal targetUser={resetTarget} open={Boolean(resetTarget)} onReset={setCredCard} onClose={() => setResetTarget(null)} /></Suspense>}
+      {permTarget && <Suspense fallback={null}><LazyTeamPermissionsDrawer targetUser={permTarget} open={Boolean(permTarget)} onClose={() => setPermTarget(null)} /></Suspense>}
     </div>
   );
 }

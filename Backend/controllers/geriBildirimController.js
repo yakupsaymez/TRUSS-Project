@@ -1,13 +1,13 @@
 const pool = require('../db');
 const {
   createVisitorLead,
-  createDeveloperDirectFeedback,
   createFeedback,
   appendFeedbackMessage,
   listFeedbacks,
   updateFeedbackStatus,
   sanitizeText,
 } = require('../services/geriBildirimService');
+const { createDeveloperDirectV2, listMyDeveloperFeedbacks } = require('../services/devDirectV2Service');
 const { buildVisitorTitle } = require('../services/geriBildirimHelpers');
 const { dispatchFounderAlert, fireFounderAlertAsync } = require('../services/founderInboxNotifyService');
 const { logAuditEvent } = require('../services/auditService');
@@ -47,12 +47,15 @@ const createVisitor = async (req, res, next) => {
 
 const createDeveloperDirect = async (req, res, next) => {
   try {
-    const kayit = await createDeveloperDirectFeedback(pool, req.user, {
+    const kayit = await createDeveloperDirectV2(pool, req.user, {
       kategori: req.body?.kategori,
       baslik: req.body?.baslik,
       mesaj: req.body?.mesaj,
       sayfa_yolu: req.body?.sayfa_yolu,
       son_istek_id: req.body?.son_istek_id || req.requestId || null,
+      aciliyet: req.body?.aciliyet,
+      tani_paketi: req.body?.tani_paketi,
+      ekran_goruntusu_data_url: req.body?.ekran_goruntusu_data_url,
     });
     const actorSnap = {
       userId: req.user?.user_id,
@@ -62,36 +65,44 @@ const createDeveloperDirect = async (req, res, next) => {
       adSoyad: req.user?.ad_soyad || '',
     };
     setImmediate(async () => {
-      try {
-        const meta = await pool.query(
-          'SELECT u.ad_soyad, o.unvan FROM users u LEFT JOIN organizations o ON o.org_id = u.org_id WHERE u.user_id = $1 LIMIT 1',
-          [actorSnap.userId]
-        ).catch(() => ({ rows: [] }));
-        const row = meta.rows[0] || {};
-        await dispatchFounderAlert({
-          channel: 'DEV_DIRECT',
-          id: kayit.id,
-          ref: kayit.referans_kodu,
-          kategori: kayit.kategori,
-          baslik: kayit.baslik,
-          mesaj: kayit.mesaj,
-          senderName: row.ad_soyad || actorSnap.adSoyad || actorSnap.email,
-          orgName: row.unvan || null,
-          orgId: kayit.org_id,
-          userId: kayit.user_id,
-          contact: actorSnap.email,
-          senderRole: actorSnap.role,
-          pagePath: kayit.sayfa_yolu || '/app',
-          createdAt: kayit.olusturulma_tarihi,
-        });
-      } catch {
-        /* non-blocking founder notification */
-      }
+      const meta = await pool.query(
+        'SELECT u.ad_soyad, o.unvan FROM users u LEFT JOIN organizations o ON o.org_id = u.org_id WHERE u.user_id = $1 LIMIT 1',
+        [actorSnap.userId]
+      ).catch(() => ({ rows: [] }));
+      const row = meta.rows[0] || {};
+      fireFounderAlertAsync({
+        channel: 'DEV_DIRECT',
+        id: kayit.id,
+        ref: kayit.referans_kodu,
+        kategori: kayit.kategori,
+        baslik: kayit.baslik,
+        mesaj: kayit.mesaj,
+        aciliyet: kayit.aciliyet,
+        son_istek_id: kayit.son_istek_id,
+        hasScreenshot: kayit.ek_gorsel_var,
+        senderName: row.ad_soyad || actorSnap.adSoyad || actorSnap.email,
+        orgName: row.unvan || null,
+        orgId: kayit.org_id,
+        userId: kayit.user_id,
+        contact: actorSnap.email,
+        senderRole: actorSnap.role,
+        pagePath: kayit.sayfa_yolu || '/app',
+        createdAt: kayit.olusturulma_tarihi,
+      });
     });
     return res.status(201).json({
       message: 'Bildiriminiz doğrudan TRUSS geliştirici ekibine iletildi.',
       bildirim: kayit,
     });
+  } catch (err) {
+    return next(err);
+  }
+};
+
+const listMyDeveloperDirect = async (req, res, next) => {
+  try {
+    const kayitlar = await listMyDeveloperFeedbacks(pool, req.user, { limit: req.query?.limit });
+    return res.status(200).json({ kayitlar });
   } catch (err) {
     return next(err);
   }
@@ -163,4 +174,4 @@ const updateStatus = async (req, res, next) => {
   }
 };
 
-module.exports = { createVisitor, createDeveloperDirect, create, addMessage, list, updateStatus };
+module.exports = { createVisitor, createDeveloperDirect, listMyDeveloperDirect, create, addMessage, list, updateStatus };

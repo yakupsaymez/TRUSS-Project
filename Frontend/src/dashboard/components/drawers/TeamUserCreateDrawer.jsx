@@ -93,7 +93,7 @@ export default function TeamUserCreateDrawer({ open, onClose, onCreated }) {
         return;
       }
       toast(r);
-      onCreated?.(r.user);
+      onCreated?.({ user: r.user, plainPassword: form.sifre, email: form.email, fullName: form.ad_soyad, role: form.role });
       onClose?.();
     } finally {
       busyRef.current = false;
