@@ -24,10 +24,10 @@ const VALUE_FLAGS = new Map([
 ]);
 
 export function parseFounderInboxArgs(argv = process.argv.slice(2)) {
-  if (!Array.isArray(argv) || argv.length === 0) return { help: true, command: null };
+  const args = Array.isArray(argv) ? argv : [];
   const opts = { help: false, command: null };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = String(argv[i] ?? '').trim();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = String(args[i] ?? '').trim();
     if (!arg) continue;
     if (arg === '--help' || arg === '-h' || arg === 'help') { opts.help = true; continue; }
     if (!arg.startsWith('-') && !opts.command) {
@@ -37,14 +37,14 @@ export function parseFounderInboxArgs(argv = process.argv.slice(2)) {
     }
     const eq = arg.indexOf('='), flag = eq > 0 ? arg.slice(0, eq) : arg, prop = VALUE_FLAGS.get(flag);
     if (!prop) throw Object.assign(new Error(`Gecersiz bayrak: ${arg}`), { code: 'INVALID_FLAG' });
-    const val = eq > 0 ? arg.slice(eq + 1) : argv[++i];
+    const val = eq > 0 ? arg.slice(eq + 1) : args[++i];
     if (val === undefined) throw Object.assign(new Error(`${flag} icin deger zorunludur.`), { code: 'MISSING_VALUE' });
     opts[prop] = String(val);
   }
   if (opts.host && opts.host !== LOOPBACK_HOST) {
     throw Object.assign(new Error('ops:inbox yalnizca 127.0.0.1 loopback adresinde calisabilir.'), { code: 'NON_LOOPBACK_FORBIDDEN' });
   }
-  if (!opts.command) opts.help = true;
+  if (!opts.help && !opts.command) opts.command = 'serve';
   return opts;
 }
 
@@ -137,10 +137,11 @@ export async function startFounderInboxServer({ port = 9099, pool = null } = {})
     }
   });
 
+  const summary = await svc.getFounderInboxSummary(dbPool);
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(requestedPort, LOOPBACK_HOST, resolve); });
   const bound = server.address();
   return {
-    server, host: bound.address, port: bound.port, url: `http://${LOOPBACK_HOST}:${bound.port}`, token: opsInboxToken,
+    server, host: bound.address, port: bound.port, url: `http://${LOOPBACK_HOST}:${bound.port}`, token: opsInboxToken, summary,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }
@@ -149,7 +150,10 @@ export async function runFounderInboxCli(opts, runtime = {}) {
   const svc = require('../Backend/services/founderInboxService.js');
   const dbPool = runtime.pool || require('../Backend/db.js');
   const ownsPool = !runtime.pool;
-  if (opts.command === 'serve') return startFounderInboxServer({ port: opts.port ? Number(opts.port) : 9099, pool: dbPool });
+  if (opts.command === 'serve') {
+    const srv = await startFounderInboxServer({ port: opts.port ? Number(opts.port) : 9099, pool: dbPool });
+    return ownsPool ? { ...srv, close: async () => { await srv.close(); await dbPool.end().catch(() => null); } } : srv;
+  }
   try {
     if (opts.command === 'list') {
       const [summary, out] = await Promise.all([
@@ -175,7 +179,8 @@ async function main() {
     if (opts.help) { process.stdout.write(USAGE_TEXT); return; }
     const out = await runFounderInboxCli(opts);
     if (opts.command === 'serve') {
-      console.log(`[ops:inbox] READY -> ${out.url} (loopback=${out.host}, csrf=enabled)`);
+      const s = out.summary || {};
+      console.log(`[ops:inbox] READY -> ${out.url} (loopback=${out.host}, csrf=enabled, acik_toplam=${s.acik_toplam ?? 0}, vitrin_acik=${s.vitrin_acik ?? 0}, dev_direct_acik=${s.dev_direct_acik ?? 0})`);
       const stop = async () => { await out.close(); process.exit(0); };
       process.on('SIGINT', stop); process.on('SIGTERM', stop);
       return;

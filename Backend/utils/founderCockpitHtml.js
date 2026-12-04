@@ -9,7 +9,7 @@ function escapeHtml(val) {
 
 function renderFounderCockpitHtml({ csrfToken, port = 9099 } = {}) {
   const safeToken = escapeHtml(csrfToken || '');
-  const safePort = Number(port) || 9099;
+  const safePort = Number.isInteger(Number(port)) && Number(port) >= 0 ? Number(port) : 9099;
   return `<!doctype html>
 <html lang="tr">
 <head>
@@ -147,7 +147,7 @@ function renderFounderCockpitHtml({ csrfToken, port = 9099 } = {}) {
     const repIn = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'Kullanıcıya doğrudan yanıt yazın (uygulama içi bildirim düşer)…' });
     const msgSt = h('div', { className: 'status-msg' });
     const diagTxt = 'Gönderen: ' + it.sender_name + ' (' + it.rol + ') | Kurum: ' + it.sender_org + ' | İletişim: ' + (it.sender_contact || '—') +
-      '\nSayfa: ' + it.sayfa_yolu + ' | X-Request-Id: ' + (it.son_istek_id || tp.son_istek_id || '—') + ' | Sürüm: ' + (tp.uygulama_surumu || '—') + ' | Kuyruk: ' + (tp.kuyruk_adedi ?? 0) + ' | Görünüm: ' + (tp.gorunum_boyutu || '—');
+      '\\nSayfa: ' + it.sayfa_yolu + ' | X-Request-Id: ' + (it.son_istek_id || tp.son_istek_id || '—') + ' | Sürüm: ' + (tp.uygulama_surumu || '—') + ' | Kuyruk: ' + (tp.kuyruk_adedi ?? 0) + ' | Görünüm: ' + (tp.gorunum_boyutu || '—');
     qs('detail-pane').replaceChildren(
       h('div', { className: 'row1' }, h('b', {}, it.ref), h('span', { className: 'tag sig' }, it.channel), it.aciliyet === 'SAHA_DURUSU' ? h('span', { className: 'tag crit' }, 'ACİL · SAHA DURUŞU') : (it.aciliyet ? h('span', { className: 'tag' }, it.aciliyet) : null), leadBtn),
       h('h2', { style: 'margin:8px 0;' }, it.baslik), h('div', { className: 'diag' }, diagTxt), shotNode, h('div', { className: 'box' }, it.mesaj),
@@ -179,7 +179,7 @@ function renderFounderCockpitHtml({ csrfToken, port = 9099 } = {}) {
 
   async function loadPulse() {
     const { data: d } = await api('/api/pulse'); const p = d.pulse || {};
-    qs('pulse-grid').textContent = 'PG16 Aktif Bağlantı: ' + p.pg_active_connections + '\nToplam Kiracı: ' + p.total_tenants + ' (Pilot: ' + p.pilot_tenants + ') | Aktif Varlık: ' + p.active_vehicles + '\nAçık [DEV_DIRECT]: ' + p.open_dev_direct + ' (ACİL SAHA DURUŞU: ' + p.open_saha_durusu + ') | Bekleyen Vitrin DEMO: ' + p.pending_demo_leads + '\nBellek: RSS ' + (p.memory?.rssMb ?? 0) + ' MB / Heap ' + (p.memory?.heapUsedMb ?? 0) + ' MB | Çalışma Süresi: ' + p.uptime_sec + ' sn\nKipler: SELF_REGISTER=' + (p.modes?.public_self_register_mode || '') + ' | VAULT=' + (p.modes?.vault_driver || '') + ' | ENV=' + (p.modes?.node_env || '');
+    qs('pulse-grid').textContent = 'PG16 Aktif Bağlantı: ' + p.pg_active_connections + '\\nToplam Kiracı: ' + p.total_tenants + ' (Pilot: ' + p.pilot_tenants + ') | Aktif Varlık: ' + p.active_vehicles + '\\nAçık [DEV_DIRECT]: ' + p.open_dev_direct + ' (ACİL SAHA DURUŞU: ' + p.open_saha_durusu + ') | Bekleyen Vitrin DEMO: ' + p.pending_demo_leads + '\\nBellek: RSS ' + (p.memory?.rssMb ?? 0) + ' MB / Heap ' + (p.memory?.heapUsedMb ?? 0) + ' MB | Çalışma Süresi: ' + p.uptime_sec + ' sn\\nKipler: SELF_REGISTER=' + (p.modes?.public_self_register_mode || '') + ' | VAULT=' + (p.modes?.vault_driver || '') + ' | ENV=' + (p.modes?.node_env || '');
   }
 
   ['f-channel', 'f-status', 'f-kat'].forEach((id) => qs(id).addEventListener('change', loadList));

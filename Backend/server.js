@@ -67,11 +67,12 @@ function createApp({
   });
   app.use(requestIdMiddleware);
   app.use(createSecurityHeadersMiddleware({ nodeEnv }));
+  const devCorsOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
   const corsOrigins = corsOriginRaw
     ? String(corsOriginRaw).split(',').map((o) => o.trim()).filter(Boolean)
-    : ['http://localhost:5173'];
+    : devCorsOrigins;
   app.use(cors({
-    origin: corsOrigins.length > 0 ? corsOrigins : ['http://localhost:5173'],
+    origin: corsOrigins.length > 0 ? corsOrigins : devCorsOrigins,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Requested-With', 'X-Request-Id', 'Idempotency-Key', 'X-Step-Up-Token'],
     exposedHeaders: ['Retry-After', 'RateLimit-Limit', 'RateLimit-Remaining', 'RateLimit-Reset', 'X-Request-Id', 'Content-Disposition', 'X-Total-Count', 'X-Idempotent-Replayed'],
