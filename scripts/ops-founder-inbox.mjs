@@ -83,7 +83,9 @@ function verifyCsrfToken(candidate, expected) {
 export async function startFounderInboxServer({ port = 9099, pool = null } = {}) {
   const dbPool = pool || require('../Backend/db.js');
   const svc = require('../Backend/services/founderInboxService.js');
-  const { renderFounderInboxHtml } = require('../Backend/utils/founderInboxHtml.js');
+  const cockpitSvc = require('../Backend/services/founderCockpitService.js');
+  const { stripItemScreenshots, enrichItemDetail } = require('../Backend/services/devDirectV2Service.js');
+  const { renderFounderCockpitHtml } = require('../Backend/utils/founderCockpitHtml.js');
   const opsInboxToken = crypto.randomBytes(24).toString('hex');
   const requestedPort = Number.isInteger(Number(port)) && Number(port) >= 0 ? Number(port) : 9099;
 
@@ -93,8 +95,14 @@ export async function startFounderInboxServer({ port = 9099, pool = null } = {})
       const pathname = urlObj.pathname.replace(/\/+$/, '') || '/';
       const method = String(req.method || 'GET').toUpperCase();
 
+      if ((method === 'POST' || method === 'PATCH') && pathname.startsWith('/api/')) {
+        const hdr = req.headers['x-ops-inbox-token'];
+        if (!verifyCsrfToken(Array.isArray(hdr) ? hdr[0] : hdr, opsInboxToken)) {
+          return sendOut(res, 403, { ok: false, code: 'OPS_INBOX_CSRF_FORBIDDEN', error: 'Geçersiz veya eksik X-Ops-Inbox-Token başlığı.' });
+        }
+      }
       if (method === 'GET' && pathname === '/') {
-        return sendOut(res, 200, renderFounderInboxHtml({ csrfToken: opsInboxToken, port: server.address()?.port || requestedPort }), 'text/html; charset=utf-8');
+        return sendOut(res, 200, renderFounderCockpitHtml({ csrfToken: opsInboxToken, port: server.address()?.port || requestedPort }), 'text/html; charset=utf-8');
       }
       if (method === 'GET' && pathname === '/api/summary') {
         return sendOut(res, 200, { ok: true, summary: await svc.getFounderInboxSummary(dbPool) });
@@ -110,21 +118,19 @@ export async function startFounderInboxServer({ port = 9099, pool = null } = {})
             offset: urlObj.searchParams.get('offset') ? Number(urlObj.searchParams.get('offset')) : 0,
           }),
         ]);
-        return sendOut(res, 200, { ok: true, summary, ...list });
+        return sendOut(res, 200, { ok: true, summary, ...list, items: list.items.map(stripItemScreenshots) });
       }
       const itemMatch = /^\/api\/items\/(\d+)$/.exec(pathname);
       if (itemMatch && method === 'GET') {
-        return sendOut(res, 200, { ok: true, item: await svc.getFounderInboxItem(dbPool, Number(itemMatch[1])) });
+        return sendOut(res, 200, { ok: true, item: enrichItemDetail(await svc.getFounderInboxItem(dbPool, Number(itemMatch[1]))) });
       }
+      const body = method === 'POST' || method === 'PATCH' ? await readJsonBody(req, 65_536) : null;
       if (itemMatch && method === 'PATCH') {
-        const hdr = req.headers['x-ops-inbox-token'];
-        if (!verifyCsrfToken(Array.isArray(hdr) ? hdr[0] : hdr, opsInboxToken)) {
-          return sendOut(res, 403, { ok: false, code: 'OPS_INBOX_CSRF_FORBIDDEN', error: 'Geçersiz veya eksik X-Ops-Inbox-Token başlığı.' });
-        }
-        const body = await readJsonBody(req);
         const item = await svc.updateFounderInboxItem(dbPool, Number(itemMatch[1]), { durum: body.durum, yonetici_notu: body.yonetici_notu });
-        return sendOut(res, 200, { ok: true, item });
+        return sendOut(res, 200, { ok: true, item: enrichItemDetail(item) });
       }
+      const cockpitOut = await cockpitSvc.dispatchCockpitHttpAction(dbPool, { method, pathname, body });
+      if (cockpitOut) return sendOut(res, cockpitOut.status, cockpitOut.payload);
       return sendOut(res, 404, { ok: false, code: 'NOT_FOUND', error: 'Uç bulunamadı.' });
     } catch (err) {
       return sendOut(res, err.statusCode || 500, { ok: false, code: err.code || 'INTERNAL_ERROR', error: err.message || 'Sunucu hatası.' });

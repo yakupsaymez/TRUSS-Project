@@ -21,12 +21,18 @@ const feedbackPostLimiter = createRateLimiter({
   messageFn: (sec) => `Çok fazla geri bildirim gönderildi. Lütfen ${sec} saniye sonra tekrar deneyin.`,
 });
 
+const rawDevDirectParser = express.json({ limit: '512kb' });
+const devDirectJsonParser = (req, res, next) => (
+  req.body !== undefined ? next() : rawDevDirectParser(req, res, next)
+);
+
 router.post('/vitrin', visitorLeadLimiter, ctrl.createVisitor);
 
 router.use(authMiddleware);
 
 router.get('/', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), ctrl.list);
-router.post('/gelistirici', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), devDirectFeedbackLimiter, ctrl.createDeveloperDirect);
+router.get('/gelistirici/benim', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), ctrl.listMyDeveloperDirect);
+router.post('/gelistirici', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), devDirectFeedbackLimiter, devDirectJsonParser, ctrl.createDeveloperDirect);
 router.post('/', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), feedbackPostLimiter, ctrl.create);
 router.post('/:id/mesaj', authorizeRoles('SYSTEM_ADMIN', 'FLEET_MANAGER', 'DRIVER'), feedbackPostLimiter, ctrl.addMessage);
 router.patch('/:id/durum', authorizeRoles('SYSTEM_ADMIN'), ctrl.updateStatus);

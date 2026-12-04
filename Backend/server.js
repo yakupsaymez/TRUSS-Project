@@ -83,7 +83,7 @@ function createApp({
     if (
       req.originalUrl
       && (
-        /^\/api\/(?:(?:araclar|yakitlar|bakimlar)\/toplu(?:-|$|\?)|raporlar\/efatura-mutabakat(?:\/|$|\?))/.test(req.originalUrl)
+        /^\/api\/(?:(?:araclar|yakitlar|bakimlar)\/toplu(?:-|$|\?)|raporlar\/efatura-mutabakat(?:\/|$|\?)|geri-bildirim\/gelistirici(?:\/|$|\?))/.test(req.originalUrl)
         || req.originalUrl.startsWith('/api/belgeler/local-nesne')
         || /^\/api\/telematik\/webhook(?:\/|$|\?)/.test(req.originalUrl)
       )
